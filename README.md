@@ -24,13 +24,13 @@ Syncthing 的同步能力一流，但配置对普通用户极不友好：互相�
 ### 1. 部署服务端（Hub）
 
 ```bash
-curl -fsSL https://github.com/opensync/opensync/releases/latest/download/install-hub.sh | sudo bash
+curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo bash
 ```
 
 或者 Docker：
 
 ```bash
-docker run -d --name opensync-hub --network host -v opensync:/data ghcr.io/opensync/opensync-hub
+docker run -d --name opensync-hub --network host -v opensync:/data ghcr.io/bizenits/opensync-hub
 ```
 
 然后在浏览器打开 `http://<服务器IP>:8080`，创建管理员账号。详见 [部署手册](docs/04-DEPLOY.md)。

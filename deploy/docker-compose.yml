@@ -2,7 +2,7 @@
 #   docker compose up -d      然后浏览器打开 http://<服务器IP>:8080 完成初始化
 services:
   hub:
-    image: ghcr.io/opensync/opensync-hub:latest
+    image: ghcr.io/bizenits/opensync-hub:latest
     build: { context: .., dockerfile: deploy/Dockerfile }
     container_name: opensync-hub
     restart: unless-stopped
@@ -14,4 +14,4 @@ services:
       # 有域名时取消注释，自动申请 HTTPS 证书（需开放 80/443）
       # OPENSYNC_DOMAIN: sync.example.com
       # 客户端安装包不在本地 data/downloads 时，下载按钮跳转到这里
-      OPENSYNC_DOWNLOAD_BASE: https://github.com/opensync/opensync/releases/latest
+      OPENSYNC_DOWNLOAD_BASE: https://github.com/Bizenits/opensync/releases/latest

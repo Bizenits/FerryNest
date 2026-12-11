@@ -7,13 +7,13 @@ Hub 是一个约 8MB 的单二进制程序，负责：账号与设备管理、�
 ## 方式一：一键脚本（推荐，Linux + systemd）
 
 ```bash
-curl -fsSL https://github.com/opensync/opensync/releases/latest/download/install-hub.sh | sudo bash
+curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo bash
 ```
 
 有域名时自动配置 HTTPS（需要域名已解析到本机，并开放 80/443 端口）：
 
 ```bash
-curl -fsSL https://github.com/opensync/opensync/releases/latest/download/install-hub.sh | sudo DOMAIN=sync.example.com bash
+curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo DOMAIN=sync.example.com bash
 ```
 
 脚本会完成：安装二进制 → 创建 `opensync` 系统用户与 systemd 服务 → 下载三端客户端安装包到 `/var/lib/opensync-hub/downloads`（Hub 网页的“下载”按钮直接可用）→ 放行 ufw/firewalld 端口 → 打印访问地址。
@@ -22,7 +22,7 @@ curl -fsSL https://github.com/opensync/opensync/releases/latest/download/install
 
 ```bash
 docker run -d --name opensync-hub --restart unless-stopped \
-  --network host -v /opt/opensync:/data ghcr.io/opensync/opensync-hub:latest
+  --network host -v /opt/opensync:/data ghcr.io/bizenits/opensync-hub:latest
 ```
 
 或使用 `deploy/docker-compose.yml`：
