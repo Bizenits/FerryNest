@@ -1,0 +1,672 @@
+// Package agent is the OpenSync client core: it supervises the Syncthing
+// engine, follows the desired state published by the hub and translates it
+// into engine configuration, and aggregates status for the UI.
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/opensync/opensync/internal/engine"
+	"github.com/opensync/opensync/internal/hub"
+	"github.com/opensync/opensync/internal/hubclient"
+	"github.com/opensync/opensync/internal/platform"
+	"github.com/opensync/opensync/internal/stclient"
+)
+
+// Shell abstracts the desktop integration (Wails window/tray) so the same
+// agent also runs headless.
+type Shell interface {
+	Mode() string // "gui" or "headless"
+	PickFolder(title string) (string, error)
+	Clipboard() string
+	Notify(title, body string)
+	AutostartEnabled() bool
+	SetAutostart(on bool) error
+	StatusChanged(overall string, summary string)
+}
+
+type Activity struct {
+	Time     time.Time `json:"time"`
+	FolderID string    `json:"folderId"`
+	Space    string    `json:"space"`
+	Path     string    `json:"path"`
+	Action   string    `json:"action"`
+	Dir      string    `json:"dir"` // up | down
+	Error    string    `json:"error,omitempty"`
+}
+
+type Agent struct {
+	Version string
+
+	dir     string
+	cfgPath string
+	shell   Shell
+
+	mu  sync.Mutex
+	cfg *Config
+
+	eng           *engine.Engine
+	engineGen     int
+	myID          string
+	engineVersion string
+
+	hubState   *hub.StateView
+	peers      map[string]hub.DeviceView
+	hubOnline  bool
+	hubErr     string
+	revoked    bool
+	hubCancel  context.CancelFunc
+	rootCtx    context.Context
+	reconErr   string
+	joining    map[string]bool
+	pendingDrop []string
+	pendingLink string
+
+	folderStatus map[string]stclient.FolderStatus
+	folderErrors map[string][]stclient.FolderError
+	completion   map[string]map[string]float64
+	conns        stclient.Connections
+	upRate       int64
+	downRate     int64
+	lastIn       int64
+	lastOut      int64
+	lastRateAt   time.Time
+	activity     []Activity
+	lastOverall  string
+
+	appliedNet     string
+	appliedIgnores map[string]string
+
+	kick       chan struct{}
+	statusKick chan struct{}
+}
+
+func New(version, dir string, shell Shell) (*Agent, error) {
+	if dir == "" {
+		dir = platform.ConfigDir()
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	a := &Agent{Version: version, dir: dir, cfgPath: filepath.Join(dir, "client.json"), shell: shell,
+		peers: map[string]hub.DeviceView{}, joining: map[string]bool{},
+		folderStatus: map[string]stclient.FolderStatus{}, folderErrors: map[string][]stclient.FolderError{},
+		completion: map[string]map[string]float64{}, appliedIgnores: map[string]string{},
+		kick: make(chan struct{}, 1), statusKick: make(chan struct{}, 1)}
+	cfg, err := loadConfig(a.cfgPath)
+	if err != nil {
+		return nil, fmt.Errorf("读取配置失败: %w", err)
+	}
+	a.cfg = cfg
+	changed := false
+	if cfg.APIKey == "" {
+		cfg.APIKey = randHex(16)
+		changed = true
+	}
+	if cfg.GUIPassword == "" {
+		cfg.GUIPassword = randHex(8)
+		changed = true
+	}
+	if p := os.Getenv("OPENSYNC_LISTEN_PORT"); p != "" {
+		cfg.ListenPort, _ = strconv.Atoi(p)
+	} else if cfg.ListenPort == 0 {
+		cfg.ListenPort = pickListenPort()
+		changed = true
+	}
+	if cfg.SyncRoot == "" {
+		cfg.SyncRoot = platform.DefaultSyncRoot()
+		changed = true
+	}
+	if changed {
+		if err := saveConfig(a.cfgPath, cfg); err != nil {
+			return nil, err
+		}
+	}
+	return a, nil
+}
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// pickListenPort prefers Syncthing's default port but avoids clashing with
+// a Syncthing the user may already run.
+func pickListenPort() int {
+	for p := 22000; p < 22100; p++ {
+		t, err := net.Listen("tcp", fmt.Sprintf(":%d", p))
+		if err != nil {
+			continue
+		}
+		u, err := net.ListenPacket("udp", fmt.Sprintf(":%d", p))
+		t.Close()
+		if err != nil {
+			continue
+		}
+		u.Close()
+		return p
+	}
+	return 22000
+}
+
+func (a *Agent) save() {
+	if err := saveConfig(a.cfgPath, a.cfg); err != nil {
+		log.Printf("保存配置失败: %v", err)
+	}
+}
+
+func (a *Agent) Kick() {
+	select {
+	case a.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (a *Agent) kickStatus() {
+	select {
+	case a.statusKick <- struct{}{}:
+	default:
+	}
+}
+
+// Start launches the engine and all background loops.
+func (a *Agent) Start(ctx context.Context) error {
+	bin, err := engine.FindBinary()
+	if err != nil {
+		return err
+	}
+	a.rootCtx = ctx
+	a.eng = engine.New(bin, filepath.Join(a.dir, "engine"), a.cfg.APIKey)
+	go a.eng.Run(ctx)
+	go a.engineWatcher(ctx)
+	go a.reconcileLoop(ctx)
+	go a.statusLoop(ctx)
+	go a.eventLoop(ctx)
+	a.mu.Lock()
+	if a.cfg.LoggedIn() {
+		a.startHubLocked()
+	}
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *Agent) client() *stclient.Client {
+	if a.eng == nil {
+		return nil
+	}
+	if ok, _ := a.eng.Running(); !ok {
+		return nil
+	}
+	return a.eng.Client()
+}
+
+func (a *Agent) engineWatcher(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.eng.Started:
+		}
+		st := a.eng.Client()
+		c, cancel := context.WithTimeout(ctx, 10*time.Second)
+		s, err := st.Status(c)
+		v, _ := st.Version(c)
+		_ = st.PatchGUI(c, stclient.Obj{"user": "opensync", "password": a.cfg.GUIPassword})
+		cancel()
+		if err != nil {
+			log.Printf("读取引擎状态失败: %v", err)
+			continue
+		}
+		a.mu.Lock()
+		a.myID = s.MyID
+		a.engineVersion = v
+		a.engineGen++
+		a.appliedNet = ""
+		a.appliedIgnores = map[string]string{}
+		a.mu.Unlock()
+		log.Printf("同步引擎已就绪 %s，本机设备 ID %s", v, s.MyID)
+		a.Kick()
+		a.kickStatus()
+	}
+}
+
+// waitMyID blocks until the engine reported its device id.
+func (a *Agent) waitMyID(ctx context.Context) (string, error) {
+	for i := 0; i < 300; i++ {
+		a.mu.Lock()
+		id := a.myID
+		a.mu.Unlock()
+		if id != "" {
+			return id, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	_, e := a.eng.Running()
+	return "", fmt.Errorf("同步引擎未就绪：%s", e)
+}
+
+// ---- hub loops ----
+
+func (a *Agent) hubClient() *hubclient.Client {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return hubclient.New(a.cfg.HubURL, a.cfg.Token)
+}
+
+func (a *Agent) startHubLocked() {
+	if a.hubCancel != nil {
+		a.hubCancel()
+	}
+	ctx, cancel := context.WithCancel(a.rootCtx)
+	a.hubCancel = cancel
+	go a.hubLoop(ctx)
+	go a.heartbeatLoop(ctx)
+}
+
+func (a *Agent) stopHubLocked() {
+	if a.hubCancel != nil {
+		a.hubCancel()
+		a.hubCancel = nil
+	}
+}
+
+func (a *Agent) hubLoop(ctx context.Context) {
+	var rev uint64
+	backoff := 2 * time.Second
+	for ctx.Err() == nil {
+		hc := a.hubClient()
+		st, err := hc.State(ctx, rev, 50*time.Second)
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			if hubclient.IsUnauthorized(err) {
+				a.handleRevoked()
+				return
+			}
+			a.mu.Lock()
+			a.hubOnline, a.hubErr = false, err.Error()
+			a.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(backoff):
+			}
+			if backoff < 30*time.Second {
+				backoff *= 2
+			}
+			continue
+		}
+		backoff = 2 * time.Second
+		a.applyState(st)
+		rev = st.Rev
+	}
+}
+
+func (a *Agent) applyState(st *hub.StateView) {
+	a.mu.Lock()
+	a.hubOnline, a.hubErr = true, ""
+	a.hubState = st
+	a.cfg.HubName = st.HubName
+	a.cfg.Username = st.User.Username
+	a.cfg.IsAdmin = st.User.IsAdmin
+	if st.Me != nil {
+		a.cfg.DeviceRowID = st.Me.ID
+		a.cfg.DeviceName = st.Me.Name
+	}
+	for _, d := range st.Devices {
+		if _, ok := a.peers[d.ID]; !ok {
+			a.peers[d.ID] = d
+		}
+	}
+	a.save()
+	a.mu.Unlock()
+	a.Kick()
+}
+
+// refreshState fetches the hub state right away (after a user action) so
+// the UI does not wait for the long poll round trip.
+func (a *Agent) refreshState(ctx context.Context) {
+	st, err := a.hubClient().State(ctx, 0, 0)
+	if err == nil {
+		a.applyState(st)
+	}
+}
+
+func (a *Agent) handleRevoked() {
+	a.mu.Lock()
+	log.Printf("此设备已被从账号中移除")
+	a.revoked = true
+	a.cfg.Token = ""
+	a.cfg.Spaces = map[string]*LocalSpace{}
+	a.hubState = nil
+	a.peers = map[string]hub.DeviceView{}
+	a.stopHubLocked()
+	a.save()
+	a.mu.Unlock()
+	a.Kick()
+	a.shell.Notify("OpenSync", "此电脑已从账号中移除，同步已停止（本地文件保留）。")
+}
+
+func (a *Agent) heartbeatLoop(ctx context.Context) {
+	t := time.NewTicker(20 * time.Second)
+	defer t.Stop()
+	for {
+		a.sendHeartbeat(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (a *Agent) sendHeartbeat(ctx context.Context) {
+	st := a.deviceStatus()
+	devs, err := a.hubClient().Heartbeat(ctx, st, platform.Name(), a.Version)
+	if err != nil {
+		if hubclient.IsUnauthorized(err) && ctx.Err() == nil {
+			a.handleRevoked()
+		}
+		return
+	}
+	a.mu.Lock()
+	for _, d := range devs {
+		a.peers[d.ID] = d
+	}
+	a.mu.Unlock()
+}
+
+// ---- engine status ----
+
+func (a *Agent) statusLoop(ctx context.Context) {
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	tick := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		case <-a.statusKick:
+		}
+		tick++
+		a.refreshStatus(ctx, tick%3 == 0)
+	}
+}
+
+func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
+	st := a.client()
+	if st == nil {
+		return
+	}
+	c, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	conns, err := st.Connections(c)
+	if err == nil {
+		now := time.Now()
+		a.mu.Lock()
+		if !a.lastRateAt.IsZero() {
+			dt := now.Sub(a.lastRateAt).Seconds()
+			if dt > 0 {
+				a.downRate = max(0, int64(float64(conns.Total.InBytesTotal-a.lastIn)/dt))
+				a.upRate = max(0, int64(float64(conns.Total.OutBytesTotal-a.lastOut)/dt))
+			}
+		}
+		a.lastIn, a.lastOut, a.lastRateAt = conns.Total.InBytesTotal, conns.Total.OutBytesTotal, now
+		a.conns = conns
+		a.mu.Unlock()
+	}
+	folders, err := st.Folders(c)
+	if err != nil {
+		return
+	}
+	statuses := map[string]stclient.FolderStatus{}
+	errs := map[string][]stclient.FolderError{}
+	comp := map[string]map[string]float64{}
+	for _, f := range folders {
+		id := fmt.Sprint(f["id"])
+		fs, err := st.FolderStatus(c, id)
+		if err != nil {
+			continue
+		}
+		statuses[id] = fs
+		if fs.PullErrors > 0 || fs.Errors > 0 {
+			if fe, err := st.FolderErrors(c, id); err == nil {
+				errs[id] = fe
+			}
+		}
+		if withCompletion {
+			comp[id] = map[string]float64{}
+			devs, _ := f["devices"].([]any)
+			for _, d := range devs {
+				dm, _ := d.(map[string]any)
+				did := fmt.Sprint(dm["deviceID"])
+				if cn, ok := conns.Connections[did]; ok && cn.Connected {
+					if cp, err := st.Completion(c, id, did); err == nil {
+						comp[id][did] = cp.Completion
+					}
+				}
+			}
+		}
+	}
+	a.mu.Lock()
+	a.folderStatus = statuses
+	a.folderErrors = errs
+	if withCompletion {
+		a.completion = comp
+	}
+	a.mu.Unlock()
+	a.publishStatus()
+}
+
+func (a *Agent) publishStatus() {
+	v := a.State()
+	summary := overallText(v.Overall)
+	a.mu.Lock()
+	changed := a.lastOverall != v.Overall.State+summary
+	a.lastOverall = v.Overall.State + summary
+	a.mu.Unlock()
+	if changed {
+		a.shell.StatusChanged(v.Overall.State, summary)
+	}
+}
+
+func overallText(o Overall) string {
+	switch o.State {
+	case "synced":
+		return "已全部同步"
+	case "syncing":
+		if o.NeedBytes > 0 {
+			return "正在同步 · 剩余 " + humanBytes(o.NeedBytes)
+		}
+		return "正在同步…"
+	case "paused":
+		return "已暂停"
+	case "error":
+		return "同步出现问题"
+	case "offline":
+		return "无法连接服务器"
+	case "setup":
+		return "尚未连接"
+	}
+	return "OpenSync"
+}
+
+func humanBytes(n int64) string {
+	f := float64(n)
+	units := []string{"B", "KB", "MB", "GB", "TB"}
+	i := 0
+	for f >= 1024 && i < len(units)-1 {
+		f /= 1024
+		i++
+	}
+	if i == 0 {
+		return fmt.Sprintf("%d B", n)
+	}
+	return fmt.Sprintf("%.1f %s", f, units[i])
+}
+
+func (a *Agent) deviceStatus() hub.DeviceStatus {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ds := hub.DeviceStatus{Spaces: map[string]hub.SpaceStatus{}, Connections: map[string]string{}, UpRate: a.upRate, DownRate: a.downRate}
+	for id, fs := range a.folderStatus {
+		ls := a.cfg.Spaces[id]
+		state, prog := folderState(ls, fs, true, true)
+		ds.Spaces[id] = hub.SpaceStatus{State: state, Completion: prog, GlobalBytes: fs.GlobalBytes,
+			NeedBytes: fs.NeedBytes, GlobalFiles: fs.GlobalFiles, Errors: fs.PullErrors + fs.Errors}
+	}
+	for id, c := range a.conns.Connections {
+		if c.Connected {
+			ds.Connections[id] = connKind(c)
+		}
+	}
+	return ds
+}
+
+func connKind(c stclient.Connection) string {
+	switch {
+	case strings.Contains(c.Type, "relay"):
+		return "relay"
+	case c.IsLocal:
+		return "lan"
+	default:
+		return "wan"
+	}
+}
+
+// ---- events ----
+
+func (a *Agent) eventLoop(ctx context.Context) {
+	since, gen := 0, -1
+	for ctx.Err() == nil {
+		st := a.client()
+		a.mu.Lock()
+		g := a.engineGen
+		a.mu.Unlock()
+		if st == nil {
+			time.Sleep(time.Second)
+			continue
+		}
+		if g != gen {
+			since, gen = 0, g
+		}
+		evs, err := st.Events(ctx, since, 50*time.Second,
+			"ItemFinished,LocalChangeDetected,StateChanged,FolderErrors,DeviceConnected,DeviceDisconnected,FolderSummary")
+		if err != nil {
+			time.Sleep(2 * time.Second)
+			continue
+		}
+		statusChanged := false
+		for _, ev := range evs {
+			if ev.ID > since {
+				since = ev.ID
+			}
+			switch ev.Type {
+			case "ItemFinished":
+				var d struct {
+					Item   string  `json:"item"`
+					Folder string  `json:"folder"`
+					Error  *string `json:"error"`
+					Type   string  `json:"type"`
+					Action string  `json:"action"`
+				}
+				if json.Unmarshal(ev.Data, &d) == nil && (d.Type == "file" || d.Action == "delete") {
+					act := Activity{Time: ev.Time, FolderID: d.Folder, Path: d.Item, Action: d.Action, Dir: "down"}
+					if d.Error != nil {
+						act.Error = *d.Error
+					}
+					a.addActivity(act)
+					if strings.Contains(d.Item, ".sync-conflict-") && d.Error == nil {
+						a.notify("发现冲突文件", fmt.Sprintf("「%s」在多台设备上同时被修改，已保留两个版本。", filepath.Base(d.Item)))
+					}
+				}
+				statusChanged = true
+			case "LocalChangeDetected":
+				var d struct {
+					Folder string `json:"folder"`
+					Path   string `json:"path"`
+					Action string `json:"action"`
+					Type   string `json:"type"`
+				}
+				if json.Unmarshal(ev.Data, &d) == nil && (d.Type == "file" || d.Action == "deleted") {
+					act := map[string]string{"added": "add", "deleted": "delete", "modified": "update"}[d.Action]
+					if act == "" {
+						act = d.Action
+					}
+					a.addActivity(Activity{Time: ev.Time, FolderID: d.Folder, Path: d.Path, Action: act, Dir: "up"})
+				}
+			default:
+				statusChanged = true
+			}
+		}
+		if statusChanged {
+			a.kickStatus()
+		}
+	}
+}
+
+func (a *Agent) addActivity(act Activity) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.hubState != nil {
+		for _, sp := range a.hubState.Spaces {
+			if sp.FolderID == act.FolderID {
+				act.Space = sp.Name
+			}
+		}
+	}
+	a.activity = append(a.activity, act)
+	if len(a.activity) > 200 {
+		a.activity = a.activity[len(a.activity)-200:]
+	}
+}
+
+func (a *Agent) notify(title, body string) {
+	a.mu.Lock()
+	on := a.cfg.NotificationsOn()
+	a.mu.Unlock()
+	if on {
+		a.shell.Notify(title, body)
+	}
+}
+
+// SetPendingDrop is called by the shell when folders are dropped on the window.
+func (a *Agent) SetPendingDrop(paths []string) {
+	a.mu.Lock()
+	a.pendingDrop = paths
+	a.mu.Unlock()
+}
+
+// SetPendingLink is called when the app is opened via opensync:// link.
+func (a *Agent) SetPendingLink(link string) {
+	a.mu.Lock()
+	a.pendingLink = link
+	a.mu.Unlock()
+}
+
+// Shutdown stops hub loops (engine stops with the root context).
+func (a *Agent) Shutdown() {
+	a.mu.Lock()
+	a.stopHubLocked()
+	a.save()
+	a.mu.Unlock()
+}

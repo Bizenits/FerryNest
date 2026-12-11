@@ -1,0 +1,339 @@
+// Package api is the local HTTP API the UI talks to. In the desktop app it
+// is served in-process through the webview asset handler (no open port);
+// in headless mode it listens on 127.0.0.1 behind a random access token.
+package api
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/opensync/opensync/internal/agent"
+	"github.com/opensync/opensync/internal/ignore"
+	"github.com/opensync/opensync/internal/platform"
+)
+
+//go:embed all:dist
+var dist embed.FS
+
+type Server struct {
+	A *agent.Agent
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	h := func(pattern string, fn func(r *http.Request) (any, error)) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			v, err := fn(r)
+			write(w, v, err)
+		})
+	}
+	ctx := func(r *http.Request, d time.Duration) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(r.Context(), d)
+	}
+
+	h("GET /api/state", func(r *http.Request) (any, error) { return s.A.State(), nil })
+	h("GET /api/templates", func(r *http.Request) (any, error) { return ignore.Templates, nil })
+	h("GET /api/activity", func(r *http.Request) (any, error) {
+		return s.A.Activity(r.URL.Query().Get("folder"), 100), nil
+	})
+	h("GET /api/clipboard-link", func(r *http.Request) (any, error) {
+		return map[string]string{"link": s.A.ClipboardLink()}, nil
+	})
+
+	// connect
+	h("POST /api/connect", func(r *http.Request) (any, error) {
+		var req struct{ Link string }
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 40*time.Second)
+		defer cancel()
+		return s.A.Connect(c, req.Link)
+	})
+	h("POST /api/connect/account", func(r *http.Request) (any, error) {
+		var req struct{ Step, HubURL, Username, Password, Invite string }
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 40*time.Second)
+		defer cancel()
+		return ok(s.A.ConnectWithAccount(c, req.Step, req.HubURL, req.Username, req.Password, req.Invite))
+	})
+	h("POST /api/logout", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return ok(s.A.Logout(c))
+	})
+	h("POST /api/link", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return s.A.NewLink(c)
+	})
+
+	// folders
+	h("POST /api/pick-folder", func(r *http.Request) (any, error) {
+		p, err := s.A.PickFolder("选择要同步的文件夹")
+		return map[string]string{"path": p}, err
+	})
+	h("GET /api/drop", func(r *http.Request) (any, error) { return map[string]any{"paths": s.A.TakeDrop()}, nil })
+	h("POST /api/inspect", func(r *http.Request) (any, error) {
+		var req struct{ Path string }
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		return s.A.Inspect(req.Path), nil
+	})
+	h("GET /api/fs", func(r *http.Request) (any, error) { return s.A.ListDir(r.URL.Query().Get("path")) })
+	h("POST /api/open", func(r *http.Request) (any, error) {
+		var req struct{ Path, SpaceID, URL string }
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		target := req.Path
+		if req.SpaceID != "" {
+			root := s.A.LocalPath(req.SpaceID)
+			if root == "" {
+				return nil, &agent.UserError{Msg: "空间未在本机同步"}
+			}
+			target = root
+			if req.Path != "" {
+				return ok(platform.Reveal(root + string(sepFor(root)) + strings.ReplaceAll(req.Path, "/", string(sepFor(root)))))
+			}
+		}
+		if req.URL != "" && (strings.HasPrefix(req.URL, "http://") || strings.HasPrefix(req.URL, "https://")) {
+			target = req.URL
+		}
+		if target == "" {
+			return nil, &agent.UserError{Msg: "缺少路径"}
+		}
+		return ok(platform.Open(target))
+	})
+
+	// spaces
+	h("POST /api/spaces", func(r *http.Request) (any, error) {
+		var req agent.CreateSpaceReq
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 30*time.Second)
+		defer cancel()
+		return s.A.CreateSpace(c, req)
+	})
+	h("PATCH /api/spaces/{id}", func(r *http.Request) (any, error) {
+		var req agent.UpdateSpaceReq
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 30*time.Second)
+		defer cancel()
+		return ok(s.A.UpdateSpace(c, r.PathValue("id"), req))
+	})
+	h("DELETE /api/spaces/{id}", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 30*time.Second)
+		defer cancel()
+		return ok(s.A.DeleteSpace(c, r.PathValue("id")))
+	})
+	h("POST /api/spaces/{id}/join", func(r *http.Request) (any, error) {
+		var req struct{ Path string }
+		_ = read(r, &req)
+		c, cancel := ctx(r, 30*time.Second)
+		defer cancel()
+		return ok(s.A.JoinSpace(c, r.PathValue("id"), req.Path))
+	})
+	h("POST /api/spaces/{id}/leave", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 30*time.Second)
+		defer cancel()
+		return ok(s.A.LeaveSpace(c, r.PathValue("id")))
+	})
+	h("POST /api/spaces/{id}/scan", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 10*time.Second)
+		defer cancel()
+		return ok(s.A.Scan(c, r.PathValue("id")))
+	})
+	h("POST /api/spaces/{id}/fix-local", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 10*time.Second)
+		defer cancel()
+		return ok(s.A.FixLocalChanges(c, r.PathValue("id")))
+	})
+	h("PUT /api/spaces/{id}/members/{dev}", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return ok(s.A.SetMember(c, r.PathValue("id"), r.PathValue("dev"), true))
+	})
+	h("DELETE /api/spaces/{id}/members/{dev}", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return ok(s.A.SetMember(c, r.PathValue("id"), r.PathValue("dev"), false))
+	})
+	h("GET /api/spaces/{id}/versions", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 30*time.Second)
+		defer cancel()
+		return s.A.Versions(c, r.PathValue("id"))
+	})
+	h("POST /api/spaces/{id}/restore", func(r *http.Request) (any, error) {
+		var req struct {
+			Path        string    `json:"path"`
+			VersionTime time.Time `json:"versionTime"`
+		}
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 30*time.Second)
+		defer cancel()
+		return ok(s.A.RestoreVersion(c, r.PathValue("id"), req.Path, req.VersionTime))
+	})
+	h("GET /api/spaces/{id}/conflicts", func(r *http.Request) (any, error) { return s.A.Conflicts(r.PathValue("id")) })
+	h("POST /api/spaces/{id}/conflicts", func(r *http.Request) (any, error) {
+		var req struct{ Path, Keep string }
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		return ok(s.A.ResolveConflict(r.PathValue("id"), req.Path, req.Keep))
+	})
+
+	// devices & settings
+	h("PATCH /api/devices/{id}", func(r *http.Request) (any, error) {
+		var req struct {
+			Name     *string
+			AutoJoin *bool
+		}
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		if req.AutoJoin != nil {
+			if err := s.A.SetAutoJoin(c, *req.AutoJoin); err != nil {
+				return nil, err
+			}
+		}
+		if req.Name != nil {
+			return ok(s.A.RenameDevice(c, r.PathValue("id"), *req.Name))
+		}
+		return ok(nil)
+	})
+	h("DELETE /api/devices/{id}", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return ok(s.A.RemoveDevice(c, r.PathValue("id")))
+	})
+	h("PATCH /api/settings", func(r *http.Request) (any, error) {
+		var req agent.SettingsReq
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return ok(s.A.UpdateSettings(c, req))
+	})
+	h("GET /api/advanced", func(r *http.Request) (any, error) { return s.A.Advanced(), nil })
+
+	sub, _ := fs.Sub(dist, "dist")
+	files := http.FileServer(http.FS(sub))
+	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			write(w, nil, &agent.UserError{Msg: "not found"})
+			return
+		}
+		if _, err := fs.Stat(sub, strings.TrimPrefix(r.URL.Path, "/")); err != nil || r.URL.Path == "/" {
+			r.URL.Path = "/"
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		files.ServeHTTP(w, r)
+	}))
+	return mux
+}
+
+func sepFor(p string) rune {
+	if strings.Contains(p, `\`) {
+		return '\\'
+	}
+	return '/'
+}
+
+func ok(err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"ok": true}, nil
+}
+
+func read(r *http.Request, v any) error {
+	if err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(v); err != nil {
+		return &agent.UserError{Msg: "请求格式错误"}
+	}
+	return nil
+}
+
+func write(w http.ResponseWriter, v any, err error) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if err != nil {
+		code := http.StatusInternalServerError
+		var ue *agent.UserError
+		if errors.As(err, &ue) {
+			code = http.StatusBadRequest
+		}
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		return
+	}
+	if v == nil {
+		v = map[string]any{}
+	}
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// ---- headless protection ----
+
+// Protect wraps h for headless mode: only loopback Host headers (prevents
+// DNS rebinding), and a session cookie obtained via ?token=.
+func Protect(h http.Handler, token string, port int) http.Handler {
+	allowed := map[string]bool{
+		"127.0.0.1:" + strconv.Itoa(port): true,
+		"localhost:" + strconv.Itoa(port): true,
+		"[::1]:" + strconv.Itoa(port):     true,
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !allowed[r.Host] && !isLoopbackHost(r.Host) {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		if t := r.URL.Query().Get("token"); t != "" && t == token {
+			http.SetCookie(w, &http.Cookie{Name: "opensync", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.Redirect(w, r, "/", http.StatusFound)
+			return
+		}
+		c, err := r.Cookie("opensync")
+		if err != nil || c.Value != token {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px">请使用 <code>opensync --headless</code> 启动时打印的链接打开管理界面。</p>`))
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func isLoopbackHost(hostport string) bool {
+	host, _, err := net.SplitHostPort(hostport)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// DistFS returns the embedded UI files (for the desktop shell).
+func DistFS() fs.FS {
+	sub, _ := fs.Sub(dist, "dist")
+	return sub
+}

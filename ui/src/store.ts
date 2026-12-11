@@ -1,0 +1,77 @@
+import { reactive } from 'vue'
+import { api, type AppState, type Template } from './api'
+
+export const store = reactive({
+  state: null as AppState | null,
+  templates: [] as Template[],
+  route: { name: 'spaces', id: '' } as { name: string; id: string },
+  toast: '' as string,
+  toastKind: 'info' as 'info' | 'error',
+  dropPaths: [] as string[],
+  loadError: '',
+})
+
+let toastTimer: number | undefined
+export function toast(msg: string, kind: 'info' | 'error' = 'info') {
+  store.toast = msg
+  store.toastKind = kind
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => (store.toast = ''), kind === 'error' ? 4000 : 2200)
+}
+
+export async function refresh() {
+  try {
+    const s = await api<AppState>('GET', '/state')
+    store.state = s
+    store.loadError = ''
+    if (s.pendingDrop && s.pendingDrop.length) {
+      const d = await api<{ paths: string[] }>('GET', '/drop')
+      if (d.paths?.length) store.dropPaths = d.paths
+    }
+  } catch (e: any) {
+    store.loadError = e.message
+  }
+}
+
+export function startPolling() {
+  refresh()
+  api<Template[]>('GET', '/templates').then(t => (store.templates = t)).catch(() => {})
+  let busy = false
+  setInterval(async () => {
+    if (busy) return
+    busy = true
+    await refresh()
+    busy = false
+  }, 1200)
+}
+
+export function go(name: string, id = '') {
+  store.route = { name, id }
+  location.hash = id ? `#/${name}/${id}` : `#/${name}`
+}
+
+export function readHash() {
+  const [, name, id] = location.hash.split('/')
+  if (name) store.route = { name, id: id || '' }
+}
+
+/** run an action and show errors as toast */
+export async function act<T>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> {
+  try {
+    const r = await fn()
+    if (ok) toast(ok)
+    await refresh()
+    return r
+  } catch (e: any) {
+    toast(e.message || String(e), 'error')
+    return undefined
+  }
+}
+
+export async function copyText(text: string) {
+  try { await navigator.clipboard.writeText(text) } catch {
+    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select()
+    document.execCommand('copy'); ta.remove()
+  }
+  toast('已复制到剪贴板')
+}

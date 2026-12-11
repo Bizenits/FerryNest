@@ -1,0 +1,73 @@
+package agent
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+// LocalSpace is per-device state of a space that never leaves this computer.
+type LocalSpace struct {
+	Path   string `json:"path"`
+	Paused bool   `json:"paused"`
+}
+
+// Config is persisted to <configdir>/client.json.
+type Config struct {
+	HubURL      string `json:"hubUrl"`
+	Token       string `json:"token"`
+	HubID       string `json:"hubId"`
+	HubName     string `json:"hubName"`
+	Username    string `json:"username"`
+	IsAdmin     bool   `json:"isAdmin"`
+	DeviceRowID string `json:"deviceRowId"`
+	DeviceName  string `json:"deviceName"`
+
+	APIKey      string `json:"apiKey"`
+	GUIPassword string `json:"guiPassword"`
+	ListenPort  int    `json:"listenPort"`
+
+	SyncRoot      string                 `json:"syncRoot"`
+	Spaces        map[string]*LocalSpace `json:"spaces"`
+	MaxSendKbps   int                    `json:"maxSendKbps"`
+	MaxRecvKbps   int                    `json:"maxRecvKbps"`
+	Notifications *bool                  `json:"notifications"`
+	CloseToTray   *bool                  `json:"closeToTray"`
+}
+
+func (c *Config) LoggedIn() bool { return c.Token != "" && c.HubURL != "" }
+
+func (c *Config) NotificationsOn() bool { return c.Notifications == nil || *c.Notifications }
+
+func loadConfig(path string) (*Config, error) {
+	c := &Config{}
+	b, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	if err == nil {
+		if err := json.Unmarshal(b, c); err != nil {
+			return nil, err
+		}
+	}
+	if c.Spaces == nil {
+		c.Spaces = map[string]*LocalSpace{}
+	}
+	return c, nil
+}
+
+func saveConfig(path string, c *Config) error {
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}

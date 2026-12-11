@@ -1,0 +1,56 @@
+name: Release
+on:
+  push: { tags: ['v*'] }
+permissions:
+  contents: write
+  packages: write
+jobs:
+  build:
+    # macOS runner: can build the .dmg natively and cross-compile every other target (CGO-free)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.26' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: brew install makensis dpkg
+      - run: go install github.com/tc-hib/go-winres@v0.3.3
+      - name: Import signing certificate
+        if: env.MAC_CERT_P12 != ''
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          echo "$MAC_CERT_P12" | base64 --decode > cert.p12
+          security create-keychain -p ci build.keychain && security default-keychain -s build.keychain
+          security unlock-keychain -p ci build.keychain
+          security import cert.p12 -k build.keychain -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci build.keychain
+      - name: Build all artifacts
+        env:
+          MAC_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY }}
+          MAC_NOTARY_PROFILE: ${{ secrets.MAC_NOTARY_PROFILE }}
+        run: make dist VERSION=${GITHUB_REF_NAME#v}
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: build/release/*
+          generate_release_notes: true
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: '${{ github.actor }}', password: '${{ secrets.GITHUB_TOKEN }}' }
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ github.ref_name }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/opensync-hub:latest
+            ghcr.io/${{ github.repository_owner }}/opensync-hub:${{ github.ref_name }}

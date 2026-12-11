@@ -1,0 +1,67 @@
+# 开发、测试与发布
+
+## 环境
+
+- Go 1.26+
+- Node 20+（用于构建界面）
+- 无需 CGO：桌面版使用 Wails v3 的 `purego` 构建，三个平台都可以在任意系统上交叉编译。
+
+## 常用命令
+
+```bash
+make ui          # 构建界面（产物嵌入到客户端二进制）
+make engine      # 下载本机平台的 Syncthing 引擎到 build/engine/
+make hub client  # 构建服务端和无界面客户端
+make desktop     # 构建本机平台的桌面版（窗口 + 托盘）
+make test        # 单元测试
+make e2e         # 端到端测试：Hub + 两个客户端 + 真实引擎（直连）
+make e2e-relay   # 同上，强制所有流量走私有中继
+make demo        # 本地演示环境，打印三个可在浏览器打开的地址
+make dist        # 全平台发布产物，输出到 build/release/
+```
+
+## 界面开发
+
+```bash
+make hub client engine
+scripts/demo.sh                    # 客户端 A 的管理界面在 28385 端口
+cd ui && npx vite --port 5173      # 修改 vite.config.ts 中的代理端口指向 28385
+```
+
+## 调试开关（环境变量）
+
+| 变量 | 作用 |
+|---|---|
+| `OPENSYNC_HOME` | 客户端配置目录 |
+| `OPENSYNC_ENGINE` | 指定 Syncthing 可执行文件 |
+| `OPENSYNC_ENGINE_LOG=1` | 把引擎日志输出到终端 |
+| `OPENSYNC_LISTEN_PORT` | 引擎同步端口（同一台机器跑多个客户端时使用） |
+| `OPENSYNC_DEV_NO_LOCAL=1` | 关闭局域网发现，强制通过 Hub 发现 |
+| `OPENSYNC_DEV_RELAY_ONLY=1` | 只监听中继地址，强制走中继 |
+
+## 升级 Syncthing 引擎
+
+1. 修改 `scripts/fetch-engine.sh` 中的 `ST_VERSION`。
+2. 运行 `make engine e2e e2e-relay`。
+3. 跑一遍 QA 清单的 B、D 部分。
+
+OpenSync 只通过 REST API 与引擎交互，并且只修改自己管理的配置字段，其余字段保留引擎的默认值，因此对上游版本变化不敏感。
+
+## 发布
+
+打 `v*` 标签后，GitHub Actions（`.github/workflows/release.yml`）会在 macOS runner 上构建全部产物（dmg、Windows 安装器、deb、tar.gz、Hub 二进制、SHA256SUMS），并推送多架构 Docker 镜像。
+
+签名相关 Secrets：
+
+| Secret | 用途 |
+|---|---|
+| `MAC_CERT_P12`、`MAC_CERT_PASSWORD`、`MAC_SIGN_IDENTITY` | macOS Developer ID 签名 |
+| `MAC_NOTARY_PROFILE` | macOS 公证（notarytool keychain profile） |
+| Windows 代码签名 | 采购证书后，在 `packaging/build-all.sh` 中对 setup.exe 调用 `signtool`/`osslsigncode` |
+
+## 代码结构要点
+
+- `internal/agent/reconcile.go`：核心编排。把 Hub 的期望状态幂等地转换为引擎的设备、文件夹和忽略规则配置。新文件夹会在加入引擎**之前**写好 `.stignore`，保证被忽略的内容从一开始就不会被索引。
+- `internal/hub/relay.go`：Syncthing 中继协议的实现，兼容官方 strelaysrv 的线上格式。
+- `internal/hub/discovery.go`：Syncthing 全局发现协议 v3 的实现。
+- `internal/hub/stun.go`：双端口 STUN，保守地判定 NAT 类型（永远不会误判为全锥型）。

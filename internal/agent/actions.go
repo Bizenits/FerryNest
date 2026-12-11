@@ -1,0 +1,631 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/opensync/opensync/internal/hub"
+	"github.com/opensync/opensync/internal/hubclient"
+	"github.com/opensync/opensync/internal/ignore"
+	"github.com/opensync/opensync/internal/platform"
+)
+
+// UserError is shown to the user verbatim.
+type UserError struct{ Msg string }
+
+func (e *UserError) Error() string { return e.Msg }
+
+func uerr(format string, a ...any) error { return &UserError{fmt.Sprintf(format, a...)} }
+
+// ConnectResult tells the UI what (if anything) is still needed.
+type ConnectResult struct {
+	Done         bool   `json:"done"`
+	Step         string `json:"step,omitempty"` // setup | login | register
+	HubURL       string `json:"hubUrl"`
+	HubName      string `json:"hubName"`
+	Invite       string `json:"invite,omitempty"`
+	Registration string `json:"registration,omitempty"`
+}
+
+func (a *Agent) deviceInfo(ctx context.Context) (hub.DeviceInfo, error) {
+	id, err := a.waitMyID(ctx)
+	if err != nil {
+		return hub.DeviceInfo{}, err
+	}
+	a.mu.Lock()
+	name := a.cfg.DeviceName
+	a.mu.Unlock()
+	if name == "" {
+		name = platform.DeviceName()
+	}
+	return hub.DeviceInfo{DeviceID: id, Name: name, Platform: platform.Name(), Version: a.Version}, nil
+}
+
+// Connect handles a pasted link / server address. A device join link
+// completes the whole setup in one call.
+func (a *Agent) Connect(ctx context.Context, link string) (*ConnectResult, error) {
+	l, err := hubclient.ParseLink(link)
+	if err != nil {
+		return nil, &UserError{err.Error()}
+	}
+	hc := hubclient.New(l.Hub, "")
+	info, err := hc.Info(ctx)
+	if err != nil {
+		return nil, uerr("无法连接到服务器 %s：%v", l.Hub, err)
+	}
+	res := &ConnectResult{HubURL: l.Hub, HubName: info.Name, Registration: info.Registration}
+	switch {
+	case l.Kind == "join":
+		dev, err := a.deviceInfo(ctx)
+		if err != nil {
+			return nil, err
+		}
+		lr, err := hc.Join(ctx, l.Code, dev)
+		if err != nil {
+			return nil, &UserError{err.Error()}
+		}
+		a.completeLogin(l.Hub, info, lr)
+		res.Done = true
+	case info.NeedsSetup:
+		res.Step = "setup"
+	case l.Kind == "invite":
+		res.Step, res.Invite = "register", l.Code
+	default:
+		res.Step = "login"
+	}
+	a.mu.Lock()
+	a.pendingLink = ""
+	a.mu.Unlock()
+	return res, nil
+}
+
+// ConnectWithAccount finishes setup/login/register.
+func (a *Agent) ConnectWithAccount(ctx context.Context, step, hubURL, username, password, invite string) error {
+	hc := hubclient.New(hubURL, "")
+	info, err := hc.Info(ctx)
+	if err != nil {
+		return uerr("无法连接到服务器：%v", err)
+	}
+	dev, err := a.deviceInfo(ctx)
+	if err != nil {
+		return err
+	}
+	var lr *hub.LoginResponse
+	switch step {
+	case "setup":
+		lr, err = hc.Setup(ctx, username, password, dev)
+	case "register":
+		lr, err = hc.Register(ctx, username, password, invite, dev)
+	default:
+		lr, err = hc.Login(ctx, username, password, dev)
+	}
+	if err != nil {
+		return &UserError{err.Error()}
+	}
+	a.completeLogin(hubURL, info, lr)
+	return nil
+}
+
+func (a *Agent) completeLogin(hubURL string, info *hubclient.HubInfo, lr *hub.LoginResponse) {
+	a.mu.Lock()
+	if a.cfg.HubID != info.HubID || a.cfg.Username != lr.User.Username {
+		a.cfg.Spaces = map[string]*LocalSpace{} // different account: start clean
+	}
+	a.cfg.HubURL = strings.TrimRight(hubURL, "/")
+	a.cfg.Token = lr.Token
+	a.cfg.HubID = info.HubID
+	a.cfg.HubName = info.Name
+	a.cfg.Username = lr.User.Username
+	a.cfg.IsAdmin = lr.User.IsAdmin
+	if lr.Device != nil {
+		a.cfg.DeviceRowID = lr.Device.ID
+		a.cfg.DeviceName = lr.Device.Name
+	}
+	a.revoked = false
+	a.hubState = nil
+	a.save()
+	a.startHubLocked()
+	a.mu.Unlock()
+	go a.refreshState(a.rootCtx)
+}
+
+// Logout removes this computer from the account; local files stay.
+func (a *Agent) Logout(ctx context.Context) error {
+	_ = a.hubClient().Do(ctx, "DELETE", "/devices/me", nil, nil)
+	a.mu.Lock()
+	a.stopHubLocked()
+	a.cfg.Token = ""
+	a.cfg.Spaces = map[string]*LocalSpace{}
+	a.hubState = nil
+	a.revoked = false
+	a.peers = map[string]hub.DeviceView{}
+	a.save()
+	a.mu.Unlock()
+	a.Kick()
+	return nil
+}
+
+func (a *Agent) requireLogin() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.cfg.LoggedIn() || a.revoked {
+		return uerr("请先连接服务器")
+	}
+	return nil
+}
+
+func (a *Agent) hubDo(ctx context.Context, method, path string, in, out any) error {
+	if err := a.requireLogin(); err != nil {
+		return err
+	}
+	err := a.hubClient().Do(ctx, method, path, in, out)
+	if err != nil {
+		var ae *hubclient.APIError
+		if errors.As(err, &ae) {
+			return &UserError{ae.Msg}
+		}
+		return uerr("无法连接服务器，请检查网络后重试")
+	}
+	a.refreshState(ctx)
+	return nil
+}
+
+// ---- folders / spaces ----
+
+// Inspection is the result of looking at a folder the user picked.
+type Inspection struct {
+	Path      string   `json:"path"`
+	Name      string   `json:"name"`
+	Templates []string `json:"templates"`
+	Warning   string   `json:"warning,omitempty"`
+	Error     string   `json:"error,omitempty"`
+}
+
+func (a *Agent) Inspect(path string) Inspection {
+	ins := Inspection{Path: path, Name: filepath.Base(path), Templates: []string{}}
+	p, err := a.validateNewSpacePath(path)
+	if err != nil {
+		ins.Error = err.Error()
+		return ins
+	}
+	ins.Path = p
+	ins.Templates = ignore.Detect(p)
+	if ins.Templates == nil {
+		ins.Templates = []string{}
+	}
+	if n, _ := countEntries(p, 200000); n >= 200000 {
+		ins.Warning = "这个文件夹包含超过 20 万个文件，首次同步可能需要较长时间。"
+	}
+	return ins
+}
+
+func countEntries(root string, limit int) (int, error) {
+	n := 0
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		n++
+		if n >= limit {
+			return filepath.SkipAll
+		}
+		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == ".git") && p != root {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	return n, err
+}
+
+func isUnder(child, parent string) bool {
+	rel, err := filepath.Rel(parent, child)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func (a *Agent) validateNewSpacePath(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", uerr("请选择一个文件夹")
+	}
+	if strings.HasPrefix(path, "~") {
+		path = filepath.Join(platform.HomeDir(), path[1:])
+	}
+	p, err := filepath.Abs(path)
+	if err != nil {
+		return "", uerr("无效的路径")
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		return "", uerr("文件夹不存在：%s", p)
+	}
+	if !st.IsDir() {
+		return "", uerr("请选择文件夹，而不是文件")
+	}
+	home := platform.HomeDir()
+	if filepath.Clean(p) == filepath.Clean(home) || filepath.Dir(p) == p {
+		return "", uerr("不能同步整个用户目录或磁盘根目录，请选择具体的项目文件夹")
+	}
+	if runtime.GOOS == "darwin" && (strings.HasPrefix(p, "/System") || p == "/Applications") {
+		return "", uerr("不能同步系统文件夹")
+	}
+	if runtime.GOOS == "windows" && strings.Contains(strings.ToLower(p), `\windows\`) {
+		return "", uerr("不能同步系统文件夹")
+	}
+	if isUnder(p, a.dir) || isUnder(a.dir, p) {
+		return "", uerr("不能同步 OpenSync 自身的数据目录")
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, ls := range a.cfg.Spaces {
+		if isUnder(p, ls.Path) {
+			return "", uerr("该文件夹已在同步空间 %s 中", ls.Path)
+		}
+		if isUnder(ls.Path, p) {
+			return "", uerr("该文件夹包含了已同步的文件夹 %s，请选择其它文件夹", ls.Path)
+		}
+	}
+	return p, nil
+}
+
+type CreateSpaceReq struct {
+	Path      string   `json:"path"`
+	Name      string   `json:"name"`
+	Templates []string `json:"templates"`
+	Custom    string   `json:"custom"`
+	Devices   []string `json:"devices"`
+	Mode      string   `json:"mode"`
+}
+
+func (a *Agent) CreateSpace(ctx context.Context, req CreateSpaceReq) (*hub.Space, error) {
+	if err := a.requireLogin(); err != nil {
+		return nil, err
+	}
+	p, err := a.validateNewSpacePath(req.Path)
+	if err != nil {
+		return nil, err
+	}
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = filepath.Base(p)
+	}
+	custom := req.Custom
+	// keep the user's existing Syncthing ignore rules
+	if b, err := os.ReadFile(filepath.Join(p, ".stignore")); err == nil && !strings.Contains(string(b), "由 OpenSync 管理") {
+		custom = strings.TrimSpace(custom + "\n" + string(b))
+	}
+	if req.Devices == nil {
+		req.Devices = []string{"*"}
+	}
+	var sp hub.Space
+	body := map[string]any{"name": name, "ignore": hub.IgnoreSpec{Templates: req.Templates, Custom: custom},
+		"devices": req.Devices, "mode": req.Mode}
+	if err := a.hubClient().Do(ctx, "POST", "/spaces", body, &sp); err != nil {
+		return nil, &UserError{err.Error()}
+	}
+	a.mu.Lock()
+	a.cfg.Spaces[sp.FolderID] = &LocalSpace{Path: p}
+	a.save()
+	a.mu.Unlock()
+	a.refreshState(ctx)
+	return &sp, nil
+}
+
+func (a *Agent) findSpace(id string) (*hub.Space, *hub.Member) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.hubState == nil {
+		return nil, nil
+	}
+	for _, sp := range a.hubState.Spaces {
+		if sp.ID == id || sp.FolderID == id {
+			var me *hub.Member
+			for _, m := range sp.Members {
+				if a.hubState.Me != nil && m.DeviceID == a.hubState.Me.ID {
+					me = m
+				}
+			}
+			return sp, me
+		}
+	}
+	return nil, nil
+}
+
+// JoinSpace starts syncing a space on this computer.
+func (a *Agent) JoinSpace(ctx context.Context, id, path string) error {
+	sp, me := a.findSpace(id)
+	if sp == nil {
+		return uerr("空间不存在")
+	}
+	mode := hub.ModeSendReceive
+	if me != nil {
+		mode = me.Mode
+	}
+	if strings.TrimSpace(path) == "" {
+		a.mu.Lock()
+		root := a.cfg.SyncRoot
+		a.mu.Unlock()
+		path = chooseDefaultPath(root, sp.Name)
+	} else {
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return uerr("无法创建文件夹：%v", err)
+		}
+		p, err := a.validateNewSpacePath(path)
+		if err != nil {
+			return err
+		}
+		path = p
+	}
+	return a.joinWithPath(ctx, sp.ID, sp.FolderID, path, mode)
+}
+
+func (a *Agent) joinWithPath(ctx context.Context, spaceID, folderID, path, mode string) error {
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		return uerr("无法创建文件夹 %s：%v", path, err)
+	}
+	a.mu.Lock()
+	a.cfg.Spaces[folderID] = &LocalSpace{Path: path}
+	a.save()
+	a.mu.Unlock()
+	if mode == "" {
+		mode = hub.ModeSendReceive
+	}
+	err := a.hubDo(ctx, "PUT", "/spaces/"+spaceID+"/members/me", map[string]string{"status": hub.MemberJoined, "mode": mode}, nil)
+	if err != nil {
+		a.mu.Lock()
+		delete(a.cfg.Spaces, folderID)
+		a.save()
+		a.mu.Unlock()
+	}
+	return err
+}
+
+// LeaveSpace stops syncing on this computer (files are kept).
+func (a *Agent) LeaveSpace(ctx context.Context, id string) error {
+	sp, _ := a.findSpace(id)
+	if sp == nil {
+		return uerr("空间不存在")
+	}
+	a.mu.Lock()
+	delete(a.cfg.Spaces, sp.FolderID)
+	a.save()
+	a.mu.Unlock()
+	return a.hubDo(ctx, "DELETE", "/spaces/"+sp.ID+"/members/me", nil, nil)
+}
+
+func (a *Agent) DeleteSpace(ctx context.Context, id string) error {
+	sp, _ := a.findSpace(id)
+	if sp == nil {
+		return uerr("空间不存在")
+	}
+	return a.hubDo(ctx, "DELETE", "/spaces/"+sp.ID, nil, nil)
+}
+
+type UpdateSpaceReq struct {
+	Name           *string         `json:"name"`
+	Ignore         *hub.IgnoreSpec `json:"ignore"`
+	VersioningDays *int            `json:"versioningDays"`
+	Mode           *string         `json:"mode"`
+	Paused         *bool           `json:"paused"`
+}
+
+func (a *Agent) UpdateSpace(ctx context.Context, id string, req UpdateSpaceReq) error {
+	sp, me := a.findSpace(id)
+	if sp == nil {
+		return uerr("空间不存在")
+	}
+	if req.Paused != nil {
+		a.mu.Lock()
+		if ls := a.cfg.Spaces[sp.FolderID]; ls != nil {
+			ls.Paused = *req.Paused
+			a.save()
+		}
+		a.mu.Unlock()
+		a.Kick()
+	}
+	if req.Mode != nil && me != nil {
+		if err := a.hubDo(ctx, "PUT", "/spaces/"+sp.ID+"/members/me", map[string]string{"status": me.Status, "mode": *req.Mode}, nil); err != nil {
+			return err
+		}
+	}
+	if req.Name != nil || req.Ignore != nil || req.VersioningDays != nil {
+		return a.hubDo(ctx, "PATCH", "/spaces/"+sp.ID, map[string]any{"name": req.Name, "ignore": req.Ignore, "versioningDays": req.VersioningDays}, nil)
+	}
+	return nil
+}
+
+// SetMember invites or removes another device from a space.
+func (a *Agent) SetMember(ctx context.Context, spaceID, deviceRowID string, invited bool) error {
+	if invited {
+		return a.hubDo(ctx, "PUT", "/spaces/"+spaceID+"/members/"+deviceRowID, map[string]string{"status": hub.MemberInvited}, nil)
+	}
+	return a.hubDo(ctx, "DELETE", "/spaces/"+spaceID+"/members/"+deviceRowID, nil, nil)
+}
+
+func (a *Agent) Scan(ctx context.Context, id string) error {
+	sp, _ := a.findSpace(id)
+	st := a.client()
+	if sp == nil || st == nil {
+		return uerr("空间未在本机同步")
+	}
+	return st.Scan(ctx, sp.FolderID)
+}
+
+// RevertLocal undoes local changes in a "download only" space, or pushes
+// local state in an "upload only" space.
+func (a *Agent) FixLocalChanges(ctx context.Context, id string) error {
+	sp, me := a.findSpace(id)
+	st := a.client()
+	if sp == nil || me == nil || st == nil {
+		return uerr("空间未在本机同步")
+	}
+	if me.Mode == hub.ModeReceiveOnly {
+		return st.Revert(ctx, sp.FolderID)
+	}
+	if me.Mode == hub.ModeSendOnly {
+		return st.Override(ctx, sp.FolderID)
+	}
+	return nil
+}
+
+func (a *Agent) LocalPath(id string) string {
+	sp, _ := a.findSpace(id)
+	if sp == nil {
+		return ""
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if ls := a.cfg.Spaces[sp.FolderID]; ls != nil {
+		return ls.Path
+	}
+	return ""
+}
+
+// ---- devices ----
+
+func (a *Agent) RenameDevice(ctx context.Context, rowID, name string) error {
+	return a.hubDo(ctx, "PATCH", "/devices/"+rowID, map[string]any{"name": name}, nil)
+}
+
+func (a *Agent) RemoveDevice(ctx context.Context, rowID string) error {
+	a.mu.Lock()
+	me := a.cfg.DeviceRowID
+	a.mu.Unlock()
+	if rowID == me || rowID == "me" {
+		return a.Logout(ctx)
+	}
+	return a.hubDo(ctx, "DELETE", "/devices/"+rowID, nil, nil)
+}
+
+func (a *Agent) SetAutoJoin(ctx context.Context, on bool) error {
+	return a.hubDo(ctx, "PATCH", "/devices/me", map[string]any{"autoJoin": on}, nil)
+}
+
+func (a *Agent) NewLink(ctx context.Context) (map[string]any, error) {
+	if err := a.requireLogin(); err != nil {
+		return nil, err
+	}
+	r, err := a.hubClient().NewLink(ctx)
+	if err != nil {
+		return nil, &UserError{err.Error()}
+	}
+	return r, nil
+}
+
+// ---- settings ----
+
+type SettingsReq struct {
+	SyncRoot      *string `json:"syncRoot"`
+	MaxSendKbps   *int    `json:"maxSendKbps"`
+	MaxRecvKbps   *int    `json:"maxRecvKbps"`
+	Notifications *bool   `json:"notifications"`
+	Autostart     *bool   `json:"autostart"`
+	CloseToTray   *bool   `json:"closeToTray"`
+	DeviceName    *string `json:"deviceName"`
+}
+
+func (a *Agent) UpdateSettings(ctx context.Context, r SettingsReq) error {
+	if r.Autostart != nil {
+		if err := a.shell.SetAutostart(*r.Autostart); err != nil {
+			return uerr("设置开机自启失败：%v", err)
+		}
+	}
+	if r.DeviceName != nil && a.cfg.LoggedIn() {
+		if err := a.RenameDevice(ctx, "me", *r.DeviceName); err != nil {
+			return err
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if r.SyncRoot != nil && strings.TrimSpace(*r.SyncRoot) != "" {
+		a.cfg.SyncRoot = strings.TrimSpace(*r.SyncRoot)
+	}
+	if r.MaxSendKbps != nil && *r.MaxSendKbps >= 0 {
+		a.cfg.MaxSendKbps = *r.MaxSendKbps
+	}
+	if r.MaxRecvKbps != nil && *r.MaxRecvKbps >= 0 {
+		a.cfg.MaxRecvKbps = *r.MaxRecvKbps
+	}
+	if r.Notifications != nil {
+		a.cfg.Notifications = r.Notifications
+	}
+	if r.CloseToTray != nil {
+		a.cfg.CloseToTray = r.CloseToTray
+	}
+	a.save()
+	go a.Kick()
+	return nil
+}
+
+// CloseToTray tells the shell whether closing the window keeps the app running.
+func (a *Agent) CloseToTray() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.cfg.CloseToTray == nil || *a.cfg.CloseToTray
+}
+
+// Advanced returns access details for the built-in engine web UI.
+func (a *Agent) Advanced() map[string]any {
+	st := a.client()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := map[string]any{"user": "opensync", "password": a.cfg.GUIPassword, "deviceId": a.myID,
+		"configDir": a.dir, "listenPort": a.cfg.ListenPort}
+	if st != nil {
+		out["url"] = st.Base
+	}
+	if a.eng != nil {
+		logs := a.eng.Logs()
+		if len(logs) > 80 {
+			logs = logs[len(logs)-80:]
+		}
+		out["logs"] = logs
+	}
+	return out
+}
+
+// TakeDrop returns and clears dropped folder paths.
+func (a *Agent) TakeDrop() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	d := a.pendingDrop
+	a.pendingDrop = nil
+	return d
+}
+
+// ClipboardLink returns a connection link found on the clipboard, if any.
+func (a *Agent) ClipboardLink() string {
+	if t := strings.TrimSpace(a.shell.Clipboard()); hubclient.LooksLikeLink(t) {
+		return t
+	}
+	return ""
+}
+
+func (a *Agent) PickFolder(title string) (string, error) { return a.shell.PickFolder(title) }
+
+// SetAllPaused pauses or resumes every space on this computer (tray menu).
+func (a *Agent) SetAllPaused(paused bool) {
+	a.mu.Lock()
+	for _, ls := range a.cfg.Spaces {
+		ls.Paused = paused
+	}
+	a.save()
+	a.mu.Unlock()
+	a.Kick()
+}
+
+// WaitEngineStopped blocks until the engine process has exited (bounded).
+func (a *Agent) WaitEngineStopped() {
+	if a.eng == nil {
+		return
+	}
+	select {
+	case <-a.eng.Done():
+	case <-time.After(10 * time.Second):
+	}
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenSync
+GenericName=Folder Sync
+Comment=多设备文件夹自动同步
+Exec=/opt/opensync/opensync %u
+Icon=opensync
+Terminal=false
+Categories=Network;FileTransfer;Utility;
+MimeType=x-scheme-handler/opensync;
+StartupWMClass=OpenSync
