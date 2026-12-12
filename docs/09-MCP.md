@@ -1,6 +1,8 @@
 # MCP 接入规划：让 AI 智能体使用 OpenSync
 
-> 状态：**规划中（v1.1）**。本文是产品与技术方案，代码尚未实现。
+> 状态：**MCP-1 与 MCP-2 已实现**（v1.1 开发中，尚未发布）：本机 `opensync mcp`、20 个工具、权限档位、审计、设置页。MCP-3/4（Hub 远程 MCP、OAuth）仍在规划中。
+>
+> 实际实现与本文设计的差异：控制端点允许“扫描”（只重新读取磁盘）在只读档位使用，这样 `wait_for_sync` 在只读权限下也能立即发现本地改动；新增了 `invite_device` 工具；资源与提示词模板推迟到 MCP-4。
 
 ## 1. 为什么要做
 
@@ -129,8 +131,8 @@ claude mcp add opensync -- opensync mcp
 
 | 阶段 | 内容 | 周期 | 验收 |
 |---|---|---|---|
-| MCP-1 | 控制端点 + `control.json`；`opensync mcp` stdio 服务；8 个只读工具 + `wait_for_sync` | 1 周 | Claude Code 中自然语言查询同步状态；`wait_for_sync` 加入 E2E |
-| MCP-2 | 管理类工具、权限档位、审计记录、桌面通知、设置页开关与“一键复制配置” | 1 周 | 智能体可以完成“建空间 → 等待同步 → 报告”的完整流程 |
+| MCP-1 ✅ | 控制端点 + `control.json`；`opensync mcp` stdio 服务；8 个只读工具 + `wait_for_sync` | 1 周 | `wait_for_sync` 已加入 E2E（直连与中继均通过） |
+| MCP-2 ✅ | 管理类工具、权限档位、审计记录、桌面通知、设置页开关与“一键复制配置” | 1 周 | E2E：智能体建空间 → 等待同步 → 对端收到文件 → 动态中有记录 |
 | MCP-3 | Hub `/mcp` + 个人访问令牌 | 1 周 | 远程智能体查询所有设备的同步进度 |
 | MCP-4 | OAuth 2.1、资源订阅、提示词模板、发布到 MCP Registry | 1–2 周 | 可以作为 Claude.ai 自定义连接器添加 |
 
@@ -141,7 +143,19 @@ claude mcp add opensync -- opensync mcp
 - E2E：在现有的双客户端 E2E 中新增一个步骤，通过 `opensync mcp` 建空间，并用 `wait_for_sync` 确认对端已经收到文件。
 - 智能体实测：在 Claude Code 中走查 10 个典型指令，统计一次就成功的比例（目标 ≥ 90%）。
 
-## 7. 待决问题
+## 7. 实现说明（MCP-1/2）
+
+| 组件 | 位置 |
+|---|---|
+| 控制端点：权限档位、白名单、每分钟 30 次写操作限流、审计 | `internal/control` |
+| MCP 服务器：20 个工具、自动启动 OpenSync | `internal/mcpserver`，入口 `cmd/opensync/mcp.go` |
+| 接入配置生成（`GET /api/mcp`） | `internal/api` |
+| 设置页“智能体（MCP）”、动态中的“智能体操作” | `ui/src/views/Settings.vue`、`Activity.vue` |
+| 测试 | `internal/control/control_test.go`（权限与限流）、`internal/mcpserver/mcpserver_test.go`（工具行为）、`scripts/mcpcheck` + `scripts/e2e.sh`（真实引擎端到端） |
+
+始终拒绝的操作（任何档位）：删除空间、移除设备、断开本机、修改设置、连接或切换服务器、读取引擎凭据（`/api/advanced`）、打开本地程序。
+
+## 8. 待决问题
 
 1. 远程 MCP 是否进入开源版，还是作为官方托管 Hub 的增值功能？（与 ROADMAP 中的“Hub 交付形态”一起决策）
 2. 是否允许智能体“移除设备”？目前的建议是不允许，由用户在界面中确认。

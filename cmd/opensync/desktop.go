@@ -17,6 +17,7 @@ import (
 
 	"github.com/opensync/opensync/internal/agent"
 	"github.com/opensync/opensync/internal/api"
+	"github.com/opensync/opensync/internal/control"
 )
 
 const desktopAvailable = true
@@ -233,15 +234,15 @@ func runDesktop(dir, link string, hidden bool) {
 	apiHandler = (&api.Server{A: ag}).Handler()
 
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:           "main",
-		Title:          "OpenSync",
-		Width:          1120,
-		Height:         740,
-		MinWidth:       880,
-		MinHeight:      580,
-		URL:            "/",
-		Hidden:         hidden,
-		EnableFileDrop: true,
+		Name:             "main",
+		Title:            "OpenSync",
+		Width:            1120,
+		Height:           740,
+		MinWidth:         880,
+		MinHeight:        580,
+		URL:              "/",
+		Hidden:           hidden,
+		EnableFileDrop:   true,
 		BackgroundColour: application.NewRGB(244, 246, 250),
 		Mac: application.MacWindow{
 			TitleBar:                application.MacTitleBarHiddenInset,
@@ -309,6 +310,7 @@ func runDesktop(dir, link string, hidden bool) {
 	if err := ag.Start(ctx); err != nil {
 		app.Dialog.Error().SetTitle("OpenSync 无法启动").SetMessage(err.Error()).Show()
 	}
+	control.Start(ctx, ag, apiHandler, version)
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
 	}

@@ -1,0 +1,84 @@
+// mcpcheck drives the real `opensync mcp` server like an AI agent would.
+// Used by scripts/e2e.sh:
+//
+//	go run ./scripts/mcpcheck <opensync-binary> <config-dir> <new-project-dir>
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func fail(f string, a ...any) {
+	fmt.Printf("❌ MCP: "+f+"\n", a...)
+	os.Exit(1)
+}
+
+func main() {
+	bin, dir, project := os.Args[1], os.Args[2], os.Args[3]
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	cmd := exec.Command(bin, "mcp", "--config-dir", dir, "--no-autostart")
+	cmd.Stderr = os.Stderr
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "e2e"}, nil).Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
+	if err != nil {
+		fail("connect: %v", err)
+	}
+	defer cs.Close()
+
+	call := func(name string, args map[string]any) map[string]any {
+		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			fail("%s: %v", name, err)
+		}
+		if res.IsError {
+			var sb strings.Builder
+			for _, c := range res.Content {
+				if t, ok := c.(*mcp.TextContent); ok {
+					sb.WriteString(t.Text)
+				}
+			}
+			fail("%s returned error: %s", name, sb.String())
+		}
+		var out map[string]any
+		b, _ := json.Marshal(res.StructuredContent)
+		_ = json.Unmarshal(b, &out)
+		return out
+	}
+
+	tools, err := cs.ListTools(ctx, nil)
+	if err != nil || len(tools.Tools) < 20 {
+		fail("tools/list: %v (%d tools)", err, len(tools.Tools))
+	}
+	fmt.Printf("✅ MCP 握手成功，%d 个工具\n", len(tools.Tools))
+
+	st := call("sync_status", nil)
+	fmt.Printf("✅ MCP sync_status: %v\n", st["summary"])
+
+	sp := call("create_space", map[string]any{"path": project})
+	name := fmt.Sprint(sp["name"])
+	fmt.Printf("✅ MCP create_space: 「%s」\n", name)
+
+	w := call("wait_for_sync", map[string]any{"space": name, "timeoutSeconds": 120})
+	if w["synced"] != true {
+		fail("wait_for_sync not synced: %v", w)
+	}
+	fmt.Printf("✅ MCP wait_for_sync: %v（%v 秒）\n", w["message"], w["elapsedSeconds"])
+
+	loc := call("locate_path", map[string]any{"path": project + "/notes.md"})
+	if loc["inSpace"] != true || loc["relativePath"] != "notes.md" {
+		fail("locate_path: %v", loc)
+	}
+	act := call("recent_activity", map[string]any{"limit": 50})
+	if !strings.Contains(fmt.Sprint(act["items"]), "智能体新建了同步空间") {
+		fail("agent action not in activity feed: %v", act)
+	}
+	fmt.Println("✅ MCP 操作已记录到文件动态")
+}

@@ -183,3 +183,16 @@ OpenSync 有两套 HTTP API：
 | POST | `/pick-folder` | 弹出系统文件夹选择框（仅桌面版） |
 | GET | `/drop` | 取出拖入窗口的文件夹路径 |
 | POST | `/open` | `{spaceId?, path?, url?}` 用系统应用打开 |
+| GET | `/mcp` | 智能体接入配置 `{level, command, args, claudeCode, claudeDesktop}` |
+
+### 智能体控制端点
+
+客户端运行时会在 `127.0.0.1` 的随机端口开放控制端点，地址和令牌写在 `<配置目录>/control.json`（权限 0600），供 `opensync mcp` 使用。请求需要带 `Authorization: Bearer <token>`。它暴露的是上面本地 API 的一个**白名单子集**，并且受「设置 → 智能体（MCP）」中的权限档位约束：
+
+| 档位 | 允许 |
+|---|---|
+| 关闭（默认） | 只有 `GET /api/control/ping` |
+| 只读 | `GET /state`、`/activity`、`/templates`、`/spaces/{id}/versions`、`/spaces/{id}/conflicts`；`POST /inspect`、`/spaces/{id}/scan` |
+| 可管理 | 另外允许：新建空间、`PATCH /spaces/{id}`、加入/离开、恢复版本、处理冲突、邀请设备、生成连接链接 |
+
+可管理档位下的修改每分钟最多 30 次；每次修改都写入文件动态（`dir: "agent"`，描述取自 `X-OpenSync-Action` 请求头），并发送通知。

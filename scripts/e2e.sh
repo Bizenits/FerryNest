@@ -87,6 +87,14 @@ kind=$(echo "$st" | grep -o '"connection":"[a-z]\+"' | head -1)
 echo "   连接方式: $kind"
 if [ "${RELAY:-}" = 1 ]; then echo "$kind" | grep -q relay || fail "应通过中继连接"; pass "流量经私有中继转发"; fi
 
+# 7a. AI agent via MCP: create a space and wait until the other computer has it
+(cd "$ROOT" && go build -o "$BIN/mcpcheck" ./scripts/mcpcheck) || fail "构建 mcpcheck 失败"
+api A PATCH /api/settings '{"mcp":"manage"}' >/dev/null
+P2="$T/A-home/Projects/agent-notes"
+mkdir -p "$P2" && echo "written by agent" > "$P2/notes.md"
+"$BIN/mcpcheck" "$BIN/opensync" "$T/A" "$P2" || fail "MCP 流程失败"
+wait_for "B 收到智能体新建空间中的文件" 60 grep -q "written by agent" "$T/B-home/OpenSync/agent-notes/notes.md"
+
 # 7. history: delete on B, version kept on A
 rm "$P/src/a.txt"
 wait_for "删除同步到 B" 60 sh -c "[ ! -e '$BP/src/a.txt' ]"

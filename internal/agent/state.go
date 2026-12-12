@@ -92,16 +92,16 @@ type AppState struct {
 		Name     string `json:"name"`
 		AutoJoin bool   `json:"autoJoin"`
 	} `json:"me"`
-	HubOnline    bool         `json:"hubOnline"`
-	HubError     string       `json:"hubError,omitempty"`
-	Engine       EngineState  `json:"engine"`
-	ConfigError  string       `json:"configError,omitempty"`
-	Overall      Overall      `json:"overall"`
-	Spaces       []SpaceView  `json:"spaces"`
-	Devices      []DeviceItem `json:"devices"`
-	PendingDrop  []string     `json:"pendingDrop,omitempty"`
-	PendingLink  string       `json:"pendingLink,omitempty"`
-	Settings     SettingsView `json:"settings"`
+	HubOnline   bool         `json:"hubOnline"`
+	HubError    string       `json:"hubError,omitempty"`
+	Engine      EngineState  `json:"engine"`
+	ConfigError string       `json:"configError,omitempty"`
+	Overall     Overall      `json:"overall"`
+	Spaces      []SpaceView  `json:"spaces"`
+	Devices     []DeviceItem `json:"devices"`
+	PendingDrop []string     `json:"pendingDrop,omitempty"`
+	PendingLink string       `json:"pendingLink,omitempty"`
+	Settings    SettingsView `json:"settings"`
 }
 
 type EngineState struct {
@@ -117,6 +117,7 @@ type SettingsView struct {
 	Autostart     bool   `json:"autostart"`
 	CloseToTray   bool   `json:"closeToTray"`
 	ListenPort    int    `json:"listenPort"`
+	MCP           string `json:"mcp"`
 }
 
 // folderState maps engine folder state to a user facing state.
@@ -179,7 +180,7 @@ func (a *Agent) State() AppState {
 	s.PendingLink = a.pendingLink
 	s.Settings = SettingsView{SyncRoot: a.cfg.SyncRoot, MaxSendKbps: a.cfg.MaxSendKbps, MaxRecvKbps: a.cfg.MaxRecvKbps,
 		Notifications: a.cfg.NotificationsOn(), Autostart: a.shell.AutostartEnabled(),
-		CloseToTray: a.cfg.CloseToTray == nil || *a.cfg.CloseToTray, ListenPort: a.cfg.ListenPort}
+		CloseToTray: a.cfg.CloseToTray == nil || *a.cfg.CloseToTray, ListenPort: a.cfg.ListenPort, MCP: a.cfg.MCPLevel()}
 	s.Spaces = []SpaceView{}
 	s.Devices = []DeviceItem{}
 

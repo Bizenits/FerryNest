@@ -29,7 +29,9 @@ type Error struct {
 	Body   string
 }
 
-func (e *Error) Error() string { return fmt.Sprintf("syncthing: %d %s", e.Status, strings.TrimSpace(e.Body)) }
+func (e *Error) Error() string {
+	return fmt.Sprintf("syncthing: %d %s", e.Status, strings.TrimSpace(e.Body))
+}
 
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
@@ -148,22 +150,22 @@ func (c *Client) DeleteFolder(ctx context.Context, id string) error {
 // ---- database / runtime ----
 
 type FolderStatus struct {
-	GlobalBytes   int64  `json:"globalBytes"`
-	GlobalFiles   int64  `json:"globalFiles"`
-	GlobalDeleted int64  `json:"globalDeleted"`
-	LocalBytes    int64  `json:"localBytes"`
-	LocalFiles    int64  `json:"localFiles"`
-	InSyncBytes   int64  `json:"inSyncBytes"`
-	InSyncFiles   int64  `json:"inSyncFiles"`
-	NeedBytes     int64  `json:"needBytes"`
-	NeedFiles     int64  `json:"needFiles"`
-	NeedDeletes   int64  `json:"needDeletes"`
-	PullErrors    int    `json:"pullErrors"`
-	Errors        int    `json:"errors"`
-	State         string `json:"state"`
-	StateChanged  string `json:"stateChanged"`
-	Error         string `json:"error"`
-	ReceiveOnlyChangedFiles int64 `json:"receiveOnlyChangedFiles"`
+	GlobalBytes             int64  `json:"globalBytes"`
+	GlobalFiles             int64  `json:"globalFiles"`
+	GlobalDeleted           int64  `json:"globalDeleted"`
+	LocalBytes              int64  `json:"localBytes"`
+	LocalFiles              int64  `json:"localFiles"`
+	InSyncBytes             int64  `json:"inSyncBytes"`
+	InSyncFiles             int64  `json:"inSyncFiles"`
+	NeedBytes               int64  `json:"needBytes"`
+	NeedFiles               int64  `json:"needFiles"`
+	NeedDeletes             int64  `json:"needDeletes"`
+	PullErrors              int    `json:"pullErrors"`
+	Errors                  int    `json:"errors"`
+	State                   string `json:"state"`
+	StateChanged            string `json:"stateChanged"`
+	Error                   string `json:"error"`
+	ReceiveOnlyChangedFiles int64  `json:"receiveOnlyChangedFiles"`
 }
 
 func (c *Client) FolderStatus(ctx context.Context, folder string) (FolderStatus, error) {

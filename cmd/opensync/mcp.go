@@ -1,0 +1,57 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+
+	"github.com/opensync/opensync/internal/mcpserver"
+	"github.com/opensync/opensync/internal/platform"
+)
+
+// runMCP implements `opensync mcp`: an MCP server on stdio for AI agents.
+// stdout carries the protocol, so all logging goes to stderr.
+func runMCP(args []string) {
+	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
+	dir := fs.String("config-dir", "", "配置目录（默认系统用户配置目录/OpenSync）")
+	noStart := fs.Bool("no-autostart", false, "OpenSync 未运行时不要自动启动它")
+	_ = fs.Parse(args)
+	if *dir == "" {
+		*dir = platform.ConfigDir()
+	}
+	log.SetOutput(os.Stderr)
+	b := &mcpserver.Bridge{Dir: *dir, Version: version}
+	if !*noStart {
+		b.Launch = func() error { return launchBackground(*dir) }
+	}
+	ctx, cancel := signalContext()
+	defer cancel()
+	if err := mcpserver.Run(ctx, b); err != nil && ctx.Err() == nil {
+		fmt.Fprintln(os.Stderr, "opensync mcp:", err)
+		os.Exit(1)
+	}
+}
+
+// launchBackground starts the OpenSync app detached from this process.
+func launchBackground(dir string) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	args := []string{"--config-dir", dir}
+	if desktopAvailable {
+		args = append(args, "--hidden")
+	} else {
+		args = append(args, "--headless")
+	}
+	cmd := exec.Command(exe, args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
+	detach(cmd)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
+}
+

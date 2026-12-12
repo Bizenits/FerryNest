@@ -11,6 +11,8 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -235,6 +237,7 @@ func (s *Server) Handler() http.Handler {
 		return ok(s.A.UpdateSettings(c, req))
 	})
 	h("GET /api/advanced", func(r *http.Request) (any, error) { return s.A.Advanced(), nil })
+	h("GET /api/mcp", func(r *http.Request) (any, error) { return mcpSetup(s.A), nil })
 
 	sub, _ := fs.Sub(dist, "dist")
 	files := http.FileServer(http.FS(sub))
@@ -336,4 +339,31 @@ func isLoopbackHost(hostport string) bool {
 func DistFS() fs.FS {
 	sub, _ := fs.Sub(dist, "dist")
 	return sub
+}
+
+// mcpSetup returns ready-to-paste configuration for common MCP clients.
+func mcpSetup(a *agent.Agent) map[string]any {
+	exe, err := os.Executable()
+	if err != nil {
+		exe = "opensync"
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	args := []string{"mcp"}
+	if a.Dir() != platform.ConfigDir() {
+		args = append(args, "--config-dir", a.Dir())
+	}
+	quoted := exe
+	if strings.ContainsAny(exe, " \t") {
+		quoted = `"` + exe + `"`
+	}
+	desktop, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{"opensync": map[string]any{"command": exe, "args": args}}}, "", "  ")
+	return map[string]any{
+		"level":         a.MCPLevel(),
+		"command":       exe,
+		"args":          args,
+		"claudeCode":    "claude mcp add opensync -- " + quoted + " " + strings.Join(args, " "),
+		"claudeDesktop": string(desktop),
+	}
 }

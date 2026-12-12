@@ -16,6 +16,7 @@ import (
 
 	"github.com/opensync/opensync/internal/agent"
 	"github.com/opensync/opensync/internal/api"
+	"github.com/opensync/opensync/internal/control"
 	"github.com/opensync/opensync/internal/platform"
 )
 
@@ -25,10 +26,10 @@ func (headlessShell) Mode() string { return "headless" }
 func (headlessShell) PickFolder(string) (string, error) {
 	return "", &agent.UserError{Msg: "当前为无界面模式，请在下方浏览选择文件夹"}
 }
-func (headlessShell) Clipboard() string                  { return "" }
-func (headlessShell) Notify(title, body string)          { log.Printf("[通知] %s：%s", title, body) }
-func (headlessShell) AutostartEnabled() bool             { return platform.HeadlessAutostartEnabled() }
-func (headlessShell) SetAutostart(on bool) error         { return platform.SetHeadlessAutostart(on) }
+func (headlessShell) Clipboard() string                   { return "" }
+func (headlessShell) Notify(title, body string)           { log.Printf("[通知] %s：%s", title, body) }
+func (headlessShell) AutostartEnabled() bool              { return platform.HeadlessAutostartEnabled() }
+func (headlessShell) SetAutostart(on bool) error          { return platform.SetHeadlessAutostart(on) }
 func (headlessShell) StatusChanged(state, summary string) { log.Printf("状态：%s", summary) }
 
 func headlessToken(dir string) string {
@@ -72,6 +73,7 @@ func runHeadlessOpen(dir string, port int, link string, openBrowser bool) {
 	}
 	token := headlessToken(dir)
 	srv := &api.Server{A: a}
+	control.Start(ctx, a, srv.Handler(), version)
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		log.Fatalf("端口 %d 已被占用（可能 OpenSync 已在运行，或使用 --port 指定其它端口）：%v", port, err)

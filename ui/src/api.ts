@@ -36,6 +36,6 @@ export interface AppState {
   configError?: string
   overall: { state: string; text: string; upRate: number; downRate: number; needBytes: number }
   spaces: Space[]; devices: Device[]; pendingDrop?: string[]; pendingLink?: string
-  settings: { syncRoot: string; maxSendKbps: number; maxRecvKbps: number; notifications: boolean; autostart: boolean; closeToTray: boolean; listenPort: number }
+  settings: { syncRoot: string; maxSendKbps: number; maxRecvKbps: number; notifications: boolean; autostart: boolean; closeToTray: boolean; listenPort: number; mcp: 'off' | 'read' | 'manage' }
 }
 export interface Template { id: string; name: string; description: string; patterns: string[] }

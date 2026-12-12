@@ -39,6 +39,15 @@ cd ui && npx vite --port 5173      # 修改 vite.config.ts 中的代理端口指
 | `OPENSYNC_DEV_NO_LOCAL=1` | 关闭局域网发现，强制通过 Hub 发现 |
 | `OPENSYNC_DEV_RELAY_ONLY=1` | 只监听中继地址，强制走中继 |
 
+## 调试 MCP
+
+```bash
+# 先在客户端「设置 → 智能体（MCP）」中开启，然后：
+npx @modelcontextprotocol/inspector build/opensync mcp --config-dir <配置目录>
+```
+
+E2E 中的 `scripts/mcpcheck` 用官方 Go SDK 启动 `opensync mcp` 子进程，模拟智能体完成“建空间 → 等待同步 → 查看动态”的流程。
+
 ## 升级 Syncthing 引擎
 
 1. 修改 `scripts/fetch-engine.sh` 中的 `ST_VERSION`。

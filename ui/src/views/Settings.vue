@@ -10,6 +10,14 @@ const syncRoot = ref(s.value.settings.syncRoot)
 const up = ref(s.value.settings.maxSendKbps)
 const down = ref(s.value.settings.maxRecvKbps)
 const adv = ref<any>(null)
+const mcp = ref<any>(null)
+const showMcp = ref(false)
+async function loadMcp() { mcp.value = await api('GET', '/mcp'); showMcp.value = true }
+const mcpLevels = [
+  { v: 'off', t: '关闭', d: '智能体无法访问 OpenSync' },
+  { v: 'read', t: '只读', d: '查看同步状态、等待同步完成、查看历史版本' },
+  { v: 'manage', t: '可管理', d: '另外可以新建空间、暂停、恢复历史版本、处理冲突' },
+]
 watch(() => s.value.me.name, v => (deviceName.value = v))
 
 const set = (body: any, msg = '已保存') => act(() => api('PATCH', '/settings', body), msg)
@@ -48,6 +56,24 @@ async function showAdvanced() { adv.value = await api('GET', '/advanced') }
   </div>
 
   <div class="card sec">
+    <h2>智能体（MCP）</h2>
+    <p class="small muted note">让 Claude Code、Claude Desktop、Cursor 等 AI 智能体查询和管理同步，例如“把这个项目同步到工作站，同步完告诉我”。智能体不能删除文件、移除设备或修改账号；它的每次操作都会出现在文件动态中，并发送通知。</p>
+    <div class="levels">
+      <div v-for="l in mcpLevels" :key="l.v" class="lvl" :class="{ on: s.settings.mcp === l.v }" @click="set({ mcp: l.v }, '智能体权限：' + l.t)">
+        <b>{{ l.t }}</b><span class="small muted">{{ l.d }}</span>
+      </div>
+    </div>
+    <div class="line" v-if="s.settings.mcp !== 'off'"><div class="grow"><b>接入配置</b><div class="small muted">复制到你的智能体工具中即可</div></div>
+      <button class="btn" @click="loadMcp">{{ showMcp ? '刷新' : '显示' }}</button></div>
+    <div v-if="showMcp && mcp && s.settings.mcp !== 'off'" class="mcpcfg">
+      <div class="small muted">Claude Code（终端执行）</div>
+      <div class="code"><span class="mono selectable grow">{{ mcp.claudeCode }}</span><button class="btn sm" @click="copyText(mcp.claudeCode)">复制</button></div>
+      <div class="small muted">Claude Desktop / Cursor 等（加入 MCP 配置文件）</div>
+      <div class="code"><pre class="mono selectable grow">{{ mcp.claudeDesktop }}</pre><button class="btn sm" @click="copyText(mcp.claudeDesktop)">复制</button></div>
+    </div>
+  </div>
+
+  <div class="card sec">
     <h2>账号与服务器</h2>
     <div class="line"><div class="grow"><b>{{ s.account.username }}</b><span v-if="s.account.isAdmin" class="badge blue" style="margin-left:6px">管理员</span>
       <div class="small muted mono">{{ s.account.hubName }} · {{ s.account.hubUrl }}</div></div>
@@ -79,6 +105,12 @@ async function showAdvanced() { adv.value = await api('GET', '/advanced') }
 .w { width: 260px; }
 .n { width: 110px; }
 .note { margin: 4px 0 8px; }
+.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 8px; }
+.lvl { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.lvl.on { border-color: var(--primary); background: var(--primary-weak); }
+.mcpcfg { display: grid; gap: 6px; padding-bottom: 12px; }
+.code { display: flex; gap: 8px; align-items: flex-start; background: var(--hover); border-radius: 8px; padding: 8px 10px; }
+.code pre { margin: 0; white-space: pre-wrap; word-break: break-all; }
 .adv { display: grid; gap: 6px; padding-bottom: 10px; }
 .logs { max-height: 220px; overflow: auto; background: var(--hover); padding: 10px; border-radius: 8px; white-space: pre-wrap; margin: 0; }
 </style>

@@ -1,5 +1,15 @@
 # 更新日志
 
+## [未发布] - v1.1
+
+### 新增
+- **AI 智能体接入（MCP）**：`opensync mcp` 子命令（stdio），可以接入 Claude Code、Claude Desktop、Cursor 等工具。
+  - 9 个只读工具：`sync_status`、`list_spaces`、`get_space`、`list_devices`、`recent_activity`、`list_versions`、`list_conflicts`、`locate_path`、`wait_for_sync`。
+  - 11 个管理工具：`create_space`、`join_space`、`leave_space`、`pause_space`、`resume_space`、`rescan`、`invite_device`、`update_ignore`、`restore_version`、`resolve_conflict`、`create_connection_link`。
+  - 权限档位（关闭 / 只读 / 可管理，默认关闭）、白名单、写操作限流、文件动态审计与通知。
+  - OpenSync 没有运行时自动在后台启动。
+  - 设置页新增“智能体（MCP）”，可以一键复制 Claude Code 和 Claude Desktop 的接入配置。
+
 ## [1.0.1] - 2026-12-12
 
 ### 修复

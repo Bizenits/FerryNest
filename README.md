@@ -55,7 +55,7 @@ docker run -d --name opensync-hub --network host -v opensync:/data ghcr.io/bizen
 | [docs/06-QA-CHECKLIST.md](docs/06-QA-CHECKLIST.md) | 三端实机走查清单 |
 | [docs/07-DEVELOPMENT.md](docs/07-DEVELOPMENT.md) | 开发、测试与发布 |
 | [docs/08-API.md](docs/08-API.md) | Hub API 与客户端本地 API 参考 |
-| [docs/09-MCP.md](docs/09-MCP.md) | MCP 接入规划：让 AI 智能体使用 OpenSync |
+| [docs/09-MCP.md](docs/09-MCP.md) | MCP 接入：让 AI 智能体使用 OpenSync（设计与实现） |
 | [docs/10-TROUBLESHOOTING.md](docs/10-TROUBLESHOOTING.md) | 故障排查 |
 | [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) | 安全说明 · 更新日志 |
 
@@ -68,6 +68,8 @@ internal/agent        客户端编排核心（期望状态 → 引擎配置、�
 internal/engine       托管 Syncthing 子进程
 internal/hub          Hub：账号/设备/空间 API、发现、中继、STUN、网页
 internal/api          客户端本地 API + 内嵌 UI
+internal/control      智能体控制端点（权限档位、白名单、审计）
+internal/mcpserver    `opensync mcp`：MCP 服务器
 ui/                   Vue 3 网盘式界面
 packaging/ deploy/    三端打包、Docker、一键安装脚本
 scripts/              E2E 测试、演示环境、引擎下载、图标生成
@@ -75,7 +77,13 @@ scripts/              E2E 测试、演示环境、引擎下载、图标生成
 
 ## 路线图
 
-v1.1 将支持 **MCP（Model Context Protocol）**：Claude Code、Claude Desktop、Cursor 等 AI 智能体可以查询同步状态、等待同步完成、新建空间、找回历史版本，例如“把这个项目同步到工作站，同步完告诉我”。详见 [MCP 接入规划](docs/09-MCP.md) 和 [ROADMAP](docs/03-ROADMAP.md)。
+**v1.1（开发中）：AI 智能体接入（MCP）。** Claude Code、Claude Desktop、Cursor 等智能体可以查询同步状态、等待同步完成、新建空间、找回历史版本，例如“把这个项目同步到工作站，同步完告诉我”：
+
+```bash
+claude mcp add opensync -- opensync mcp
+```
+
+本机 MCP 已经实现，并通过了端到端测试。详见 [MCP 接入说明](docs/09-MCP.md) 和 [ROADMAP](docs/03-ROADMAP.md)。
 
 ## 许可
 

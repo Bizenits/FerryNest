@@ -34,6 +34,23 @@ type Config struct {
 	MaxRecvKbps   int                    `json:"maxRecvKbps"`
 	Notifications *bool                  `json:"notifications"`
 	CloseToTray   *bool                  `json:"closeToTray"`
+	// MCP controls access for AI agents: "" / "off", "read" or "manage".
+	MCP string `json:"mcp"`
+}
+
+// MCP access levels.
+const (
+	MCPOff    = "off"
+	MCPRead   = "read"
+	MCPManage = "manage"
+)
+
+func (c *Config) MCPLevel() string {
+	switch c.MCP {
+	case MCPRead, MCPManage:
+		return c.MCP
+	}
+	return MCPOff
 }
 
 func (c *Config) LoggedIn() bool { return c.Token != "" && c.HubURL != "" }

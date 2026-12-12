@@ -20,6 +20,10 @@ import (
 var version = "1.0.0"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		runMCP(os.Args[2:])
+		return
+	}
 	headless := flag.Bool("headless", false, "无界面模式（通过浏览器管理）")
 	port := flag.Int("port", 8385, "无界面模式下管理界面的本地端口")
 	dir := flag.String("config-dir", "", "配置目录（默认系统用户配置目录/OpenSync）")

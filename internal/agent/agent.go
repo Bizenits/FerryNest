@@ -43,7 +43,7 @@ type Activity struct {
 	Space    string    `json:"space"`
 	Path     string    `json:"path"`
 	Action   string    `json:"action"`
-	Dir      string    `json:"dir"` // up | down
+	Dir      string    `json:"dir"` // up | down | agent
 	Error    string    `json:"error,omitempty"`
 }
 
@@ -62,15 +62,15 @@ type Agent struct {
 	myID          string
 	engineVersion string
 
-	hubState   *hub.StateView
-	peers      map[string]hub.DeviceView
-	hubOnline  bool
-	hubErr     string
-	revoked    bool
-	hubCancel  context.CancelFunc
-	rootCtx    context.Context
-	reconErr   string
-	joining    map[string]bool
+	hubState    *hub.StateView
+	peers       map[string]hub.DeviceView
+	hubOnline   bool
+	hubErr      string
+	revoked     bool
+	hubCancel   context.CancelFunc
+	rootCtx     context.Context
+	reconErr    string
+	joining     map[string]bool
 	pendingDrop []string
 	pendingLink string
 

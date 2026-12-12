@@ -527,6 +527,7 @@ type SettingsReq struct {
 	Autostart     *bool   `json:"autostart"`
 	CloseToTray   *bool   `json:"closeToTray"`
 	DeviceName    *string `json:"deviceName"`
+	MCP           *string `json:"mcp"`
 }
 
 func (a *Agent) UpdateSettings(ctx context.Context, r SettingsReq) error {
@@ -556,6 +557,14 @@ func (a *Agent) UpdateSettings(ctx context.Context, r SettingsReq) error {
 	}
 	if r.CloseToTray != nil {
 		a.cfg.CloseToTray = r.CloseToTray
+	}
+	if r.MCP != nil {
+		switch *r.MCP {
+		case MCPOff, MCPRead, MCPManage:
+			a.cfg.MCP = *r.MCP
+		default:
+			return uerr("无效的智能体权限")
+		}
 	}
 	a.save()
 	go a.Kick()
@@ -628,4 +637,21 @@ func (a *Agent) WaitEngineStopped() {
 	case <-a.eng.Done():
 	case <-time.After(10 * time.Second):
 	}
+}
+
+// MCPLevel returns the current AI agent access level.
+func (a *Agent) MCPLevel() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.cfg.MCPLevel()
+}
+
+// Dir returns the configuration directory.
+func (a *Agent) Dir() string { return a.dir }
+
+// RecordAgentAction logs an action performed by an AI agent (via MCP) in
+// the activity feed and tells the user about it.
+func (a *Agent) RecordAgentAction(summary string) {
+	a.addActivity(Activity{Time: time.Now(), Path: summary, Action: "agent", Dir: "agent"})
+	a.notify("智能体操作", summary)
 }
