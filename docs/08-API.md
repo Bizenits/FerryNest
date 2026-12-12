@@ -1,0 +1,185 @@
+# API 参考
+
+OpenSync 有两套 HTTP API：
+
+| | Hub API | 客户端本地 API |
+|---|---|---|
+| 谁提供 | `opensync-hub`（服务端） | 每台电脑上的 OpenSync 客户端 |
+| 地址 | `http(s)://<hub>/api/v1` | 桌面版：进程内（无端口）；无界面版：`http://127.0.0.1:8385/api` |
+| 作用域 | 账号级元数据：设备、空间、成员、连接链接 | 本机：同步状态、本地路径、历史版本、冲突、设置 |
+| 认证 | `Authorization: Bearer <令牌>` 或网页会话 Cookie | 无界面版：Cookie `opensync=<headless-token>` |
+| 能否读写文件内容 | 否（Hub 永远不接触文件） | 否（只管理同步，文件请直接读写磁盘） |
+
+所有响应都是 JSON。出错时返回 `{"error": "面向用户的中文提示"}`，并附带相应的 HTTP 状态码（400 参数错误、401 未登录或设备已被移除、403 无权限、404 不存在、409 冲突）。
+
+> 稳定性：v1 期间这两套 API 可能调整；对外承诺稳定的接口将是 MCP 工具层（见 [09-MCP.md](09-MCP.md)）。
+
+---
+
+## 一、Hub API
+
+### 公开接口（无需认证）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/hub/info` | `{product:"opensync-hub", name, version, needsSetup, registration, hubId}` |
+| POST | `/setup` | 首次初始化管理员。`{username, password, device?}` → `LoginResponse`；已初始化时返回 409 |
+| POST | `/auth/register` | `{username, password, invite?, device?}` → `LoginResponse`。注册策略为 `invite` 时必须带有效邀请码 |
+| POST | `/auth/login` | `{username, password, device?}` → `LoginResponse` |
+| POST | `/join` | **连接链接加入**。`{code, device}` → `LoginResponse` |
+| GET | `/links/{code}` | 连接链接信息 `{valid, username, hubName, expiresAt}` |
+| GET | `/invites/{code}` | 邀请信息 `{valid, invitedBy, hubName}` |
+| GET | `/downloads` | 可下载的客户端 `{mac|windows|linux: {file?, size?, url}}` |
+| GET | `/download/{os}` | （不在 `/api/v1` 下）下载安装包，`os` 为 `mac`、`windows`、`linux` |
+
+`device`（`DeviceInfo`）：`{deviceId: "<Syncthing 设备 ID>", name, platform, version}`。带 `device` 时返回**设备令牌**（长期有效，移除设备即失效）；不带时返回 30 天有效的网页会话令牌，并同时写入 Cookie。
+
+`LoginResponse`：`{token, user: {id, username, isAdmin}, device?: DeviceView, hubId}`
+
+### 账号与设备（需认证）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/me` | 当前用户与设备 |
+| POST | `/auth/logout` | 注销网页会话 |
+| POST | `/account/password` | `{old, new}` |
+| POST | `/links` | 生成连接链接 `{code, url, expiresAt}`（7 天、最多 20 台设备） |
+| PATCH | `/devices/{id\|me}` | `{name?, autoJoin?}` |
+| DELETE | `/devices/{id\|me}` | 移除设备：吊销令牌、从所有空间移除、发现与中继拒绝该设备 |
+| POST | `/heartbeat` | 仅设备令牌可用。`{status: DeviceStatus, platform, version}` → `{devices: [DeviceView]}` |
+
+### 期望状态（客户端编排的核心）
+
+`GET /state?rev=<上次的rev>&wait=<秒，最多55>`
+
+长轮询：当账号数据的修订号 `rev` 与传入值不同时立即返回，否则最多等待 `wait` 秒。
+
+```jsonc
+{
+  "rev": 42,
+  "hubName": "我的同步", "hubId": "XXXXXXX-…",
+  "user": {"id": "…", "username": "ceo", "isAdmin": true},
+  "me": DeviceView,                       // 仅设备令牌
+  "devices": [DeviceView],
+  "spaces": [{
+    "id": "…", "folderId": "os-abcde-fghjk", "name": "website",
+    "ignore": {"templates": ["node"], "custom": "*.log"},
+    "versioningDays": 30,
+    "members": [{"deviceId": "<设备行ID>", "status": "joined|invited", "mode": "sendreceive|sendonly|receiveonly"}]
+  }],
+  "network": {
+    "discovery": ["https://hub:8443/v2/?id=<HubID>"],
+    "relays": ["relay://hub:22067/?id=<HubID>&token=…"],
+    "stun": ["hub:3478"],
+    "allowPublic": false
+  }
+}
+```
+
+`DeviceView`：`{id, deviceId, name, platform, clientVersion, online, lastSeen, autoJoin, isMe, status: DeviceStatus}`
+
+`DeviceStatus`：`{spaces: {<folderId>: {state, completion, globalBytes, needBytes, globalFiles, errors}}, connections: {<deviceId>: "lan|wan|relay"}, upRate, downRate}`
+
+### 空间
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/spaces` | `{name, ignore?, versioningDays?, devices?: ["*"] 或设备ID列表, mode?}`。调用设备自动成为已加入成员，其余所选设备为“受邀” |
+| PATCH | `/spaces/{id}` | `{name?, ignore?, versioningDays?}` |
+| DELETE | `/spaces/{id}` | 删除空间（各设备停止同步，文件保留） |
+| PUT | `/spaces/{id}/members/{dev\|me}` | `{status: "invited"|"joined", mode?}`。只有设备自己能把自己设为 `joined` |
+| DELETE | `/spaces/{id}/members/{dev\|me}` | 移出空间 |
+
+### 管理员
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/admin/overview` | 用户、邀请、设置、运行统计（在线设备、中继会话与流量、STUN 请求数）、网络地址 |
+| POST | `/admin/invites` | `{note?}` → `{code, url, expiresAt}`（7 天） |
+| PATCH | `/admin/settings` | `{hubName?, registration?: "invite"|"open"|"closed", allowPublic?}` |
+| DELETE | `/admin/users/{id}` | 删除用户及其设备、空间记录 |
+
+### Syncthing 协议端口
+
+这些端口供同步引擎使用，不属于 HTTP API：
+
+- `:8443` 全局发现 v3：`POST /v2/` 公告（需要客户端证书），`GET /v2/?device=<ID>` 查询。
+- `:22067` 中继协议：与官方 strelaysrv 兼容，需要口令。
+- `:3478/:3479` UDP STUN。
+
+---
+
+## 二、客户端本地 API
+
+前缀 `/api`。无界面模式下，启动日志会打印 `http://127.0.0.1:8385/?token=…`，访问一次后即获得 Cookie。只接受回环地址的 Host 头，以防 DNS 重绑定攻击。
+
+### 状态
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/state` | 完整界面状态（见下） |
+| GET | `/activity?folder=<folderId>` | 最近 100 条文件动态 `{time, folderId, space, path, action: add|update|delete, dir: up|down, error?}` |
+| GET | `/templates` | 忽略模板列表 `{id, name, description, patterns}` |
+| GET | `/advanced` | 设备 ID、配置目录、引擎原生界面地址与凭据、引擎日志 |
+
+`/state` 的主要字段：
+
+```jsonc
+{
+  "app": {"version", "engineVersion", "mode": "gui|headless", "platform", "os"},
+  "connected": true, "revoked": false,
+  "account": {"hubUrl", "hubName", "username", "isAdmin"},
+  "me": {"rowId", "deviceId", "name", "autoJoin"},
+  "hubOnline": true, "engine": {"running": true},
+  "overall": {"state": "synced|syncing|paused|error|offline|setup|revoked|starting", "text", "upRate", "downRate", "needBytes"},
+  "spaces": [{
+    "id", "folderId", "name", "membership": "joined|invited|none", "mode", "localPath", "paused",
+    "state": "synced|syncing|scanning|paused|error|waiting|starting|notHere",
+    "progress", "globalBytes", "globalFiles", "needBytes", "needFiles", "localChanged",
+    "errors": [{"path", "error"}], "ignore", "versioningDays",
+    "members": [{"deviceRowId", "name", "isMe", "online", "connected", "status", "mode", "completion", "state"}]
+  }],
+  "devices": [{"id", "deviceId", "name", "platform", "isMe", "online", "lastSeen", "connected", "connection": "lan|wan|relay", "address", "version", "spaces"}],
+  "settings": {"syncRoot", "maxSendKbps", "maxRecvKbps", "notifications", "autostart", "closeToTray", "listenPort"}
+}
+```
+
+### 连接
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/connect` | `{link}`：连接链接、邀请链接、`opensync://` 或服务器地址。连接链接会一步完成，返回 `{done: true}`；否则返回 `{step: "setup"|"login"|"register", hubUrl, hubName, invite?}` |
+| POST | `/connect/account` | `{step, hubUrl, username, password, invite?}` |
+| POST | `/logout` | 断开本机（从账号移除，本地文件保留） |
+| POST | `/link` | 生成连接链接 |
+| GET | `/clipboard-link` | 剪贴板中的连接链接（仅桌面版） |
+
+### 空间
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/inspect` | `{path}` → `{path, name, templates: [自动识别], warning?, error?}` |
+| POST | `/spaces` | `{path, name?, templates?, custom?, devices?, mode?}` 新建空间 |
+| POST | `/spaces/{id}/join` | `{path?}` 在本机同步（缺省放到默认位置） |
+| POST | `/spaces/{id}/leave` | 本机停止同步 |
+| PATCH | `/spaces/{id}` | `{name?, ignore?, versioningDays?, mode?, paused?}` |
+| DELETE | `/spaces/{id}` | 删除空间 |
+| POST | `/spaces/{id}/scan` | 立即扫描本地改动 |
+| POST | `/spaces/{id}/fix-local` | 仅下载：还原本地改动；仅上传：以本机为准覆盖 |
+| PUT / DELETE | `/spaces/{id}/members/{dev}` | 邀请 / 移除其它设备 |
+| GET | `/spaces/{id}/versions` | 历史版本 `[{path, versions: [{versionTime, modTime, size}], latest, deleted}]` |
+| POST | `/spaces/{id}/restore` | `{path, versionTime}` |
+| GET | `/spaces/{id}/conflicts` | 冲突文件 `[{path, original, size, modTime, originalExists, device, …}]` |
+| POST | `/spaces/{id}/conflicts` | `{path, keep: "original"|"conflict"|"both"}`，被替换的文件会进入历史版本 |
+
+### 其它
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| PATCH | `/devices/{id\|me}` | `{name?, autoJoin?}` |
+| DELETE | `/devices/{id}` | 移除设备（对本机等同断开） |
+| PATCH | `/settings` | `{syncRoot?, maxSendKbps?, maxRecvKbps?, notifications?, autostart?, closeToTray?, deviceName?}` |
+| GET | `/fs?path=` | 浏览文件夹（无界面模式的选择器） |
+| POST | `/pick-folder` | 弹出系统文件夹选择框（仅桌面版） |
+| GET | `/drop` | 取出拖入窗口的文件夹路径 |
+| POST | `/open` | `{spaceId?, path?, url?}` 用系统应用打开 |

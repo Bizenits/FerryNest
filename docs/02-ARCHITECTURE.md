@@ -125,7 +125,11 @@ GET  /download/{os}                    客户端下载（本地文件或转发�
 - 引擎 GUI 只监听 127.0.0.1，API Key 随机，GUI 密码随机。
 - Hub 支持 `--domain` 自动申请 Let's Encrypt 证书；无域名时提示使用反向代理。
 
-## 6. 目录结构
+## 6. 智能体接入（MCP，v1.1 规划）
+
+客户端新增 `opensync mcp`（stdio）子命令，通过回环控制端点调用 Agent，向 Claude Code 等智能体提供同步状态、`wait_for_sync`、建空间、恢复历史版本等工具；Hub 后续提供 `/mcp` 远程端点（只涉及账号级元数据）。不提供任何删除文件或移除设备的工具。详见 [09-MCP.md](09-MCP.md)。
+
+## 7. 目录结构
 
 ```
 opensync/
