@@ -3,6 +3,8 @@
 #   build-app.sh <stage-with-opensync-binary> <version> <engine-dir> <output-prefix>
 set -euo pipefail
 STAGE=$1 VERSION=$2 ENGINE=$3 OUTP=$4
+mkdir -p "$(dirname "$OUTP")"
+OUTP=$(cd "$(dirname "$OUTP")" && pwd)/$(basename "$OUTP")   # absolute: we cd around below
 HERE=$(cd "$(dirname "$0")" && pwd)
 APP=$STAGE/OpenSync.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -25,7 +27,7 @@ if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
   codesign --force --options runtime --timestamp --sign "$MAC_SIGN_IDENTITY" "$APP/Contents/Resources/syncthing"
   codesign --force --options runtime --timestamp --entitlements "$HERE/entitlements.plist" --sign "$MAC_SIGN_IDENTITY" "$APP"
 fi
-(cd "$STAGE" && zip -qry "$(cd "$(dirname "$OUTP")" && pwd)/$(basename "$OUTP").zip" OpenSync.app)
+(cd "$STAGE" && zip -qry "$OUTP.zip" OpenSync.app)
 if command -v hdiutil >/dev/null 2>&1; then
   dmgsrc=$STAGE/dmg; rm -rf "$dmgsrc"; mkdir -p "$dmgsrc"
   cp -R "$APP" "$dmgsrc/"; ln -s /Applications "$dmgsrc/Applications"

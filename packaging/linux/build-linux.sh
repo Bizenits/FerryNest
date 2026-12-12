@@ -3,6 +3,7 @@
 #   build-linux.sh <stage> <version> <arch> <engine-dir> <outdir>
 set -euo pipefail
 STAGE=$1 VERSION=$2 ARCH=$3 ENGINE=$4 OUT=$5
+mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 pkg=$STAGE/pkg; rm -rf "$pkg"; mkdir -p "$pkg/opensync"
 cp "$STAGE/opensync" "$ENGINE/syncthing" "$ENGINE/SYNCTHING-LICENSE.txt" "$pkg/opensync/"
