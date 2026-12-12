@@ -1,6 +1,6 @@
 # 更新日志
 
-## [未发布] - v1.1
+## [1.1.0] - 2026-12-12
 
 ### 新增
 - **AI 智能体接入（MCP）**：`opensync mcp` 子命令（stdio），可以接入 Claude Code、Claude Desktop、Cursor 等工具。
