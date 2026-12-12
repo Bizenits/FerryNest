@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/opensync/opensync/internal/agent"
 )
@@ -19,6 +20,7 @@ func (nopShell) Notify(string, string)             {}
 func (nopShell) AutostartEnabled() bool            { return false }
 func (nopShell) SetAutostart(bool) error           { return nil }
 func (nopShell) StatusChanged(string, string)      {}
+func (nopShell) Attention()                        {}
 
 func setup(t *testing.T) (*agent.Agent, http.Handler, *int) {
 	t.Helper()
@@ -61,9 +63,28 @@ func TestGating(t *testing.T) {
 	if c := do(h, "GET", "/api/control/ping", host, "tok"); c != 200 {
 		t.Fatalf("ping must work while off: %d", c)
 	}
+	agent.ApprovalTimeout = 300 * time.Millisecond
 	if c := do(h, "GET", "/api/state", host, "tok"); c != 403 {
-		t.Fatalf("off must deny: %d", c)
+		t.Fatalf("off without approval must deny: %d", c)
 	}
+	// with off level, a read asks the user; approving grants read access
+	go func() {
+		for i := 0; i < 100; i++ {
+			if aps := a.State().Approvals; len(aps) == 1 {
+				_ = a.ResolveApproval(aps[0].ID, aps[0].Kind == "permission" && aps[0].Level == agent.MCPRead, false)
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	agent.ApprovalTimeout = 2 * time.Second
+	if c := do(h, "GET", "/api/state", host, "tok"); c != 200 {
+		t.Fatalf("approved read should pass: %d", c)
+	}
+	if a.MCPLevel() != agent.MCPRead {
+		t.Fatalf("approval should grant read, got %s", a.MCPLevel())
+	}
+	agent.ApprovalTimeout = 300 * time.Millisecond
 	level(t, a, agent.MCPRead)
 	for _, ok := range [][2]string{{"GET", "/api/state"}, {"GET", "/api/spaces/x/versions"}, {"POST", "/api/spaces/x/scan"}, {"POST", "/api/inspect"}} {
 		if c := do(h, ok[0], ok[1], host, "tok"); c != 200 {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { store, startPolling, go, readHash } from './store'
+import { store, startPolling, go, readHash, loadTemplates } from './store'
+import { t, lang } from './i18n'
 import { rate } from './util'
 import Icon from './components/Icon.vue'
 import Onboarding from './views/Onboarding.vue'
@@ -10,6 +11,7 @@ import Devices from './views/Devices.vue'
 import Activity from './views/Activity.vue'
 import Settings from './views/Settings.vue'
 import CreateSpace from './components/CreateSpace.vue'
+import ApprovalDialog from './components/ApprovalDialog.vue'
 
 const s = computed(() => store.state)
 const createPath = ref<string | null>(null)
@@ -39,6 +41,9 @@ watch(() => store.dropPaths, p => {
   }
 })
 
+// ignore template names come from the client in the current language
+watch(lang, () => loadTemplates())
+
 function openCreate(path = '') { createPath.value = path }
 defineExpose({ openCreate })
 
@@ -62,7 +67,7 @@ function onDragOver(e: DragEvent) {
 <template>
   <div v-if="!s" class="boot">
     <div class="logo big">⇅</div>
-    <p class="muted">{{ store.loadError ? '无法连接本地服务：' + store.loadError : '正在启动…' }}</p>
+    <p class="muted">{{ store.loadError ? t('无法连接本地服务：{err}', { err: store.loadError }) : t('正在启动…') }}</p>
   </div>
 
   <Onboarding v-else-if="!s.connected" />
@@ -78,7 +83,7 @@ function onDragOver(e: DragEvent) {
       </div>
       <nav>
         <a v-for="n in nav" :key="n.name" :class="{ on: store.route.name === n.name || (n.name === 'spaces' && store.route.name === 'space') }" @click="go(n.name)">
-          <Icon :name="n.icon" /> {{ n.label }}
+          <Icon :name="n.icon" /> {{ t(n.label) }}
         </a>
       </nav>
       <div class="grow" />
@@ -91,12 +96,12 @@ function onDragOver(e: DragEvent) {
           <span><Icon name="up" :size="12" /> {{ rate(s.overall.upRate) }}</span>
           <span><Icon name="down" :size="12" /> {{ rate(s.overall.downRate) }}</span>
         </div>
-        <div v-if="!s.hubOnline && s.hubError" class="small warnline">服务器暂时无法连接，已配对的设备仍会继续同步</div>
+        <div v-if="!s.hubOnline && s.hubError" class="small warnline">{{ t('服务器暂时无法连接，已配对的设备仍会继续同步') }}</div>
       </div>
     </aside>
 
     <main class="main">
-      <div v-if="s.engine.error && !s.engine.running" class="banner err"><Icon name="alert" /> 同步引擎异常：{{ s.engine.error }}（正在自动重试）</div>
+      <div v-if="s.engine.error && !s.engine.running" class="banner err"><Icon name="alert" /> {{ t('同步引擎异常：{err}（正在自动重试）', { err: s.engine.error }) }}</div>
       <div v-else-if="s.configError" class="banner warn"><Icon name="alert" /> {{ s.configError }}</div>
       <Spaces v-if="store.route.name === 'spaces'" @create="openCreate" />
       <SpaceDetail v-else-if="store.route.name === 'space'" :id="store.route.id" />
@@ -107,11 +112,12 @@ function onDragOver(e: DragEvent) {
     </main>
 
     <div v-if="dragging" class="dropzone" @dragleave="dragging = false" @drop.prevent="dragging = false">
-      <div class="dropcard"><Icon name="drop" :size="40" /><h1>松开即可开始同步</h1><p class="muted">把文件夹拖到这里，就会自动同步到你的其它电脑</p></div>
+      <div class="dropcard"><Icon name="drop" :size="40" /><h1>{{ t('松开即可开始同步') }}</h1><p class="muted">{{ t('把文件夹拖到这里，就会自动同步到你的其它电脑') }}</p></div>
     </div>
   </div>
 
   <CreateSpace v-if="createPath !== null && s?.connected" :initial-path="createPath" @close="createPath = null" />
+  <ApprovalDialog v-if="s && s.approvals && s.approvals.length" :approval="s.approvals[0]" />
 
   <transition name="fade">
     <div v-if="store.toast" class="toast" :class="store.toastKind">{{ store.toast }}</div>

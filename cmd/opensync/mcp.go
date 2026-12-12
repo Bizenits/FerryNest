@@ -15,8 +15,8 @@ import (
 // stdout carries the protocol, so all logging goes to stderr.
 func runMCP(args []string) {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
-	dir := fs.String("config-dir", "", "配置目录（默认系统用户配置目录/OpenSync）")
-	noStart := fs.Bool("no-autostart", false, "OpenSync 未运行时不要自动启动它")
+	dir := fs.String("config-dir", "", "configuration directory (default: <user config dir>/OpenSync)")
+	noStart := fs.Bool("no-autostart", false, "do not start OpenSync automatically when it is not running")
 	_ = fs.Parse(args)
 	if *dir == "" {
 		*dir = platform.ConfigDir()
@@ -54,4 +54,3 @@ func launchBackground(dir string) error {
 	}
 	return cmd.Process.Release()
 }
-

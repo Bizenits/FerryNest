@@ -12,6 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - run: make ui
+      - name: Check UI translations
+        run: cd ui && node scripts/i18n-check.mjs
       - run: go vet ./internal/... ./cmd/...
       - run: go test ./...
       - name: Cross-compile desktop app (all platforms, CGO-free)

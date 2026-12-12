@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,7 +31,9 @@ Use these tools to check sync status, find where a space lives on this computer,
 changes have reached other computers (wait_for_sync), recover old file versions and manage spaces.
 To read or write file contents, use the local path from list_spaces/locate_path with your normal
 file tools: OpenSync syncs whatever is on disk. Tools never delete files. If a tool reports that
-agent access is disabled or read-only, ask the user to change it in OpenSync → 设置 → 智能体（MCP）.`
+OpenSync asks the user to approve the first use and any management action with one click in its window;
+if a tool reports the user declined, tell the user instead of retrying. To add a NEW computer to the user's
+account, use join_with_link with a link from create_connection_link (run on an already connected computer).`
 
 // Bridge talks to the running OpenSync client.
 type Bridge struct {
@@ -46,12 +49,13 @@ type Bridge struct {
 
 func (b *Bridge) client() *http.Client {
 	if b.HTTP == nil {
-		b.HTTP = &http.Client{Timeout: 60 * time.Second}
+		// long enough for the user to answer an approval dialog
+		b.HTTP = &http.Client{Timeout: 150 * time.Second}
 	}
 	return b.HTTP
 }
 
-var errNotRunning = errors.New("OpenSync 没有在运行。请让用户打开 OpenSync 应用后重试。")
+var errNotRunning = errors.New("OpenSync is not running on this computer. Ask the user to open the OpenSync app, then retry.")
 
 // connect locates (and if needed starts) the running client.
 func (b *Bridge) connect(ctx context.Context) (*control.Info, error) {
@@ -87,7 +91,7 @@ func (b *Bridge) connect(ctx context.Context) (*control.Info, error) {
 		return nil, err
 	}
 	if lerr := b.Launch(); lerr != nil {
-		return nil, fmt.Errorf("OpenSync 没有在运行，自动启动失败：%v", lerr)
+		return nil, fmt.Errorf("OpenSync is not running and could not be started automatically: %v", lerr)
 	}
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
@@ -101,7 +105,7 @@ func (b *Bridge) connect(ctx context.Context) (*control.Info, error) {
 			return info, nil
 		}
 	}
-	return nil, errors.New("已尝试启动 OpenSync，但 30 秒内没有就绪。请让用户手动打开 OpenSync。")
+	return nil, errors.New("Started OpenSync but it was not ready within 30 seconds. Ask the user to open OpenSync.")
 }
 
 // call performs a request against the control endpoint. action is a human
@@ -139,7 +143,7 @@ func (b *Bridge) call(ctx context.Context, method, path string, in, out any, act
 		}
 		_ = json.NewDecoder(resp.Body).Decode(&e)
 		if e.Error == "" {
-			e.Error = fmt.Sprintf("OpenSync 返回错误 %d", resp.StatusCode)
+			e.Error = fmt.Sprintf("OpenSync returned HTTP %d", resp.StatusCode)
 		}
 		return errors.New(e.Error)
 	}
@@ -155,7 +159,7 @@ func (b *Bridge) state(ctx context.Context) (*agent.AppState, error) {
 		return nil, err
 	}
 	if !s.Connected {
-		return &s, errors.New("这台电脑的 OpenSync 还没有连接到服务器。请让用户先在 OpenSync 中完成连接。")
+		return &s, errors.New("OpenSync on this computer is not connected to a server yet. Use join_with_link with a connection link from another computer of the user (create_connection_link), or ask the user to connect.")
 	}
 	return &s, nil
 }
@@ -163,19 +167,19 @@ func (b *Bridge) state(ctx context.Context) (*agent.AppState, error) {
 func names(spaces []agent.SpaceView) string {
 	var n []string
 	for _, s := range spaces {
-		n = append(n, "「"+s.Name+"」")
+		n = append(n, strconv.Quote(s.Name))
 	}
 	if len(n) == 0 {
-		return "（目前没有任何空间）"
+		return "(no spaces yet)"
 	}
-	return strings.Join(n, "、")
+	return strings.Join(n, ", ")
 }
 
 // findSpace resolves a space by name, id, folder id or local path.
 func findSpace(s *agent.AppState, ref string) (*agent.SpaceView, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		return nil, errors.New("请指定空间（名称、ID 或本地路径）")
+		return nil, errors.New("specify a space (name, id or local path)")
 	}
 	for i := range s.Spaces {
 		sp := &s.Spaces[i]
@@ -184,7 +188,7 @@ func findSpace(s *agent.AppState, ref string) (*agent.SpaceView, error) {
 			return sp, nil
 		}
 	}
-	return nil, fmt.Errorf("找不到空间 %q。现有空间：%s", ref, names(s.Spaces))
+	return nil, fmt.Errorf("no space %q. Existing spaces: %s", ref, names(s.Spaces))
 }
 
 func findDevice(s *agent.AppState, ref string) (*agent.DeviceItem, error) {
@@ -196,9 +200,16 @@ func findDevice(s *agent.AppState, ref string) (*agent.DeviceItem, error) {
 	}
 	var n []string
 	for _, d := range s.Devices {
-		n = append(n, "「"+d.Name+"」")
+		n = append(n, strconv.Quote(d.Name))
 	}
-	return nil, fmt.Errorf("找不到设备 %q。现有设备：%s", ref, strings.Join(n, "、"))
+	return nil, fmt.Errorf("no computer %q. The user's computers: %s", ref, strings.Join(n, ", "))
+}
+
+// act builds the structured action description (rendered in the user's
+// language by OpenSync for the activity feed and approval dialogs).
+func act(k string, a ...string) string {
+	b, _ := json.Marshal(map[string]any{"k": k, "a": a})
+	return string(b)
 }
 
 // ---- output types ----
@@ -399,6 +410,19 @@ type InviteIn struct {
 	Device string `json:"device" jsonschema:"computer name"`
 }
 
+type JoinLinkIn struct {
+	Link string `json:"link" jsonschema:"connection link, e.g. https://sync.example.com/j/ABCD2345"`
+}
+
+type JoinLinkOut struct {
+	Connected        bool   `json:"connected"`
+	AlreadyConnected bool   `json:"alreadyConnected"`
+	HubName          string `json:"hubName"`
+	Account          string `json:"account"`
+	AgentAccess      string `json:"agentAccess" jsonschema:"off, read or manage"`
+	Message          string `json:"message"`
+}
+
 type LinkOut struct {
 	URL       string `json:"url" jsonschema:"open this link on the new computer"`
 	ExpiresAt string `json:"expiresAt"`
@@ -418,7 +442,7 @@ func NewServer(b *Bridge) *mcp.Server {
 		&mcp.ServerOptions{Instructions: instructions})
 
 	// ---------------- read ----------------
-	mcp.AddTool(s, &mcp.Tool{Name: "sync_status", Annotations: ro("同步状态"),
+	mcp.AddTool(s, &mcp.Tool{Name: "sync_status", Annotations: ro("Sync status"),
 		Description: "Overall sync status of this computer and every space: is everything synced, what is still transferring, current speeds."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ None) (*mcp.CallToolResult, StatusOut, error) {
 			st, err := b.state(ctx)
@@ -434,7 +458,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, out, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "list_spaces", Annotations: ro("列出同步空间"),
+	mcp.AddTool(s, &mcp.Tool{Name: "list_spaces", Annotations: ro("List spaces"),
 		Description: "List all synced folders (spaces) of the user's account, with the local path on this computer, size, state and which computers sync them."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ None) (*mcp.CallToolResult, SpacesOut, error) {
 			st, err := b.state(ctx)
@@ -448,7 +472,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, out, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "get_space", Annotations: ro("空间详情"),
+	mcp.AddTool(s, &mcp.Tool{Name: "get_space", Annotations: ro("Space details"),
 		Description: "Details of one space: per-computer progress and connection, files that failed to sync and why, ignore rules, history retention."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in SpaceIn) (*mcp.CallToolResult, SpaceDetail, error) {
 			st, err := b.state(ctx)
@@ -470,7 +494,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, d, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "list_devices", Annotations: ro("列出设备"),
+	mcp.AddTool(s, &mcp.Tool{Name: "list_devices", Annotations: ro("List computers"),
 		Description: "The user's computers: online status, whether this computer is connected to them and how (LAN, direct internet, relay)."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ None) (*mcp.CallToolResult, DevicesOut, error) {
 			st, err := b.state(ctx)
@@ -485,7 +509,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, out, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "recent_activity", Annotations: ro("文件动态"),
+	mcp.AddTool(s, &mcp.Tool{Name: "recent_activity", Annotations: ro("Recent activity"),
 		Description: "Recent file changes on this computer: files received from other computers (dir=down), local changes sent out (dir=up) and actions taken by agents (dir=agent)."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in ActivityIn) (*mcp.CallToolResult, ActivityOut, error) {
 			q := ""
@@ -517,7 +541,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, ActivityOut{Items: items}, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "list_versions", Annotations: ro("历史版本"),
+	mcp.AddTool(s, &mcp.Tool{Name: "list_versions", Annotations: ro("File history"),
 		Description: "Older versions of files in a space that were replaced or deleted by syncing (kept for the space's history period). Newest first. Use restore_version to bring one back."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in VersionsIn) (*mcp.CallToolResult, VersionsOut, error) {
 			st, err := b.state(ctx)
@@ -549,7 +573,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, out, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "list_conflicts", Annotations: ro("冲突文件"),
+	mcp.AddTool(s, &mcp.Tool{Name: "list_conflicts", Annotations: ro("Conflicts"),
 		Description: "Files edited on two computers at the same time. Both versions are kept; use resolve_conflict to choose."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in SpaceIn) (*mcp.CallToolResult, ConflictsOut, error) {
 			st, err := b.state(ctx)
@@ -570,7 +594,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, ConflictsOut{Conflicts: cs}, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "locate_path", Annotations: ro("定位路径"),
+	mcp.AddTool(s, &mcp.Tool{Name: "locate_path", Annotations: ro("Locate path"),
 		Description: "Tell whether a local file or folder is inside a synced space, which one, and how far the other computers are."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in LocateIn) (*mcp.CallToolResult, LocateOut, error) {
 			st, err := b.state(ctx)
@@ -579,7 +603,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			}
 			sp, rel := spaceForPath(st, in.Path)
 			if sp == nil {
-				return nil, LocateOut{InSpace: false, Hint: "这个路径不在任何同步空间中。可以用 create_space 把它所在的文件夹加入同步。"}, nil
+				return nil, LocateOut{InSpace: false, Hint: "This path is not inside any synced space. Use create_space on its folder to start syncing it."}, nil
 			}
 			var others []MemberOut
 			for _, m := range members(sp) {
@@ -590,15 +614,26 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, LocateOut{InSpace: true, Space: sp.Name, RelativePath: rel, SpaceState: sp.State, OtherDevices: others}, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "wait_for_sync", Annotations: ro("等待同步完成"),
+	mcp.AddTool(s, &mcp.Tool{Name: "wait_for_sync", Annotations: ro("Wait for sync"),
 		Description: "Make OpenSync pick up local changes now, then wait until this computer and the other computers (or one given computer) have the latest version of the space. Use after writing files that must reach another machine."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in WaitIn) (*mcp.CallToolResult, WaitOut, error) {
 			out, err := b.waitForSync(ctx, in)
 			return nil, out, err
 		})
 
+	// ---------------- pairing ----------------
+	mcp.AddTool(s, &mcp.Tool{Name: "join_with_link", Annotations: rw("Add this computer", false, true),
+		Description: "Add THIS computer to the user's OpenSync account using a connection link (https://<server>/j/<code>, from create_connection_link on another computer or the server web page). OpenSync shows the server and account to the user, who approves with one click; existing spaces then sync automatically. Waits up to 2 minutes for the answer."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in JoinLinkIn) (*mcp.CallToolResult, JoinLinkOut, error) {
+			var out JoinLinkOut
+			if err := b.call(ctx, "POST", "/api/agent/join", map[string]string{"link": in.Link}, &out, ""); err != nil {
+				return nil, JoinLinkOut{}, err
+			}
+			return nil, out, nil
+		})
+
 	// ---------------- manage ----------------
-	mcp.AddTool(s, &mcp.Tool{Name: "create_space", Annotations: rw("新建同步空间", false, false),
+	mcp.AddTool(s, &mcp.Tool{Name: "create_space", Annotations: rw("Create space", false, false),
 		Description: "Start syncing an existing local folder to the user's other computers. Dependency/build folders (node_modules, .venv, target…) are excluded automatically. Not allowed for the home folder, drive roots or system folders."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in CreateIn) (*mcp.CallToolResult, SpaceSummary, error) {
 			st, err := b.state(ctx)
@@ -633,7 +668,7 @@ func NewServer(b *Bridge) *mcp.Server {
 				ID string `json:"id"`
 			}
 			body := map[string]any{"path": ins.Path, "name": name, "templates": ins.Templates, "devices": devs}
-			if err := b.call(ctx, "POST", "/api/spaces", body, &created, "智能体新建了同步空间「"+name+"」："+ins.Path); err != nil {
+			if err := b.call(ctx, "POST", "/api/spaces", body, &created, act("create_space", name, ins.Path)); err != nil {
 				return nil, SpaceSummary{}, err
 			}
 			st, err = b.state(ctx)
@@ -647,32 +682,32 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, summarize(sp), nil
 		})
 
-	b.spaceAction(s, "join_space", "在本机同步", "Start syncing an existing space (created on another computer) on this computer.", false, false,
+	b.spaceAction(s, "join_space", "Sync here", "Start syncing an existing space (created on another computer) on this computer.", false, false,
 		func(ctx context.Context, sp *agent.SpaceView, in JoinIn) (string, any, string, error) {
-			return "POST", map[string]string{"path": in.Path}, "智能体在本机加入了空间「" + sp.Name + "」", nil
+			return "POST", map[string]string{"path": in.Path}, act("join_space", sp.Name), nil
 		}, "/join")
-	b.spaceAction(s, "leave_space", "本机停止同步", "Stop syncing a space on this computer. Local files are kept; other computers are not affected.", true, true,
+	b.spaceAction(s, "leave_space", "Stop syncing here", "Stop syncing a space on this computer. Local files are kept; other computers are not affected.", true, true,
 		func(ctx context.Context, sp *agent.SpaceView, in SpaceIn) (string, any, string, error) {
-			return "POST", nil, "智能体让本机停止同步「" + sp.Name + "」（文件保留）", nil
+			return "POST", nil, act("leave_space", sp.Name), nil
 		}, "/leave")
-	b.spaceAction(s, "pause_space", "暂停", "Pause syncing a space on this computer.", false, true,
+	b.spaceAction(s, "pause_space", "Pause", "Pause syncing a space on this computer.", false, true,
 		func(ctx context.Context, sp *agent.SpaceView, in SpaceIn) (string, any, string, error) {
-			return "PATCH", map[string]bool{"paused": true}, "智能体暂停了「" + sp.Name + "」", nil
+			return "PATCH", map[string]bool{"paused": true}, act("pause_space", sp.Name), nil
 		}, "")
-	b.spaceAction(s, "resume_space", "继续", "Resume syncing a paused space.", false, true,
+	b.spaceAction(s, "resume_space", "Resume", "Resume syncing a paused space.", false, true,
 		func(ctx context.Context, sp *agent.SpaceView, in SpaceIn) (string, any, string, error) {
-			return "PATCH", map[string]bool{"paused": false}, "智能体恢复了「" + sp.Name + "」的同步", nil
+			return "PATCH", map[string]bool{"paused": false}, act("resume_space", sp.Name), nil
 		}, "")
-	b.spaceAction(s, "rescan", "立即扫描", "Check a space for local changes right now instead of waiting for the file watcher.", false, true,
+	b.spaceAction(s, "rescan", "Rescan", "Check a space for local changes right now instead of waiting for the file watcher.", false, true,
 		func(ctx context.Context, sp *agent.SpaceView, in SpaceIn) (string, any, string, error) {
-			return "POST", nil, "智能体触发了「" + sp.Name + "」的扫描", nil
+			return "POST", nil, "", nil
 		}, "/scan")
-	b.spaceAction(s, "invite_device", "邀请设备", "Also sync a space to another of the user's computers (it starts automatically there).", false, true,
+	b.spaceAction(s, "invite_device", "Invite computer", "Also sync a space to another of the user's computers (it starts automatically there).", false, true,
 		func(ctx context.Context, sp *agent.SpaceView, in InviteIn) (string, any, string, error) {
-			return "PUT", nil, "智能体把「" + sp.Name + "」同步到「" + in.Device + "」", nil
+			return "PUT", nil, act("invite_device", sp.Name, in.Device), nil
 		}, "/members/{device}")
 
-	mcp.AddTool(s, &mcp.Tool{Name: "update_ignore", Annotations: rw("修改忽略规则", false, false),
+	mcp.AddTool(s, &mcp.Tool{Name: "update_ignore", Annotations: rw("Update ignore rules", false, false),
 		Description: "Change what a space does not sync. Applies on every computer. Patterns use Syncthing syntax (e.g. *.log, /build, cache)."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in IgnoreIn) (*mcp.CallToolResult, SpaceDetail, error) {
 			st, err := b.state(ctx)
@@ -689,14 +724,14 @@ func NewServer(b *Bridge) *mcp.Server {
 				tpl = in.Templates
 			}
 			body := map[string]any{"ignore": map[string]any{"templates": tpl, "custom": custom}}
-			if err := b.call(ctx, "PATCH", "/api/spaces/"+sp.ID, body, nil, "智能体修改了「"+sp.Name+"」的忽略规则"); err != nil {
+			if err := b.call(ctx, "PATCH", "/api/spaces/"+sp.ID, body, nil, act("update_ignore", sp.Name)); err != nil {
 				return nil, SpaceDetail{}, err
 			}
 			return nil, SpaceDetail{SpaceSummary: summarize(sp), IgnoreTemplates: tpl, IgnoreCustom: custom, HistoryDays: sp.VersioningDays,
 				Members: members(sp), FailedFiles: []FailedFile{}}, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "restore_version", Annotations: rw("恢复历史版本", true, false),
+	mcp.AddTool(s, &mcp.Tool{Name: "restore_version", Annotations: rw("Restore version", true, false),
 		Description: "Bring back an older version of a file from the space's history. The current file (if any) is saved to history first, so this can be undone."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in RestoreIn) (*mcp.CallToolResult, OKOut, error) {
 			st, err := b.state(ctx)
@@ -719,21 +754,21 @@ func NewServer(b *Bridge) *mcp.Server {
 					}
 				}
 				if vt == "" {
-					return nil, OKOut{}, fmt.Errorf("「%s」中没有 %s 的历史版本，可以先用 list_versions 查看", sp.Name, in.Path)
+					return nil, OKOut{}, fmt.Errorf("no history for %s in space %q; check list_versions", in.Path, sp.Name)
 				}
 			}
 			t, err := time.Parse(time.RFC3339Nano, vt)
 			if err != nil {
-				return nil, OKOut{}, fmt.Errorf("versionTime 格式不正确：%v", err)
+				return nil, OKOut{}, fmt.Errorf("invalid versionTime: %v", err)
 			}
 			if err := b.call(ctx, "POST", "/api/spaces/"+sp.ID+"/restore", map[string]any{"path": in.Path, "versionTime": t},
-				nil, "智能体恢复了「"+sp.Name+"」中的 "+in.Path+"（"+t.Local().Format("01-02 15:04")+" 的版本）"); err != nil {
+				nil, act("restore_version", sp.Name, in.Path+" ("+t.Local().Format("2006-01-02 15:04")+")")); err != nil {
 				return nil, OKOut{}, err
 			}
-			return nil, OKOut{OK: true, Message: "已恢复，将同步到其它电脑"}, nil
+			return nil, OKOut{OK: true, Message: "Restored; the file will sync to the other computers."}, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "resolve_conflict", Annotations: rw("处理冲突", true, false),
+	mcp.AddTool(s, &mcp.Tool{Name: "resolve_conflict", Annotations: rw("Resolve conflict", true, false),
 		Description: "Resolve a conflict from list_conflicts by keeping the current file (original), the other computer's version (conflict), or both (the copy is renamed). The discarded version goes to history."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in ConflictIn) (*mcp.CallToolResult, OKOut, error) {
 			st, err := b.state(ctx)
@@ -745,17 +780,17 @@ func NewServer(b *Bridge) *mcp.Server {
 				return nil, OKOut{}, err
 			}
 			if err := b.call(ctx, "POST", "/api/spaces/"+sp.ID+"/conflicts", map[string]string{"path": in.Path, "keep": in.Keep},
-				nil, "智能体处理了「"+sp.Name+"」中的冲突："+in.Path+"（"+in.Keep+"）"); err != nil {
+				nil, act("resolve_conflict", sp.Name, in.Path+" ("+in.Keep+")")); err != nil {
 				return nil, OKOut{}, err
 			}
-			return nil, OKOut{OK: true, Message: "冲突已处理"}, nil
+			return nil, OKOut{OK: true, Message: "Conflict resolved."}, nil
 		})
 
-	mcp.AddTool(s, &mcp.Tool{Name: "create_connection_link", Annotations: rw("添加电脑链接", false, false),
+	mcp.AddTool(s, &mcp.Tool{Name: "create_connection_link", Annotations: rw("Create connection link", false, false),
 		Description: "Create a link that adds another computer to the user's account (valid 7 days). The user opens it on the new computer, installs OpenSync and clicks Connect."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ None) (*mcp.CallToolResult, LinkOut, error) {
 			var r map[string]any
-			if err := b.call(ctx, "POST", "/api/link", map[string]any{}, &r, "智能体生成了一个添加电脑的连接链接"); err != nil {
+			if err := b.call(ctx, "POST", "/api/link", map[string]any{}, &r, act("create_link")); err != nil {
 				return nil, LinkOut{}, err
 			}
 			return nil, LinkOut{URL: fmt.Sprint(r["url"]), ExpiresAt: fmt.Sprint(r["expiresAt"])}, nil
@@ -788,14 +823,14 @@ func spaceActionImpl[In any](b *Bridge, s *mcp.Server, name, title, desc string,
 					return nil, OKOut{}, err
 				}
 				if d.IsMe {
-					return nil, OKOut{}, errors.New("这就是本机，请使用 join_space")
+					return nil, OKOut{}, errors.New("that is this computer; use join_space")
 				}
 				path = "/api/spaces/" + sp.ID + strings.Replace(suffix, "{device}", d.ID, 1)
 			}
 			if err := b.call(ctx, method, path, body, nil, action); err != nil {
 				return nil, OKOut{}, err
 			}
-			return nil, OKOut{OK: true, Message: action}, nil
+			return nil, OKOut{OK: true, Message: "Done: " + name + " " + sp.Name}, nil
 		})
 }
 
@@ -876,13 +911,13 @@ func (b *Bridge) waitForSync(ctx context.Context, in WaitIn) (WaitOut, error) {
 		}
 	} else if in.Path != "" {
 		if sp, _ = spaceForPath(st, in.Path); sp == nil {
-			return WaitOut{}, fmt.Errorf("%s 不在任何同步空间中", in.Path)
+			return WaitOut{}, fmt.Errorf("%s is not inside any synced space", in.Path)
 		}
 	} else {
-		return WaitOut{}, errors.New("请指定 space 或 path")
+		return WaitOut{}, errors.New("specify space or path")
 	}
 	if sp.LocalPath == "" {
-		return WaitOut{}, fmt.Errorf("「%s」没有在这台电脑上同步", sp.Name)
+		return WaitOut{}, fmt.Errorf("space %q is not synced on this computer (use join_space)", sp.Name)
 	}
 	timeout := time.Duration(in.TimeoutSeconds) * time.Second
 	if timeout <= 0 {
@@ -909,7 +944,7 @@ func (b *Bridge) waitForSync(ctx context.Context, in WaitIn) (WaitOut, error) {
 			ElapsedSeconds: int(time.Since(start).Seconds())}
 		localDone := cur.State == "synced"
 		if !localDone {
-			out.WaitingFor = append(out.WaitingFor, "本机（"+cur.State+"）")
+			out.WaitingFor = append(out.WaitingFor, "this computer ("+cur.State+")")
 		}
 		targets := 0
 		for _, m := range members(cur) {
@@ -923,26 +958,26 @@ func (b *Bridge) waitForSync(ctx context.Context, in WaitIn) (WaitOut, error) {
 			out.Devices = append(out.Devices, m)
 			switch {
 			case !m.Connected:
-				out.WaitingFor = append(out.WaitingFor, m.Device+"（未连接）")
+				out.WaitingFor = append(out.WaitingFor, m.Device+" (not connected)")
 			case m.CompletePct < 100:
-				out.WaitingFor = append(out.WaitingFor, fmt.Sprintf("%s（%.1f%%）", m.Device, m.CompletePct))
+				out.WaitingFor = append(out.WaitingFor, fmt.Sprintf("%s (%.1f%%)", m.Device, m.CompletePct))
 			}
 		}
 		if in.Device != "" && targets == 0 {
-			return out, fmt.Errorf("设备「%s」没有同步这个空间", in.Device)
+			return out, fmt.Errorf("computer %q does not sync this space", in.Device)
 		}
 		if len(out.WaitingFor) == 0 && time.Since(scanned) >= settleDelay {
 			out.Synced = true
 			switch {
 			case targets == 0:
-				out.Message = "本机已是最新，但目前没有其它电脑同步这个空间。"
+				out.Message = "This computer is up to date, but no other computer syncs this space yet."
 			default:
-				out.Message = fmt.Sprintf("已同步：本机和 %d 台电脑都已是最新版本。", targets)
+				out.Message = fmt.Sprintf("Synced: this computer and %d other computer(s) have the latest version.", targets)
 			}
 			return out, nil
 		}
 		if time.Since(start) >= timeout {
-			out.Message = "等待超时，仍在等待：" + strings.Join(out.WaitingFor, "、")
+			out.Message = "Timed out, still waiting for: " + strings.Join(out.WaitingFor, ", ")
 			return out, nil
 		}
 		select {

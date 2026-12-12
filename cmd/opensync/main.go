@@ -24,12 +24,12 @@ func main() {
 		runMCP(os.Args[2:])
 		return
 	}
-	headless := flag.Bool("headless", false, "无界面模式（通过浏览器管理）")
-	port := flag.Int("port", 8385, "无界面模式下管理界面的本地端口")
-	dir := flag.String("config-dir", "", "配置目录（默认系统用户配置目录/OpenSync）")
-	join := flag.String("join", "", "启动时使用此连接链接自动加入（无界面部署时使用）")
-	showVersion := flag.Bool("version", false, "显示版本")
-	hidden := flag.Bool("hidden", false, "启动时不显示主窗口（开机自启时使用）")
+	headless := flag.Bool("headless", false, "run without a window (manage in the browser)")
+	port := flag.Int("port", 8385, "local port of the web UI in headless mode")
+	dir := flag.String("config-dir", "", "configuration directory (default: <user config dir>/OpenSync)")
+	join := flag.String("join", "", "join with this connection link on start (unattended setups)")
+	showVersion := flag.Bool("version", false, "print version")
+	hidden := flag.Bool("hidden", false, "start without showing the window (used at login)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("opensync", version)

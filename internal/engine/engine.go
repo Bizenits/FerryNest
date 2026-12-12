@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/opensync/opensync/internal/i18n"
 	"github.com/opensync/opensync/internal/stclient"
 )
 
@@ -75,7 +76,7 @@ func FindBinary() (string, error) {
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
-	return "", errors.New("未找到同步引擎（syncthing），请重新安装 OpenSync")
+	return "", errors.New(i18n.T(i18n.App(), "未找到同步引擎（syncthing），请重新安装 OpenSync"))
 }
 
 func (e *Engine) Client() *stclient.Client {
@@ -126,7 +127,7 @@ func (e *Engine) ensureIdentity(ctx context.Context) error {
 	hideWindow(cmd)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("初始化引擎失败: %v: %s", err, strings.TrimSpace(string(out)))
+		return errors.New(i18n.Tf(i18n.App(), "初始化引擎失败：%v：%s", err, strings.TrimSpace(string(out))))
 	}
 	return nil
 }
@@ -180,7 +181,7 @@ func (e *Engine) runOnce(ctx context.Context) error {
 	pidFile := filepath.Join(e.Home, "opensync-engine.pid")
 	killStale(pidFile)
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("启动引擎失败: %w", err)
+		return errors.New(i18n.Tf(i18n.App(), "启动引擎失败：%v", err))
 	}
 	_ = os.WriteFile(pidFile, []byte(fmt.Sprint(cmd.Process.Pid)), 0o600)
 	defer os.Remove(pidFile)
@@ -199,7 +200,7 @@ func (e *Engine) runOnce(ctx context.Context) error {
 	for i := 0; i < 150 && !ready; i++ {
 		select {
 		case err := <-done:
-			return fmt.Errorf("引擎意外退出: %v", err)
+			return errors.New(i18n.Tf(i18n.App(), "引擎意外退出：%v", err))
 		case <-time.After(200 * time.Millisecond):
 		}
 		hctx, cancel := context.WithTimeout(ctx, time.Second)
@@ -210,7 +211,7 @@ func (e *Engine) runOnce(ctx context.Context) error {
 	}
 	if !ready {
 		_ = cmd.Process.Kill()
-		return errors.New("引擎启动超时")
+		return errors.New(i18n.T(i18n.App(), "引擎启动超时"))
 	}
 	e.mu.Lock()
 	e.running, e.lastErr = true, ""
@@ -222,7 +223,7 @@ func (e *Engine) runOnce(ctx context.Context) error {
 
 	select {
 	case err := <-done:
-		return fmt.Errorf("引擎退出: %v", err)
+		return errors.New(i18n.Tf(i18n.App(), "引擎退出：%v", err))
 	case <-ctx.Done():
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_ = client.Shutdown(sctx)

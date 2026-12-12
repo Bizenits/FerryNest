@@ -1,7 +1,10 @@
 package platform
 
 import (
+	"errors"
+
 	"fmt"
+	"github.com/opensync/opensync/internal/i18n"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -26,7 +29,7 @@ func HeadlessAutostartEnabled() bool {
 // UI shows.
 func SetHeadlessAutostart(on bool) error {
 	if runtime.GOOS != "linux" {
-		return fmt.Errorf("无界面模式的开机自启仅支持 Linux")
+		return errors.New(i18n.T(i18n.App(), "无界面模式的开机自启仅支持 Linux"))
 	}
 	p := systemdUnitPath()
 	if !on {

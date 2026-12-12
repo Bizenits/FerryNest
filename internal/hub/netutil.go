@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"github.com/opensync/opensync/internal/i18n"
 	"net"
 	"net/http"
 	"os"
@@ -137,7 +138,7 @@ func (s *Server) hDownload(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, s.Cfg.DownloadBase, http.StatusFound)
 			return
 		}
-		http.Error(w, "此服务器尚未放置该系统的客户端安装包（管理员可将安装包放入 data/downloads 目录）", http.StatusNotFound)
+		http.Error(w, i18n.T(i18n.FromAcceptLanguage(r.Header.Get("Accept-Language")), "此服务器尚未放置该系统的客户端安装包（管理员可将安装包放入 data/downloads 目录）"), http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(f)+`"`)

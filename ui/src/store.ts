@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { api, type AppState, type Template } from './api'
+import { setLang, t } from './i18n'
 
 export const store = reactive({
   state: null as AppState | null,
@@ -22,6 +23,7 @@ export function toast(msg: string, kind: 'info' | 'error' = 'info') {
 export async function refresh() {
   try {
     const s = await api<AppState>('GET', '/state')
+    setLang(s.settings.language || s.app.lang)
     store.state = s
     store.loadError = ''
     if (s.pendingDrop && s.pendingDrop.length) {
@@ -35,7 +37,7 @@ export async function refresh() {
 
 export function startPolling() {
   refresh()
-  api<Template[]>('GET', '/templates').then(t => (store.templates = t)).catch(() => {})
+  loadTemplates()
   let busy = false
   setInterval(async () => {
     if (busy) return
@@ -73,5 +75,9 @@ export async function copyText(text: string) {
     const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select()
     document.execCommand('copy'); ta.remove()
   }
-  toast('已复制到剪贴板')
+  toast(t('已复制到剪贴板'))
+}
+
+export function loadTemplates() {
+  api<Template[]>('GET', '/templates').then(x => (store.templates = x)).catch(() => {})
 }

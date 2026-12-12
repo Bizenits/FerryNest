@@ -132,7 +132,7 @@ func TestToolsListedWithAnnotations(t *testing.T) {
 	}
 	for _, n := range []string{"sync_status", "list_spaces", "get_space", "list_devices", "recent_activity", "list_versions",
 		"list_conflicts", "locate_path", "wait_for_sync", "create_space", "join_space", "leave_space", "pause_space",
-		"resume_space", "rescan", "invite_device", "update_ignore", "restore_version", "resolve_conflict", "create_connection_link"} {
+		"resume_space", "rescan", "invite_device", "join_with_link", "update_ignore", "restore_version", "resolve_conflict", "create_connection_link"} {
 		if got[n] == nil {
 			t.Errorf("missing tool %s", n)
 		}
@@ -168,7 +168,7 @@ func TestReadTools(t *testing.T) {
 		t.Fatal("unrelated path reported in space")
 	}
 	r := callTool(t, cs, "get_space", map[string]any{"space": "nope"}, nil)
-	if !r.IsError || !strings.Contains(text(r), "agent-x") {
+	if !r.IsError || !strings.Contains(text(r), "agent-x") || !strings.Contains(text(r), "no space") {
 		t.Fatalf("unknown space should list existing ones: %s", text(r))
 	}
 	var d SpaceDetail
@@ -187,7 +187,7 @@ func TestWaitForSync(t *testing.T) {
 	// peer stuck at 40% → times out with an explanation
 	var w WaitOut
 	callTool(t, cs, "wait_for_sync", map[string]any{"space": "agent-x", "timeoutSeconds": 1}, &w)
-	if w.Synced || len(w.WaitingFor) != 1 || !strings.Contains(w.WaitingFor[0], "GPU") {
+	if w.Synced || len(w.WaitingFor) != 1 || !strings.Contains(w.WaitingFor[0], "GPU (40.0%)") {
 		t.Fatalf("expected timeout waiting for GPU: %+v", w)
 	}
 	// peer catches up shortly after

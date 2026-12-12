@@ -15,12 +15,21 @@ import (
 	"time"
 
 	"github.com/opensync/opensync/internal/hub"
+	"github.com/opensync/opensync/internal/i18n"
 )
 
 type Client struct {
 	Base  string
 	Token string
+	Lang  string // preferred language for messages from the hub
 	HTTP  *http.Client
+}
+
+func (c *Client) lang() string {
+	if c.Lang != "" {
+		return c.Lang
+	}
+	return i18n.App()
 }
 
 func New(base, token string) *Client {
@@ -56,9 +65,12 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
+	if c.Lang != "" {
+		req.Header.Set("Accept-Language", c.Lang)
+	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("无法连接服务器：%w", err)
+		return errors.New(i18n.Tf(c.lang(), "无法连接服务器：%v", err))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
@@ -67,7 +79,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 		}
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 8192)).Decode(&e)
 		if e.Error == "" {
-			e.Error = fmt.Sprintf("服务器返回错误 %d", resp.StatusCode)
+			e.Error = i18n.Tf(c.lang(), "服务器返回错误 %d", resp.StatusCode)
 		}
 		return &APIError{resp.StatusCode, e.Error}
 	}
@@ -92,7 +104,7 @@ func (c *Client) Info(ctx context.Context) (*HubInfo, error) {
 		return nil, err
 	}
 	if i.Product != "opensync-hub" {
-		return nil, errors.New("这个地址不是 OpenSync 服务器")
+		return nil, errors.New(i18n.T(c.lang(), "这个地址不是 OpenSync 服务器"))
 	}
 	return &i, nil
 }
@@ -156,7 +168,7 @@ func ParseLink(s string) (*Link, error) {
 	if strings.HasPrefix(strings.ToLower(s), "opensync://") {
 		u, err := url.Parse(s)
 		if err != nil {
-			return nil, errors.New("无法识别的链接")
+			return nil, errors.New(i18n.T(i18n.App(), "无法识别的链接"))
 		}
 		if l := u.Query().Get("link"); l != "" {
 			s = l
@@ -168,14 +180,14 @@ func ParseLink(s string) (*Link, error) {
 		}
 	}
 	if s == "" {
-		return nil, errors.New("请输入连接链接或服务器地址")
+		return nil, errors.New(i18n.T(i18n.App(), "请输入连接链接或服务器地址"))
 	}
 	if !strings.Contains(s, "://") {
 		s = "http://" + s
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return nil, errors.New("无法识别的链接，请检查是否复制完整")
+		return nil, errors.New(i18n.T(i18n.App(), "无法识别的链接，请检查是否复制完整"))
 	}
 	u.RawQuery, u.Fragment = "", ""
 	full := strings.TrimRight(u.String(), "/")

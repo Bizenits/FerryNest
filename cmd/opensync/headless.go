@@ -27,10 +27,11 @@ func (headlessShell) PickFolder(string) (string, error) {
 	return "", &agent.UserError{Msg: "当前为无界面模式，请在下方浏览选择文件夹"}
 }
 func (headlessShell) Clipboard() string                   { return "" }
-func (headlessShell) Notify(title, body string)           { log.Printf("[通知] %s：%s", title, body) }
+func (headlessShell) Notify(title, body string)           { log.Printf("[notify] %s: %s", title, body) }
 func (headlessShell) AutostartEnabled() bool              { return platform.HeadlessAutostartEnabled() }
 func (headlessShell) SetAutostart(on bool) error          { return platform.SetHeadlessAutostart(on) }
-func (headlessShell) StatusChanged(state, summary string) { log.Printf("状态：%s", summary) }
+func (headlessShell) StatusChanged(state, summary string) { log.Printf("%s", summary) }
+func (headlessShell) Attention()                          {}
 
 func headlessToken(dir string) string {
 	p := filepath.Join(dir, "headless-token")
@@ -63,11 +64,11 @@ func runHeadlessOpen(dir string, port int, link string, openBrowser bool) {
 			res, err := a.Connect(c, link)
 			switch {
 			case err != nil:
-				log.Printf("连接失败：%v", err)
+				log.Printf("connect failed: %v", err)
 			case res.Done:
-				log.Printf("已连接到 %s", res.HubName)
+				log.Printf("connected to %s", res.HubName)
 			default:
-				log.Printf("该链接需要账号，请在管理界面中完成登录")
+				log.Printf("this link needs an account: finish signing in from the web UI")
 			}
 		}()
 	}
@@ -76,7 +77,7 @@ func runHeadlessOpen(dir string, port int, link string, openBrowser bool) {
 	control.Start(ctx, a, srv.Handler(), version)
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		log.Fatalf("端口 %d 已被占用（可能 OpenSync 已在运行，或使用 --port 指定其它端口）：%v", port, err)
+		log.Fatalf("port %d is in use (OpenSync already running? use --port): %v", port, err)
 	}
 	hs := &http.Server{Handler: api.Protect(srv.Handler(), token, port), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -84,14 +85,14 @@ func runHeadlessOpen(dir string, port int, link string, openBrowser bool) {
 			log.Fatal(err)
 		}
 	}()
-	log.Printf("OpenSync %s（无界面模式）已启动", version)
-	log.Printf("👉 管理界面：http://127.0.0.1:%d/?token=%s", port, token)
-	log.Printf("   远程服务器可先执行：ssh -L %d:127.0.0.1:%d <服务器>", port, port)
+	log.Printf("OpenSync %s started (headless)", version)
+	log.Printf("👉 Web UI: http://127.0.0.1:%d/?token=%s", port, token)
+	log.Printf("   on a remote server first run: ssh -L %d:127.0.0.1:%d <server>", port, port)
 	if openBrowser {
 		_ = platform.Open(fmt.Sprintf("http://127.0.0.1:%d/?token=%s", port, token))
 	}
 	<-ctx.Done()
-	log.Printf("正在退出…")
+	log.Printf("shutting down…")
 	a.Shutdown()
 	sctx, sc := context.WithTimeout(context.Background(), 3*time.Second)
 	defer sc()

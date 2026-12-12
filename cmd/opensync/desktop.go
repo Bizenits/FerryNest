@@ -18,6 +18,7 @@ import (
 	"github.com/opensync/opensync/internal/agent"
 	"github.com/opensync/opensync/internal/api"
 	"github.com/opensync/opensync/internal/control"
+	"github.com/opensync/opensync/internal/i18n"
 )
 
 const desktopAvailable = true
@@ -54,10 +55,19 @@ type desktopShell struct {
 	tray   *application.SystemTray
 	status *application.MenuItem
 	pause  *application.MenuItem
+	open   *application.MenuItem
+	quit   *application.MenuItem
 	menu   *application.Menu
 
 	mu        sync.Mutex
 	lastState string
+	show      func()
+}
+
+func (d *desktopShell) Attention() {
+	if d.show != nil {
+		application.InvokeAsync(d.show)
+	}
 }
 
 func (d *desktopShell) Mode() string { return "gui" }
@@ -68,7 +78,7 @@ func (d *desktopShell) PickFolder(title string) (string, error) {
 		CanChooseDirectories(true).
 		CanChooseFiles(false).
 		CanCreateDirectories(true).
-		SetButtonText("选择").
+		SetButtonText(i18n.T(i18n.App(), "选择")).
 		PromptForSingleSelection()
 }
 
@@ -110,12 +120,17 @@ func (d *desktopShell) StatusChanged(state, summary string) {
 		if d.status != nil {
 			d.status.SetLabel(summary)
 		}
+		lang := i18n.App()
 		if d.pause != nil {
 			if state == "paused" {
-				d.pause.SetLabel("继续全部同步")
+				d.pause.SetLabel(i18n.T(lang, "继续全部同步"))
 			} else {
-				d.pause.SetLabel("暂停全部同步")
+				d.pause.SetLabel(i18n.T(lang, "暂停全部同步"))
 			}
+		}
+		if d.open != nil {
+			d.open.SetLabel(i18n.T(lang, "打开 OpenSync"))
+			d.quit.SetLabel(i18n.T(lang, "退出 OpenSync"))
 		}
 		if d.menu != nil {
 			d.menu.Update()
@@ -170,7 +185,7 @@ func hasWebKit() bool {
 
 func runDesktop(dir, link string, hidden bool) {
 	if !hasWebKit() || (runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "") {
-		log.Printf("未检测到图形界面运行库（WebKitGTK）或显示环境，切换为无界面模式")
+		log.Printf("no WebKitGTK runtime or display found: running headless")
 		runHeadlessOpen(dir, 8385, link, !hidden)
 		return
 	}
@@ -202,7 +217,7 @@ func runDesktop(dir, link string, hidden bool) {
 	notifier := notifications.New()
 	app := application.New(application.Options{
 		Name:        "OpenSync",
-		Description: "多设备文件夹自动同步",
+		Description: "Multi-device folder sync",
 		Icon:        iconApp,
 		Services:    []application.Service{application.NewService(notifier)},
 		Assets:      application.AssetOptions{Handler: handler, DisableLogging: true},
@@ -221,6 +236,7 @@ func runDesktop(dir, link string, hidden bool) {
 	})
 	shell.app = app
 	shell.notify = notifier
+	shell.show = func() { showWindow() }
 
 	ctx, cancel := signalContext()
 	a, err := agent.New(version, dir, shell)
@@ -267,7 +283,7 @@ func runDesktop(dir, link string, hidden bool) {
 		if len(dirs) > 0 {
 			ag.SetPendingDrop(dirs)
 		} else {
-			shell.Notify("OpenSync", "请拖入文件夹（而不是单个文件）")
+			shell.Notify("OpenSync", i18n.T(i18n.App(), "请拖入文件夹（而不是单个文件）"))
 		}
 	})
 	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
@@ -287,15 +303,15 @@ func runDesktop(dir, link string, hidden bool) {
 	tray.SetTooltip("OpenSync")
 	menu := app.NewMenu()
 	shell.menu = menu
-	shell.status = menu.Add("正在启动…").SetEnabled(false)
+	shell.status = menu.Add(i18n.T(i18n.App(), "正在启动…")).SetEnabled(false)
 	menu.AddSeparator()
-	menu.Add("打开 OpenSync").OnClick(func(*application.Context) { showWindow() })
-	shell.pause = menu.Add("暂停全部同步").OnClick(func(*application.Context) {
+	shell.open = menu.Add(i18n.T(i18n.App(), "打开 OpenSync")).OnClick(func(*application.Context) { showWindow() })
+	shell.pause = menu.Add(i18n.T(i18n.App(), "暂停全部同步")).OnClick(func(*application.Context) {
 		st := ag.State()
 		ag.SetAllPaused(st.Overall.State != "paused")
 	})
 	menu.AddSeparator()
-	menu.Add("退出 OpenSync").OnClick(func(*application.Context) { app.Quit() })
+	shell.quit = menu.Add(i18n.T(i18n.App(), "退出 OpenSync")).OnClick(func(*application.Context) { app.Quit() })
 	tray.SetMenu(menu)
 	if runtime.GOOS != "darwin" {
 		tray.OnClick(showWindow) // left click opens the window on Windows/Linux
@@ -308,7 +324,7 @@ func runDesktop(dir, link string, hidden bool) {
 	})
 
 	if err := ag.Start(ctx); err != nil {
-		app.Dialog.Error().SetTitle("OpenSync 无法启动").SetMessage(err.Error()).Show()
+		app.Dialog.Error().SetTitle(i18n.T(i18n.App(), "OpenSync 无法启动")).SetMessage(err.Error()).Show()
 	}
 	control.Start(ctx, ag, apiHandler, version)
 	if err := app.Run(); err != nil {

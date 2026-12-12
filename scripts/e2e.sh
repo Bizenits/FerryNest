@@ -92,7 +92,7 @@ if [ "${RELAY:-}" = 1 ]; then echo "$kind" | grep -q relay || fail "应通过中
 api A PATCH /api/settings '{"mcp":"manage"}' >/dev/null
 P2="$T/A-home/Projects/agent-notes"
 mkdir -p "$P2" && echo "written by agent" > "$P2/notes.md"
-"$BIN/mcpcheck" "$BIN/opensync" "$T/A" "$P2" || fail "MCP 流程失败"
+"$BIN/mcpcheck" flow "$BIN/opensync" "$T/A" "$P2" || fail "MCP 流程失败"
 wait_for "B 收到智能体新建空间中的文件" 60 grep -q "written by agent" "$T/B-home/OpenSync/agent-notes/notes.md"
 
 # 7. history: delete on B, version kept on A
@@ -105,5 +105,21 @@ wait_for "B 的历史版本中可找回被删文件" 30 sh -c "curl -s -b opensy
 brow=$(api B GET /api/state | grep -o '"rowId":"[A-Za-z0-9]*"' | sed -E 's/.*:"([^"]+)"/\1/')
 api A DELETE "/api/devices/$brow" >/dev/null
 wait_for "B 被移除后自动停止同步" 60 sh -c "curl -s -b opensync=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"revoked\":true'"
+
+# 9. B's agent re-adds the computer with a link; the user clicks "Allow"
+link2=$(api A POST /api/link | sed -E 's/.*"url":"([^"]+)".*/\1/')
+"$BIN/mcpcheck" join "$BIN/opensync" "$T/B" "$link2" > "$T/join.out" 2>&1 &
+jpid=$!
+approved=""
+for _ in $(seq 1 60); do
+  aid=$(api B GET /api/state | grep -o '"approvals":\[{"id":"[a-f0-9]*","kind":"join"' | sed -E 's/.*"id":"([a-f0-9]+)".*/\1/' || true)
+  if [ -n "$aid" ]; then api B POST "/api/approvals/$aid" '{"approve":true,"grantManage":true}' >/dev/null; approved=1; break; fi
+  sleep 1
+done
+[ -n "$approved" ] || fail "B 没有出现智能体配对请求"
+pass "B 弹出配对确认，用户点击“允许”"
+wait "$jpid" || { cat "$T/join.out"; fail "智能体配对失败"; }
+cat "$T/join.out"
+wait_for "B 重新加入后自动恢复同步空间" 60 sh -c "curl -s -b opensync=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"connected\":true'"
 
 echo "🎉 全部通过"

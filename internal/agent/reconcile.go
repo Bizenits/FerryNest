@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -44,7 +45,7 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		a.mu.Lock()
 		if err != nil {
 			a.reconErr = err.Error()
-			log.Printf("应用同步配置失败: %v", err)
+			log.Printf("apply engine config: %v", err)
 		} else {
 			a.reconErr = ""
 		}
@@ -139,7 +140,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 	a.mu.Unlock()
 	if string(key) != applied {
 		if err := st.PatchOptions(ctx, opts); err != nil {
-			return fmt.Errorf("设置网络参数: %w", err)
+			return errors.New(a.Tf("设置网络参数：%v", err))
 		}
 		a.mu.Lock()
 		a.appliedNet = string(key)
@@ -224,7 +225,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 		have[id] = d
 		if _, ok := desiredDevices[id]; !ok {
 			if err := st.DeleteDevice(ctx, id); err != nil {
-				return fmt.Errorf("移除设备: %w", err)
+				return errors.New(a.Tf("移除设备：%v", err))
 			}
 		}
 	}
@@ -246,7 +247,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 		}
 		d["name"] = name
 		if err := st.PutDevice(ctx, d); err != nil {
-			return fmt.Errorf("添加设备: %w", err)
+			return errors.New(a.Tf("添加设备：%v", err))
 		}
 	}
 
@@ -261,7 +262,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 		haveF[id] = f
 		if _, ok := desiredFolders[id]; !ok {
 			if err := st.DeleteFolder(ctx, id); err != nil {
-				return fmt.Errorf("移除文件夹: %w", err)
+				return errors.New(a.Tf("移除文件夹：%v", err))
 			}
 			a.mu.Lock()
 			delete(a.appliedIgnores, id)
@@ -270,7 +271,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 	}
 	for id, spec := range desiredFolders {
 		if err := os.MkdirAll(spec.Path, 0o755); err != nil {
-			return fmt.Errorf("无法创建文件夹 %s: %w", spec.Path, err)
+			return errors.New(a.Tf("无法创建文件夹 %s：%v", spec.Path, err))
 		}
 		ignKey := strings.Join(spec.Ignore, "\n")
 		a.mu.Lock()
@@ -285,7 +286,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 			}
 			if exists {
 				if err := st.SetIgnores(ctx, id, spec.Ignore); err != nil {
-					return fmt.Errorf("设置忽略规则: %w", err)
+					return errors.New(a.Tf("设置忽略规则：%v", err))
 				}
 			}
 		}
@@ -306,7 +307,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 		}
 		applyFolderSpec(f, spec)
 		if err := st.PutFolder(ctx, f); err != nil {
-			return fmt.Errorf("配置空间「%s」: %w", spec.Label, err)
+			return errors.New(a.Tf("配置空间「%s」：%v", spec.Label, err))
 		}
 		a.mu.Lock()
 		a.appliedIgnores[id] = ignKey
@@ -317,7 +318,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 
 func writeIgnoreFile(dir string, lines []string) error {
 	p := filepath.Join(dir, ".stignore")
-	content := "// 由 OpenSync 管理，请在 OpenSync 的“忽略规则”中修改\n" + strings.Join(lines, "\n") + "\n"
+	content := "// Managed by OpenSync (由 OpenSync 管理): edit ignore rules in the OpenSync app.\n" + strings.Join(lines, "\n") + "\n"
 	if b, err := os.ReadFile(p); err == nil && string(b) == content {
 		return nil
 	}
@@ -402,10 +403,10 @@ func (a *Agent) startAutoJoin(sp *hub.Space, mode string) {
 		}()
 		path := chooseDefaultPath(root, sp.Name)
 		if err := a.joinWithPath(a.rootCtx, sp.ID, sp.FolderID, path, mode); err != nil {
-			log.Printf("自动加入空间「%s」失败: %v", sp.Name, err)
+			log.Printf("auto-join space %q: %v", sp.Name, err)
 			return
 		}
-		a.notify("新的同步空间", fmt.Sprintf("「%s」已开始同步到 %s", sp.Name, path))
+		a.notify(a.T("新的同步空间"), a.Tf("「%s」已开始同步到 %s", sp.Name, path))
 	}()
 }
 

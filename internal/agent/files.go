@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/opensync/opensync/internal/i18n"
 	"github.com/opensync/opensync/internal/platform"
 )
 
@@ -190,7 +191,7 @@ func (a *Agent) ResolveConflict(id, conflictPath, keep string) error {
 		ext := m[5]
 		base := m[1]
 		for i := 2; i < 100; i++ {
-			np := filepath.Join(filepath.Dir(cp), base+" (冲突副本 "+itoa(i)+")"+ext)
+			np := filepath.Join(filepath.Dir(cp), base+" ("+i18n.Tf(i18n.App(), "冲突副本 %d", i)+")"+ext)
 			if _, err := os.Stat(np); os.IsNotExist(err) {
 				return os.Rename(cp, np)
 			}
@@ -258,18 +259,18 @@ func (a *Agent) ListDir(path string) (*DirListing, error) {
 		l.Entries = append(l.Entries, DirEntry{Name: e.Name(), Path: filepath.Join(path, e.Name())})
 	}
 	sort.Slice(l.Entries, func(i, j int) bool { return strings.ToLower(l.Entries[i].Name) < strings.ToLower(l.Entries[j].Name) })
-	l.Places = []DirEntry{{Name: "主目录", Path: home}}
+	l.Places = []DirEntry{{Name: i18n.T(i18n.App(), "主目录"), Path: home}}
 	for _, n := range []struct{ label, dir string }{{"桌面", "Desktop"}, {"文稿", "Documents"}, {"下载", "Downloads"}, {"项目", "Projects"}, {"代码", "code"}} {
 		p := filepath.Join(home, n.dir)
 		if st, err := os.Stat(p); err == nil && st.IsDir() {
-			l.Places = append(l.Places, DirEntry{Name: n.label, Path: p})
+			l.Places = append(l.Places, DirEntry{Name: i18n.T(i18n.App(), n.label), Path: p})
 		}
 	}
 	if runtime.GOOS == "windows" {
 		for c := 'C'; c <= 'Z'; c++ {
 			d := string(c) + `:\`
 			if _, err := os.Stat(d); err == nil {
-				l.Places = append(l.Places, DirEntry{Name: string(c) + " 盘", Path: d})
+				l.Places = append(l.Places, DirEntry{Name: i18n.Tf(i18n.App(), "%s 盘", string(c)), Path: d})
 			}
 		}
 	}

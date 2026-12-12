@@ -18,6 +18,7 @@ Syncthing 的同步能力一流，但配置对普通用户极不友好：互相�
 | 网络 | 公共发现/中继服务器 | 自部署 Hub：私有发现 + 中继 + STUN 打洞 |
 | 找回文件 | 去 `.stversions` 里翻 | 历史版本、冲突中心一键恢复 |
 | 桌面体验 | 浏览器 Web GUI | 原生窗口、托盘、开机自启、通知 |
+| 语言 | 英文为主 | 简体中文、繁體中文、English，跟随系统自动切换 |
 
 ## 快速开始
 
@@ -83,7 +84,7 @@ scripts/              E2E 测试、演示环境、引擎下载、图标生成
 claude mcp add opensync -- opensync mcp
 ```
 
-本机 MCP 已经实现，并通过了端到端测试。详见 [MCP 接入说明](docs/09-MCP.md) 和 [ROADMAP](docs/03-ROADMAP.md)。
+本机 MCP 已经实现，并通过了端到端测试。智能体需要权限时 OpenSync 会弹窗询问，点一下「允许」即可，不需要事先配置；新电脑也可以由智能体用连接链接配对，用户点一次「允许」确认。详见 [MCP 接入说明](docs/09-MCP.md) 和 [ROADMAP](docs/03-ROADMAP.md)。
 
 ## 许可
 

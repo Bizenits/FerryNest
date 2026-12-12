@@ -5,6 +5,7 @@ import { store, act, go } from '../store'
 import { bytes, num, stateLabel, modeLabel, modeDesc, time, ago, shortPath, connLabel } from '../util'
 import Icon from '../components/Icon.vue'
 import JoinDialog from '../components/JoinDialog.vue'
+import { t } from '../i18n'
 
 const props = defineProps<{ id: string }>()
 const s = computed(() => store.state!)
@@ -41,24 +42,24 @@ async function loadTab() {
 const filteredVersions = computed(() => (versions.value || []).filter(v => !vq.value || v.path.toLowerCase().includes(vq.value.toLowerCase())).slice(0, 300))
 
 async function restore(path: string, vt: string) {
-  await act(() => api('POST', `/spaces/${props.id}/restore`, { path, versionTime: vt }), '已恢复，当前文件已存入历史版本')
+  await act(() => api('POST', `/spaces/${props.id}/restore`, { path, versionTime: vt }), t('已恢复，当前文件已存入历史版本'))
   loadTab()
 }
 async function resolve(path: string, keep: string) {
-  await act(() => api('POST', `/spaces/${props.id}/conflicts`, { path, keep }), '冲突已处理')
+  await act(() => api('POST', `/spaces/${props.id}/conflicts`, { path, keep }), t('冲突已处理'))
   loadTab()
 }
 const patch = (body: any, msg?: string) => act(() => api('PATCH', `/spaces/${props.id}`, body), msg)
 function toggleTpl(id: string) { const i = tpl.value.indexOf(id); i >= 0 ? tpl.value.splice(i, 1) : tpl.value.push(id) }
-async function saveIgnore() { await patch({ ignore: { templates: tpl.value, custom: custom.value } }, '忽略规则已更新，所有电脑同时生效') }
+async function saveIgnore() { await patch({ ignore: { templates: tpl.value, custom: custom.value } }, t('忽略规则已更新，所有电脑同时生效')) }
 async function leave() {
-  if (!confirm(`在这台电脑上停止同步「${sp.value!.name}」？\n本地文件会保留，其它电脑不受影响。`)) return
-  await act(() => api('POST', `/spaces/${props.id}/leave`), '已停止在本机同步')
+  if (!confirm(t('在这台电脑上停止同步「{name}」？\n本地文件会保留，其它电脑不受影响。', { name: sp.value!.name }))) return
+  await act(() => api('POST', `/spaces/${props.id}/leave`), t('已停止在本机同步'))
   go('spaces')
 }
 async function remove() {
-  if (!confirm(`删除空间「${sp.value!.name}」？\n所有电脑都会停止同步它，但每台电脑上的文件都会保留。`)) return
-  await act(() => api('DELETE', `/spaces/${props.id}`), '空间已删除，文件已保留')
+  if (!confirm(t('删除空间「{name}」？\n所有电脑都会停止同步它，但每台电脑上的文件都会保留。', { name: sp.value!.name }))) return
+  await act(() => api('DELETE', `/spaces/${props.id}`), t('空间已删除，文件已保留'))
   go('spaces')
 }
 const others = computed(() => s.value.devices.filter(d => !d.isMe && !sp.value?.members.some(m => m.deviceRowId === d.id)))
@@ -66,47 +67,47 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
 </script>
 
 <template>
-  <div v-if="!sp" class="empty">空间不存在或已被删除。<a @click="go('spaces')">返回</a></div>
+  <div v-if="!sp" class="empty">{{ t('空间不存在或已被删除。') }}<a @click="go('spaces')">{{ t('返回') }}</a></div>
   <template v-else>
-    <a class="back small" @click="go('spaces')"><Icon name="back" :size="14" /> 同步空间</a>
+    <a class="back small" @click="go('spaces')"><Icon name="back" :size="14" /> {{ t('同步空间') }}</a>
     <div class="head">
       <div class="ficon" :class="sp.state"><Icon name="folder" :size="26" /></div>
       <div class="grow">
         <h1 class="ellipsis">{{ sp.name }}</h1>
-        <div class="muted small ellipsis mono">{{ here ? sp.localPath : '尚未在这台电脑上同步' }}</div>
+        <div class="muted small ellipsis mono">{{ here ? sp.localPath : t('尚未在这台电脑上同步') }}</div>
       </div>
       <template v-if="here">
-        <button class="btn" @click="act(() => api('POST', '/open', { spaceId: sp!.id }))"><Icon name="open" /> 打开</button>
-        <button class="btn" @click="patch({ paused: !sp.paused }, sp.paused ? '已继续同步' : '已暂停')"><Icon :name="sp.paused ? 'play' : 'pause'" /> {{ sp.paused ? '继续' : '暂停' }}</button>
-        <button class="btn icon" title="立即检查本地改动" @click="act(() => api('POST', `/spaces/${sp!.id}/scan`), '正在检查文件…')"><Icon name="scan" /></button>
+        <button class="btn" @click="act(() => api('POST', '/open', { spaceId: sp!.id }))"><Icon name="open" /> {{ t('打开') }}</button>
+        <button class="btn" @click="patch({ paused: !sp.paused }, sp.paused ? t('已继续同步') : t('已暂停'))"><Icon :name="sp.paused ? 'play' : 'pause'" /> {{ sp.paused ? t('继续') : t('暂停') }}</button>
+        <button class="btn icon" :title="t('立即检查本地改动')" @click="act(() => api('POST', `/spaces/${sp!.id}/scan`), t('正在检查文件…'))"><Icon name="scan" /></button>
       </template>
-      <button v-else class="btn primary" @click="joining = true">在本机同步</button>
+      <button v-else class="btn primary" @click="joining = true">{{ t('在本机同步') }}</button>
     </div>
 
     <div class="stats card" v-if="here">
-      <div><span class="muted small">状态</span><b :class="'st-' + sp.state">{{ stateLabel[sp.state] }}{{ sp.state === 'syncing' ? ' ' + Math.floor(sp.progress) + '%' : '' }}</b></div>
-      <div><span class="muted small">大小</span><b>{{ bytes(sp.globalBytes) }}</b></div>
-      <div><span class="muted small">文件</span><b>{{ num(sp.globalFiles) }}</b></div>
-      <div><span class="muted small">待同步</span><b>{{ sp.needFiles ? num(sp.needFiles) + ' 个 · ' + bytes(sp.needBytes) : '无' }}</b></div>
-      <div><span class="muted small">本机方式</span><b>{{ modeLabel[sp.mode] }}</b></div>
+      <div><span class="muted small">{{ t('状态') }}</span><b :class="'st-' + sp.state">{{ stateLabel(sp.state) }}{{ sp.state === 'syncing' ? ' ' + Math.floor(sp.progress) + '%' : '' }}</b></div>
+      <div><span class="muted small">{{ t('大小') }}</span><b>{{ bytes(sp.globalBytes) }}</b></div>
+      <div><span class="muted small">{{ t('文件') }}</span><b>{{ num(sp.globalFiles) }}</b></div>
+      <div><span class="muted small">{{ t('待同步') }}</span><b>{{ sp.needFiles ? t('{n} 个 · {size}', { n: num(sp.needFiles), size: bytes(sp.needBytes) }) : t('无') }}</b></div>
+      <div><span class="muted small">{{ t('本机方式') }}</span><b>{{ modeLabel(sp.mode) }}</b></div>
     </div>
     <div v-if="here && (sp.state === 'syncing' || sp.state === 'scanning')" class="bar big"><i :style="{ width: Math.max(2, sp.progress) + '%' }" /></div>
     <div v-if="sp.engineError" class="msg err"><Icon name="alert" /> {{ sp.engineError }}</div>
     <div v-if="sp.errors.length" class="msg err">
-      <div><b>{{ sp.errors.length }} 个文件同步失败</b></div>
+      <div><b>{{ t('{n} 个文件同步失败', { n: sp.errors.length }) }}</b></div>
       <div v-for="e in sp.errors.slice(0, 5)" :key="e.path" class="small mono">{{ e.path }}：{{ e.error }}</div>
     </div>
     <div v-if="sp.localChanged > 0" class="msg warn between">
-      <span>本机有 {{ sp.localChanged }} 处修改没有被同步出去（{{ modeLabel[sp.mode] }}模式）。</span>
-      <button class="btn sm" @click="act(() => api('POST', `/spaces/${sp!.id}/fix-local`), '已处理')">{{ sp.mode === 'receiveonly' ? '还原为其它电脑的版本' : '以本机为准覆盖' }}</button>
+      <span>{{ t('本机有 {n} 处修改没有被同步出去（{mode}模式）。', { n: sp.localChanged, mode: modeLabel(sp.mode) }) }}</span>
+      <button class="btn sm" @click="act(() => api('POST', `/spaces/${sp!.id}/fix-local`), t('已处理'))">{{ sp.mode === 'receiveonly' ? t('还原为其它电脑的版本') : t('以本机为准覆盖') }}</button>
     </div>
 
     <div class="tabs">
-      <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">设备</button>
-      <button v-if="here" :class="{ on: tab === 'activity' }" @click="tab = 'activity'">动态</button>
-      <button v-if="here" :class="{ on: tab === 'history' }" @click="tab = 'history'">历史版本</button>
-      <button v-if="here" :class="{ on: tab === 'conflicts' }" @click="tab = 'conflicts'">冲突</button>
-      <button :class="{ on: tab === 'settings' }" @click="tab = 'settings'">设置</button>
+      <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">{{ t('设备') }}</button>
+      <button v-if="here" :class="{ on: tab === 'activity' }" @click="tab = 'activity'">{{ t('动态') }}</button>
+      <button v-if="here" :class="{ on: tab === 'history' }" @click="tab = 'history'">{{ t('历史版本') }}</button>
+      <button v-if="here" :class="{ on: tab === 'conflicts' }" @click="tab = 'conflicts'">{{ t('冲突') }}</button>
+      <button :class="{ on: tab === 'settings' }" @click="tab = 'settings'">{{ t('设置') }}</button>
     </div>
 
     <!-- devices -->
@@ -114,22 +115,22 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
       <div v-for="m in sp.members" :key="m.deviceRowId" class="item">
         <span class="dot" :class="{ on: m.isMe || m.connected }" />
         <div class="grow">
-          <div><b>{{ m.name }}</b> <span v-if="m.isMe" class="badge">本机</span> <span v-if="m.status === 'invited'" class="badge warn">等待加入</span></div>
+          <div><b>{{ m.name }}</b> <span v-if="m.isMe" class="badge">{{ t('本机') }}</span> <span v-if="m.status === 'invited'" class="badge warn">{{ t('等待加入') }}</span></div>
           <div class="small muted">
-            {{ modeLabel[m.mode] }}
-            <template v-if="!m.isMe && m.connected && devConn(m.deviceRowId)?.connection"> · {{ connLabel[devConn(m.deviceRowId)!.connection] }}</template>
-            <template v-if="!m.isMe && !m.connected"> · {{ m.online ? '在线，正在建立连接' : '离线' }}</template>
+            {{ modeLabel(m.mode) }}
+            <template v-if="!m.isMe && m.connected && devConn(m.deviceRowId)?.connection"> · {{ connLabel(devConn(m.deviceRowId)!.connection) }}</template>
+            <template v-if="!m.isMe && !m.connected"> · {{ m.online ? t('在线，正在建立连接') : t('离线') }}</template>
           </div>
         </div>
         <div v-if="m.status === 'joined' && !m.isMe && m.completion >= 0" class="comp">
           <div class="bar"><i :style="{ width: m.completion + '%' }" /></div><span class="small muted">{{ Math.floor(m.completion) }}%</span>
         </div>
-        <button v-if="!m.isMe" class="btn ghost sm" @click="act(() => api('DELETE', `/spaces/${sp!.id}/members/${m.deviceRowId}`), '已从空间移除')">移除</button>
+        <button v-if="!m.isMe" class="btn ghost sm" @click="act(() => api('DELETE', `/spaces/${sp!.id}/members/${m.deviceRowId}`), t('已从空间移除'))">{{ t('移除') }}</button>
       </div>
       <div v-for="d in others" :key="d.id" class="item">
         <span class="dot" :class="{ on: d.online }" />
-        <div class="grow"><b>{{ d.name }}</b><div class="small muted">未同步此空间</div></div>
-        <button class="btn sm" @click="act(() => api('PUT', `/spaces/${sp!.id}/members/${d.id}`), '已邀请，对方会自动开始同步')">邀请同步</button>
+        <div class="grow"><b>{{ d.name }}</b><div class="small muted">{{ t('未同步此空间') }}</div></div>
+        <button class="btn sm" @click="act(() => api('PUT', `/spaces/${sp!.id}/members/${d.id}`), t('已邀请，对方会自动开始同步'))">{{ t('邀请同步') }}</button>
       </div>
     </div>
 
@@ -138,83 +139,83 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
       <div v-for="(a, i) in activity" :key="i" class="item">
         <Icon :name="a.dir === 'up' ? 'up' : 'down'" :class="a.dir" />
         <div class="grow ellipsis"><span class="mono">{{ a.path }}</span><div v-if="a.error" class="small" style="color:var(--danger)">{{ a.error }}</div></div>
-        <span class="small muted">{{ a.action === 'delete' ? '删除' : a.dir === 'up' ? '本机修改' : '已接收' }} · {{ time(a.time) }}</span>
+        <span class="small muted">{{ a.action === 'delete' ? t('删除') : a.dir === 'up' ? t('本机修改') : a.dir === 'agent' ? t('智能体操作') : t('已接收') }} · {{ time(a.time) }}</span>
       </div>
-      <div v-if="!activity.length" class="empty">暂时没有文件变动</div>
+      <div v-if="!activity.length" class="empty">{{ t('暂时没有文件变动') }}</div>
     </div>
 
     <!-- history -->
     <div v-if="tab === 'history'">
-      <div class="row" style="margin-bottom:12px"><input class="input" v-model="vq" placeholder="搜索文件名" /><span class="small muted nowrap">保留 {{ sp.versioningDays }} 天</span></div>
+      <div class="row" style="margin-bottom:12px"><input class="input" v-model="vq" :placeholder="t('搜索文件名')" /><span class="small muted nowrap">{{ t('保留 {n} 天', { n: sp.versioningDays }) }}</span></div>
       <div class="card list">
-        <div v-if="versions === null" class="empty">正在加载…</div>
+        <div v-if="versions === null" class="empty">{{ t('正在加载…') }}</div>
         <template v-for="v in filteredVersions" :key="v.path">
           <div class="item click" @click="vOpen = vOpen === v.path ? '' : v.path">
             <Icon name="history" />
-            <div class="grow ellipsis"><span class="mono">{{ v.path }}</span> <span v-if="v.deleted" class="badge err">已删除</span></div>
-            <span class="small muted">{{ v.versions.length }} 个版本 · {{ ago(v.latest) }}</span>
+            <div class="grow ellipsis"><span class="mono">{{ v.path }}</span> <span v-if="v.deleted" class="badge err">{{ t('已删除') }}</span></div>
+            <span class="small muted">{{ t('{n} 个版本 · {when}', { n: v.versions.length, when: ago(v.latest) }) }}</span>
           </div>
           <div v-if="vOpen === v.path" class="versions">
             <div v-for="x in v.versions" :key="x.versionTime" class="between vrow">
-              <span class="small">{{ time(x.versionTime) }} 被替换 · {{ bytes(x.size) }}</span>
-              <button class="btn sm" @click="restore(v.path, x.versionTime)">恢复这个版本</button>
+              <span class="small">{{ t('{when} 被替换 · {size}', { when: time(x.versionTime), size: bytes(x.size) }) }}</span>
+              <button class="btn sm" @click="restore(v.path, x.versionTime)">{{ t('恢复这个版本') }}</button>
             </div>
           </div>
         </template>
-        <div v-if="versions && !versions.length" class="empty">还没有历史版本。<br /><span class="small">其它电脑修改或删除文件时，旧版本会保存在这里 {{ sp.versioningDays }} 天。</span></div>
+        <div v-if="versions && !versions.length" class="empty">{{ t('还没有历史版本。') }}<br /><span class="small">{{ t('其它电脑修改或删除文件时，旧版本会保存在这里 {n} 天。', { n: sp.versioningDays }) }}</span></div>
       </div>
     </div>
 
     <!-- conflicts -->
     <div v-if="tab === 'conflicts'" class="card list">
-      <div v-if="conflicts === null" class="empty">正在查找…</div>
+      <div v-if="conflicts === null" class="empty">{{ t('正在查找…') }}</div>
       <div v-for="c in conflicts || []" :key="c.path" class="item conflict">
         <Icon name="conflict" />
         <div class="grow">
           <div class="mono ellipsis">{{ c.original }}</div>
-          <div class="small muted">「{{ c.device }}」的版本 {{ time(c.modTime) }} · {{ bytes(c.size) }}<template v-if="c.originalExists">　当前版本 {{ time(c.originalModTime) }} · {{ bytes(c.originalSize) }}</template></div>
+          <div class="small muted">{{ t('「{device}」的版本 {when} · {size}', { device: c.device, when: time(c.modTime), size: bytes(c.size) }) }}<template v-if="c.originalExists">　{{ t('当前版本 {when} · {size}', { when: time(c.originalModTime), size: bytes(c.originalSize) }) }}</template></div>
         </div>
-        <button class="btn sm" @click="act(() => api('POST', '/open', { spaceId: sp!.id, path: c.path }))">查看</button>
-        <button class="btn sm" @click="resolve(c.path, 'original')">保留当前</button>
-        <button class="btn sm" @click="resolve(c.path, 'conflict')">用对方的</button>
-        <button class="btn sm" @click="resolve(c.path, 'both')">都保留</button>
+        <button class="btn sm" @click="act(() => api('POST', '/open', { spaceId: sp!.id, path: c.path }))">{{ t('查看') }}</button>
+        <button class="btn sm" @click="resolve(c.path, 'original')">{{ t('保留当前') }}</button>
+        <button class="btn sm" @click="resolve(c.path, 'conflict')">{{ t('用对方的') }}</button>
+        <button class="btn sm" @click="resolve(c.path, 'both')">{{ t('都保留') }}</button>
       </div>
-      <div v-if="conflicts && !conflicts.length" class="empty">没有冲突 🎉<br /><span class="small">当同一个文件在两台电脑上同时被修改时，两个版本都会被保留，并出现在这里。</span></div>
+      <div v-if="conflicts && !conflicts.length" class="empty">{{ t('没有冲突') }} 🎉<br /><span class="small">{{ t('当同一个文件在两台电脑上同时被修改时，两个版本都会被保留，并出现在这里。') }}</span></div>
     </div>
 
     <!-- settings -->
     <div v-if="tab === 'settings'" class="settings">
       <div class="card pad">
-        <div class="field"><label>空间名称</label>
-          <div class="row"><input class="input" v-model="name" /><button class="btn" :disabled="name === sp.name" @click="patch({ name }, '已重命名')">保存</button></div>
+        <div class="field"><label>{{ t('空间名称') }}</label>
+          <div class="row"><input class="input" v-model="name" /><button class="btn" :disabled="name === sp.name" @click="patch({ name }, t('已重命名'))">{{ t('保存') }}</button></div>
         </div>
-        <div class="field" v-if="here"><label>本机同步方式</label>
+        <div class="field" v-if="here"><label>{{ t('本机同步方式') }}</label>
           <div class="modes">
-            <div v-for="m in ['sendreceive', 'sendonly', 'receiveonly']" :key="m" class="mode" :class="{ on: sp.mode === m }" @click="patch({ mode: m }, '已切换为' + modeLabel[m])">
-              <b>{{ modeLabel[m] }}</b><span class="small muted">{{ modeDesc[m] }}</span>
+            <div v-for="m in ['sendreceive', 'sendonly', 'receiveonly']" :key="m" class="mode" :class="{ on: sp.mode === m }" @click="patch({ mode: m }, t('已切换为{mode}', { mode: modeLabel(m) }))">
+              <b>{{ modeLabel(m) }}</b><span class="small muted">{{ modeDesc(m) }}</span>
             </div>
           </div>
         </div>
-        <div class="field"><label>历史版本保留</label>
-          <select class="input" v-model.number="days" @change="patch({ versioningDays: days }, '已更新')">
-            <option :value="0">不保留</option><option :value="7">7 天</option><option :value="30">30 天</option><option :value="90">90 天</option><option :value="365">1 年</option>
+        <div class="field"><label>{{ t('历史版本保留') }}</label>
+          <select class="input" v-model.number="days" @change="patch({ versioningDays: days }, t('已更新'))">
+            <option :value="0">{{ t('不保留') }}</option><option :value="7">{{ t('{n} 天', { n: 7 }) }}</option><option :value="30">{{ t('{n} 天', { n: 30 }) }}</option><option :value="90">{{ t('{n} 天', { n: 90 }) }}</option><option :value="365">{{ t('1 年') }}</option>
           </select>
         </div>
       </div>
       <div class="card pad">
-        <h2>不同步的内容 <span class="small muted">· 修改后所有电脑同时生效</span></h2>
+        <h2>{{ t('不同步的内容') }} <span class="small muted">· {{ t('修改后所有电脑同时生效') }}</span></h2>
         <div class="chips">
           <span v-for="t in store.templates" :key="t.id" class="chip" :class="{ on: tpl.includes(t.id) }" :title="t.description" @click="toggleTpl(t.id)"><Icon v-if="tpl.includes(t.id)" name="check" :size="14" /> {{ t.name }}</span>
         </div>
-        <div class="field" style="margin-top:14px"><label>自定义规则（每行一个，例如 <span class="mono">*.log</span>、<span class="mono">/private</span>）</label>
+        <div class="field" style="margin-top:14px"><label>{{ t('自定义规则（每行一个，例如 *.log、/private）') }}</label>
           <textarea class="input mono" rows="4" v-model="custom" spellcheck="false" />
         </div>
-        <button class="btn primary" @click="saveIgnore">保存忽略规则</button>
+        <button class="btn primary" @click="saveIgnore">{{ t('保存忽略规则') }}</button>
       </div>
       <div class="card pad danger">
-        <h2>危险操作</h2>
-        <div class="between" v-if="here"><div><b>在这台电脑上停止同步</b><div class="small muted">本地文件会保留，其它电脑不受影响</div></div><button class="btn danger" @click="leave">停止同步</button></div>
-        <div class="between"><div><b>删除空间</b><div class="small muted">所有电脑都停止同步它，每台电脑上的文件都会保留</div></div><button class="btn danger" @click="remove">删除空间</button></div>
+        <h2>{{ t('危险操作') }}</h2>
+        <div class="between" v-if="here"><div><b>{{ t('在这台电脑上停止同步') }}</b><div class="small muted">{{ t('本地文件会保留，其它电脑不受影响') }}</div></div><button class="btn danger" @click="leave">{{ t('停止同步') }}</button></div>
+        <div class="between"><div><b>{{ t('删除空间') }}</b><div class="small muted">{{ t('所有电脑都停止同步它，每台电脑上的文件都会保留') }}</div></div><button class="btn danger" @click="remove">{{ t('删除空间') }}</button></div>
       </div>
     </div>
 

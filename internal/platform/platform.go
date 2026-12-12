@@ -2,6 +2,7 @@
 package platform
 
 import (
+	"github.com/opensync/opensync/internal/i18n"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,7 +27,7 @@ func Name() string {
 func DeviceName() string {
 	h, err := os.Hostname()
 	if err != nil || h == "" {
-		return "我的电脑"
+		return i18n.T(i18n.App(), "我的电脑")
 	}
 	h = strings.TrimSuffix(h, ".local")
 	h = strings.TrimSuffix(h, ".lan")

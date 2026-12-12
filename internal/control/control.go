@@ -145,39 +145,92 @@ func (s *Server) Handler(token string) http.Handler {
 		level := s.A.MCPLevel()
 		if r.Method == "GET" && r.URL.Path == "/api/control/ping" {
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]string{"level": level, "version": s.Version})
+			_ = json.NewEncoder(w).Encode(map[string]string{"level": level, "version": s.Version, "lang": s.A.Lang()})
 			return
 		}
-		switch level {
-		case agent.MCPOff:
-			deny(w, http.StatusForbidden, "OpenSync 尚未开启智能体接入。请让用户在 OpenSync「设置 → 智能体（MCP）」中开启。")
+		act := parseAction(r.Header.Get("X-OpenSync-Action"))
+		if r.Method == "POST" && r.URL.Path == "/api/agent/join" {
+			s.join(w, r)
 			return
 		}
+		need := ""
 		ok, write := match(readRules, r.Method, r.URL.Path)
+		if ok {
+			need = agent.MCPRead
+		} else if ok, write = match(manageRules, r.Method, r.URL.Path); ok {
+			need = agent.MCPManage
+		}
 		if !ok {
-			if ok, write = match(manageRules, r.Method, r.URL.Path); ok && level != agent.MCPManage {
-				deny(w, http.StatusForbidden, "当前智能体权限为“只读”。如需执行此操作，请让用户在 OpenSync「设置 → 智能体（MCP）」中改为“可管理”。")
+			deny(w, http.StatusForbidden, "Agents are not allowed to do this. Deleting spaces, removing devices, signing out and changing settings can only be done by the user in the OpenSync app.")
+			return
+		}
+		if rank(level) < rank(need) {
+			// Ask the user right away instead of failing: one click in OpenSync.
+			key, args := act.K, act.A
+			if need == agent.MCPRead || key == "" {
+				key, args = "read", nil
+			}
+			if !s.A.RequestPermission(r.Context(), need, s.A.AgentActionText(key, args, false)) {
+				deny(w, http.StatusForbidden, "The user did not grant permission (declined or no answer within 2 minutes). Do not retry automatically; ask the user.")
 				return
 			}
 		}
-		if !ok {
-			deny(w, http.StatusForbidden, "智能体无权执行此操作")
-			return
-		}
 		if write && !s.allowWrite() {
-			deny(w, http.StatusTooManyRequests, "操作过于频繁，请稍后再试（每分钟最多 30 次修改）")
+			deny(w, http.StatusTooManyRequests, "Too many changes: at most 30 per minute. Wait and try again.")
 			return
 		}
 		sw := &statusWriter{ResponseWriter: w, code: 200}
 		s.API.ServeHTTP(sw, r)
 		if write && sw.code < 300 {
-			summary, _ := url.PathUnescape(r.Header.Get("X-OpenSync-Action"))
-			if summary == "" {
-				summary = r.Method + " " + r.URL.Path
+			summary := r.Method + " " + r.URL.Path
+			if act.K != "" {
+				summary = s.A.AgentActionText(act.K, act.A, true)
 			}
 			s.A.RecordAgentAction(truncate(summary, 200))
 		}
 	})
+}
+
+func rank(l string) int {
+	return map[string]int{agent.MCPOff: 0, agent.MCPRead: 1, agent.MCPManage: 2}[l]
+}
+
+// Action is the structured description an agent attaches to a change.
+type Action struct {
+	K string   `json:"k"`
+	A []string `json:"a,omitempty"`
+}
+
+func parseAction(h string) Action {
+	var a Action
+	if v, err := url.PathUnescape(h); err == nil {
+		_ = json.Unmarshal([]byte(v), &a)
+	}
+	return a
+}
+
+// join handles agent-initiated pairing. Always requires a click from the
+// user, whatever the current permission level.
+func (s *Server) join(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Link string `json:"link"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		deny(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	res, err := s.A.AgentJoin(r.Context(), req.Link)
+	if err != nil {
+		msg := err.Error()
+		var ue *agent.UserError
+		if errors.As(err, &ue) {
+			msg = ue.Localize("en") // agent-facing
+		}
+		deny(w, http.StatusBadRequest, msg)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(res)
 }
 
 func truncate(s string, n int) string {
@@ -203,7 +256,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	path := InfoPath(s.A.Dir())
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		l.Close()
-		return fmt.Errorf("写入 control.json 失败: %w", err)
+		return fmt.Errorf("write control.json: %w", err)
 	}
 	hs := &http.Server{Handler: s.Handler(token), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -224,7 +277,7 @@ func Start(ctx context.Context, a *agent.Agent, api http.Handler, version string
 	s := &Server{A: a, API: api, Version: version}
 	go func() {
 		if err := s.Serve(ctx); err != nil {
-			log.Printf("智能体控制端点启动失败: %v", err)
+			log.Printf("agent control endpoint: %v", err)
 		}
 	}()
 }

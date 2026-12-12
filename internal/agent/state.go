@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/opensync/opensync/internal/hub"
+	"github.com/opensync/opensync/internal/i18n"
 	"github.com/opensync/opensync/internal/platform"
 	"github.com/opensync/opensync/internal/stclient"
 )
@@ -77,6 +78,7 @@ type AppState struct {
 		Mode          string `json:"mode"`
 		Platform      string `json:"platform"`
 		OS            string `json:"os"`
+		Lang          string `json:"lang"`
 	} `json:"app"`
 	Connected bool `json:"connected"`
 	Revoked   bool `json:"revoked"`
@@ -101,6 +103,7 @@ type AppState struct {
 	Devices     []DeviceItem `json:"devices"`
 	PendingDrop []string     `json:"pendingDrop,omitempty"`
 	PendingLink string       `json:"pendingLink,omitempty"`
+	Approvals   []Approval   `json:"approvals"`
 	Settings    SettingsView `json:"settings"`
 }
 
@@ -118,6 +121,7 @@ type SettingsView struct {
 	CloseToTray   bool   `json:"closeToTray"`
 	ListenPort    int    `json:"listenPort"`
 	MCP           string `json:"mcp"`
+	Language      string `json:"language"`
 }
 
 // folderState maps engine folder state to a user facing state.
@@ -169,6 +173,7 @@ func (a *Agent) State() AppState {
 	s.App.Mode = a.shell.Mode()
 	s.App.Platform = platform.Name()
 	s.App.OS = runtime.GOOS
+	s.App.Lang = a.langLocked()
 	s.Connected = a.cfg.LoggedIn() && !a.revoked
 	s.Revoked = a.revoked
 	s.Account.HubURL, s.Account.HubName, s.Account.Username, s.Account.IsAdmin = a.cfg.HubURL, a.cfg.HubName, a.cfg.Username, a.cfg.IsAdmin
@@ -178,9 +183,10 @@ func (a *Agent) State() AppState {
 	s.ConfigError = a.reconErr
 	s.PendingDrop = a.pendingDrop
 	s.PendingLink = a.pendingLink
+	s.Approvals = a.pendingApprovalsLocked()
 	s.Settings = SettingsView{SyncRoot: a.cfg.SyncRoot, MaxSendKbps: a.cfg.MaxSendKbps, MaxRecvKbps: a.cfg.MaxRecvKbps,
 		Notifications: a.cfg.NotificationsOn(), Autostart: a.shell.AutostartEnabled(),
-		CloseToTray: a.cfg.CloseToTray == nil || *a.cfg.CloseToTray, ListenPort: a.cfg.ListenPort, MCP: a.cfg.MCPLevel()}
+		CloseToTray: a.cfg.CloseToTray == nil || *a.cfg.CloseToTray, ListenPort: a.cfg.ListenPort, MCP: a.cfg.MCPLevel(), Language: a.cfg.Language}
 	s.Spaces = []SpaceView{}
 	s.Devices = []DeviceItem{}
 
@@ -310,7 +316,7 @@ func (a *Agent) State() AppState {
 			}
 		}
 	}
-	o.Text = overallText(o)
+	o.Text = overallText(a.langLocked(), o)
 	s.Overall = o
 	return s
 }
@@ -330,7 +336,7 @@ func (a *Agent) peerView(st *hub.StateView, rowID string) hub.DeviceView {
 			return d
 		}
 	}
-	return hub.DeviceView{Name: "未知设备"}
+	return hub.DeviceView{Name: i18n.T(a.langLocked(), "未知设备")}
 }
 
 // Activity returns recent file activity, newest first.

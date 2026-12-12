@@ -10,7 +10,7 @@ OpenSync 有两套 HTTP API：
 | 认证 | `Authorization: Bearer <令牌>` 或网页会话 Cookie | 无界面版：Cookie `opensync=<headless-token>` |
 | 能否读写文件内容 | 否（Hub 永远不接触文件） | 否（只管理同步，文件请直接读写磁盘） |
 
-所有响应都是 JSON。出错时返回 `{"error": "面向用户的中文提示"}`，并附带相应的 HTTP 状态码（400 参数错误、401 未登录或设备已被移除、403 无权限、404 不存在、409 冲突）。
+所有响应都是 JSON。出错时返回 `{"error": "面向用户的提示"}`（语言由请求头 `Accept-Language` 决定：简体中文、繁體中文或英文，其它语言回退为英文），并附带相应的 HTTP 状态码（400 参数错误、401 未登录或设备已被移除、403 无权限、404 不存在、409 冲突）。
 
 > 稳定性：v1 期间这两套 API 可能调整；对外承诺稳定的接口将是 MCP 工具层（见 [09-MCP.md](09-MCP.md)）。
 
@@ -184,6 +184,7 @@ OpenSync 有两套 HTTP API：
 | GET | `/drop` | 取出拖入窗口的文件夹路径 |
 | POST | `/open` | `{spaceId?, path?, url?}` 用系统应用打开 |
 | GET | `/mcp` | 智能体接入配置 `{level, command, args, claudeCode, claudeDesktop}` |
+| POST | `/approvals/{id}` | 回应智能体的授权请求 `{approve, grantManage}`。待处理的请求在 `/state` 的 `approvals` 字段中。**此接口只对界面开放**，不在智能体控制端点的白名单上 |
 
 ### 智能体控制端点
 
@@ -191,8 +192,10 @@ OpenSync 有两套 HTTP API：
 
 | 档位 | 允许 |
 |---|---|
-| 关闭（默认） | 只有 `GET /api/control/ping` |
+| 关闭（默认） | `GET /api/control/ping`；其它请求会触发授权弹窗，用户允许后自动升级权限并继续 |
 | 只读 | `GET /state`、`/activity`、`/templates`、`/spaces/{id}/versions`、`/spaces/{id}/conflicts`；`POST /inspect`、`/spaces/{id}/scan` |
 | 可管理 | 另外允许：新建空间、`PATCH /spaces/{id}`、加入/离开、恢复版本、处理冲突、邀请设备、生成连接链接 |
+
+此外，`POST /api/agent/join {link}`（智能体配对）在任何档位都可以调用，但每次都必须由用户在弹窗中确认。
 
 可管理档位下的修改每分钟最多 30 次；每次修改都写入文件动态（`dir: "agent"`，描述取自 `X-OpenSync-Action` 请求头），并发送通知。

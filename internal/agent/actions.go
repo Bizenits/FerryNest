@@ -12,16 +12,32 @@ import (
 
 	"github.com/opensync/opensync/internal/hub"
 	"github.com/opensync/opensync/internal/hubclient"
+	"github.com/opensync/opensync/internal/i18n"
 	"github.com/opensync/opensync/internal/ignore"
 	"github.com/opensync/opensync/internal/platform"
 )
 
-// UserError is shown to the user verbatim.
-type UserError struct{ Msg string }
+// UserError is shown to the user. Format/Args keep the untranslated message
+// so the API layer can render it in the reader's language.
+type UserError struct {
+	Msg    string
+	Format string
+	Args   []any
+}
 
 func (e *UserError) Error() string { return e.Msg }
 
-func uerr(format string, a ...any) error { return &UserError{fmt.Sprintf(format, a...)} }
+// Localize renders the message in lang.
+func (e *UserError) Localize(lang string) string {
+	if e.Format != "" {
+		return i18n.Tf(lang, e.Format, e.Args...)
+	}
+	return i18n.T(lang, e.Msg)
+}
+
+func uerr(format string, a ...any) error {
+	return &UserError{Msg: fmt.Sprintf(format, a...), Format: format, Args: a}
+}
 
 // ConnectResult tells the UI what (if anything) is still needed.
 type ConnectResult struct {
@@ -52,7 +68,7 @@ func (a *Agent) deviceInfo(ctx context.Context) (hub.DeviceInfo, error) {
 func (a *Agent) Connect(ctx context.Context, link string) (*ConnectResult, error) {
 	l, err := hubclient.ParseLink(link)
 	if err != nil {
-		return nil, &UserError{err.Error()}
+		return nil, &UserError{Msg: err.Error()}
 	}
 	hc := hubclient.New(l.Hub, "")
 	info, err := hc.Info(ctx)
@@ -68,7 +84,7 @@ func (a *Agent) Connect(ctx context.Context, link string) (*ConnectResult, error
 		}
 		lr, err := hc.Join(ctx, l.Code, dev)
 		if err != nil {
-			return nil, &UserError{err.Error()}
+			return nil, &UserError{Msg: err.Error()}
 		}
 		a.completeLogin(l.Hub, info, lr)
 		res.Done = true
@@ -106,7 +122,7 @@ func (a *Agent) ConnectWithAccount(ctx context.Context, step, hubURL, username, 
 		lr, err = hc.Login(ctx, username, password, dev)
 	}
 	if err != nil {
-		return &UserError{err.Error()}
+		return &UserError{Msg: err.Error()}
 	}
 	a.completeLogin(hubURL, info, lr)
 	return nil
@@ -168,7 +184,7 @@ func (a *Agent) hubDo(ctx context.Context, method, path string, in, out any) err
 	if err != nil {
 		var ae *hubclient.APIError
 		if errors.As(err, &ae) {
-			return &UserError{ae.Msg}
+			return &UserError{Msg: ae.Msg}
 		}
 		return uerr("无法连接服务器，请检查网络后重试")
 	}
@@ -296,7 +312,7 @@ func (a *Agent) CreateSpace(ctx context.Context, req CreateSpaceReq) (*hub.Space
 	}
 	custom := req.Custom
 	// keep the user's existing Syncthing ignore rules
-	if b, err := os.ReadFile(filepath.Join(p, ".stignore")); err == nil && !strings.Contains(string(b), "由 OpenSync 管理") {
+	if b, err := os.ReadFile(filepath.Join(p, ".stignore")); err == nil && !strings.Contains(string(b), "由 OpenSync 管理") && !strings.Contains(string(b), "Managed by OpenSync") {
 		custom = strings.TrimSpace(custom + "\n" + string(b))
 	}
 	if req.Devices == nil {
@@ -306,7 +322,7 @@ func (a *Agent) CreateSpace(ctx context.Context, req CreateSpaceReq) (*hub.Space
 	body := map[string]any{"name": name, "ignore": hub.IgnoreSpec{Templates: req.Templates, Custom: custom},
 		"devices": req.Devices, "mode": req.Mode}
 	if err := a.hubClient().Do(ctx, "POST", "/spaces", body, &sp); err != nil {
-		return nil, &UserError{err.Error()}
+		return nil, &UserError{Msg: err.Error()}
 	}
 	a.mu.Lock()
 	a.cfg.Spaces[sp.FolderID] = &LocalSpace{Path: p}
@@ -512,7 +528,7 @@ func (a *Agent) NewLink(ctx context.Context) (map[string]any, error) {
 	}
 	r, err := a.hubClient().NewLink(ctx)
 	if err != nil {
-		return nil, &UserError{err.Error()}
+		return nil, &UserError{Msg: err.Error()}
 	}
 	return r, nil
 }
@@ -528,6 +544,7 @@ type SettingsReq struct {
 	CloseToTray   *bool   `json:"closeToTray"`
 	DeviceName    *string `json:"deviceName"`
 	MCP           *string `json:"mcp"`
+	Language      *string `json:"language"`
 }
 
 func (a *Agent) UpdateSettings(ctx context.Context, r SettingsReq) error {
@@ -557,6 +574,14 @@ func (a *Agent) UpdateSettings(ctx context.Context, r SettingsReq) error {
 	}
 	if r.CloseToTray != nil {
 		a.cfg.CloseToTray = r.CloseToTray
+	}
+	if r.Language != nil {
+		if *r.Language != "" && i18n.Normalize(*r.Language) == "" {
+			return uerr("不支持的语言")
+		}
+		a.cfg.Language = i18n.Normalize(*r.Language)
+		i18n.SetApp(a.langLocked())
+		a.lastOverall = "" // re-render tray text
 	}
 	if r.MCP != nil {
 		switch *r.MCP {

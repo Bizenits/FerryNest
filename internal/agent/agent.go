@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -21,6 +22,7 @@ import (
 	"github.com/opensync/opensync/internal/engine"
 	"github.com/opensync/opensync/internal/hub"
 	"github.com/opensync/opensync/internal/hubclient"
+	"github.com/opensync/opensync/internal/i18n"
 	"github.com/opensync/opensync/internal/platform"
 	"github.com/opensync/opensync/internal/stclient"
 )
@@ -35,6 +37,8 @@ type Shell interface {
 	AutostartEnabled() bool
 	SetAutostart(on bool) error
 	StatusChanged(overall string, summary string)
+	// Attention brings the window to the front (approval dialogs).
+	Attention()
 }
 
 type Activity struct {
@@ -86,6 +90,8 @@ type Agent struct {
 	activity     []Activity
 	lastOverall  string
 
+	approvals []*Approval
+
 	appliedNet     string
 	appliedIgnores map[string]string
 
@@ -107,9 +113,10 @@ func New(version, dir string, shell Shell) (*Agent, error) {
 		kick: make(chan struct{}, 1), statusKick: make(chan struct{}, 1)}
 	cfg, err := loadConfig(a.cfgPath)
 	if err != nil {
-		return nil, fmt.Errorf("读取配置失败: %w", err)
+		return nil, fmt.Errorf("read config: %w", err)
 	}
 	a.cfg = cfg
+	i18n.SetApp(a.langLocked())
 	changed := false
 	if cfg.APIKey == "" {
 		cfg.APIKey = randHex(16)
@@ -164,7 +171,7 @@ func pickListenPort() int {
 
 func (a *Agent) save() {
 	if err := saveConfig(a.cfgPath, a.cfg); err != nil {
-		log.Printf("保存配置失败: %v", err)
+		log.Printf("save config: %v", err)
 	}
 }
 
@@ -227,7 +234,7 @@ func (a *Agent) engineWatcher(ctx context.Context) {
 		_ = st.PatchGUI(c, stclient.Obj{"user": "opensync", "password": a.cfg.GUIPassword})
 		cancel()
 		if err != nil {
-			log.Printf("读取引擎状态失败: %v", err)
+			log.Printf("engine status: %v", err)
 			continue
 		}
 		a.mu.Lock()
@@ -237,7 +244,7 @@ func (a *Agent) engineWatcher(ctx context.Context) {
 		a.appliedNet = ""
 		a.appliedIgnores = map[string]string{}
 		a.mu.Unlock()
-		log.Printf("同步引擎已就绪 %s，本机设备 ID %s", v, s.MyID)
+		log.Printf("engine ready %s, device ID %s", v, s.MyID)
 		a.Kick()
 		a.kickStatus()
 	}
@@ -259,7 +266,7 @@ func (a *Agent) waitMyID(ctx context.Context) (string, error) {
 		}
 	}
 	_, e := a.eng.Running()
-	return "", fmt.Errorf("同步引擎未就绪：%s", e)
+	return "", errors.New(a.Tf("同步引擎未就绪：%s", e))
 }
 
 // ---- hub loops ----
@@ -267,7 +274,9 @@ func (a *Agent) waitMyID(ctx context.Context) (string, error) {
 func (a *Agent) hubClient() *hubclient.Client {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return hubclient.New(a.cfg.HubURL, a.cfg.Token)
+	c := hubclient.New(a.cfg.HubURL, a.cfg.Token)
+	c.Lang = a.langLocked()
+	return c
 }
 
 func (a *Agent) startHubLocked() {
@@ -352,7 +361,7 @@ func (a *Agent) refreshState(ctx context.Context) {
 
 func (a *Agent) handleRevoked() {
 	a.mu.Lock()
-	log.Printf("此设备已被从账号中移除")
+	log.Printf("this device was removed from the account")
 	a.revoked = true
 	a.cfg.Token = ""
 	a.cfg.Spaces = map[string]*LocalSpace{}
@@ -362,7 +371,7 @@ func (a *Agent) handleRevoked() {
 	a.save()
 	a.mu.Unlock()
 	a.Kick()
-	a.shell.Notify("OpenSync", "此电脑已从账号中移除，同步已停止（本地文件保留）。")
+	a.shell.Notify("OpenSync", a.T("此电脑已从账号中移除，同步已停止（本地文件保留）。"))
 }
 
 func (a *Agent) heartbeatLoop(ctx context.Context) {
@@ -479,7 +488,7 @@ func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
 
 func (a *Agent) publishStatus() {
 	v := a.State()
-	summary := overallText(v.Overall)
+	summary := v.Overall.Text
 	a.mu.Lock()
 	changed := a.lastOverall != v.Overall.State+summary
 	a.lastOverall = v.Overall.State + summary
@@ -489,23 +498,27 @@ func (a *Agent) publishStatus() {
 	}
 }
 
-func overallText(o Overall) string {
+func overallText(lang string, o Overall) string {
 	switch o.State {
 	case "synced":
-		return "已全部同步"
+		return i18n.T(lang, "已全部同步")
 	case "syncing":
 		if o.NeedBytes > 0 {
-			return "正在同步 · 剩余 " + humanBytes(o.NeedBytes)
+			return i18n.Tf(lang, "正在同步 · 剩余 %s", humanBytes(o.NeedBytes))
 		}
-		return "正在同步…"
+		return i18n.T(lang, "正在同步…")
 	case "paused":
-		return "已暂停"
+		return i18n.T(lang, "已暂停")
 	case "error":
-		return "同步出现问题"
+		return i18n.T(lang, "同步出现问题")
 	case "offline":
-		return "无法连接服务器"
+		return i18n.T(lang, "无法连接服务器")
 	case "setup":
-		return "尚未连接"
+		return i18n.T(lang, "尚未连接")
+	case "revoked":
+		return i18n.T(lang, "此电脑已从账号中移除")
+	case "starting":
+		return i18n.T(lang, "正在启动…")
 	}
 	return "OpenSync"
 }
@@ -596,7 +609,7 @@ func (a *Agent) eventLoop(ctx context.Context) {
 					}
 					a.addActivity(act)
 					if strings.Contains(d.Item, ".sync-conflict-") && d.Error == nil {
-						a.notify("发现冲突文件", fmt.Sprintf("「%s」在多台设备上同时被修改，已保留两个版本。", filepath.Base(d.Item)))
+						a.notify(a.T("发现冲突文件"), a.Tf("「%s」在多台设备上同时被修改，已保留两个版本。", filepath.Base(d.Item)))
 					}
 				}
 				statusChanged = true
@@ -648,6 +661,29 @@ func (a *Agent) notify(title, body string) {
 		a.shell.Notify(title, body)
 	}
 }
+
+// notifyAlways ignores the notification setting (approval requests).
+func (a *Agent) notifyAlways(title, body string) { a.shell.Notify(title, body) }
+
+// Lang is the effective UI language of this client.
+func (a *Agent) Lang() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.langLocked()
+}
+
+func (a *Agent) langLocked() string {
+	if l := i18n.Normalize(a.cfg.Language); l != "" {
+		return l
+	}
+	return i18n.Detect()
+}
+
+// T translates a message into the client language.
+func (a *Agent) T(s string) string { return i18n.T(a.Lang(), s) }
+
+// Tf translates a format string into the client language.
+func (a *Agent) Tf(f string, args ...any) string { return i18n.Tf(a.Lang(), f, args...) }
 
 // SetPendingDrop is called by the shell when folders are dropped on the window.
 func (a *Agent) SetPendingDrop(paths []string) {

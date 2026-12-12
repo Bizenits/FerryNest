@@ -5,6 +5,7 @@ import { store, act } from '../store'
 import { bytes } from '../util'
 import Modal from './Modal.vue'
 import FolderBrowser from './FolderBrowser.vue'
+import { t } from '../i18n'
 
 const props = defineProps<{ space: Space }>()
 const emit = defineEmits<{ close: [] }>()
@@ -22,23 +23,23 @@ async function choose() {
 }
 async function join() {
   busy.value = true
-  const ok = await act(() => api('POST', `/spaces/${props.space.id}/join`, { path: path.value }), `「${props.space.name}」开始同步`)
+  const ok = await act(() => api('POST', `/spaces/${props.space.id}/join`, { path: path.value }), t('「{name}」开始同步', { name: props.space.name }))
   busy.value = false
   if (ok) emit('close')
 }
 </script>
 <template>
-  <Modal :title="`在本机同步「${space.name}」`" @close="emit('close')">
+  <Modal :title="t('在本机同步「{name}」', { name: space.name })" @close="emit('close')">
     <FolderBrowser v-if="browsing" :start="s.settings.syncRoot" @pick="p => { path = p + sep + space.name; browsing = false }" />
     <template v-else>
-      <p class="muted" style="margin-top:0">{{ space.globalBytes ? `大约 ${bytes(space.globalBytes)}，` : '' }}将下载到下面的位置，之后自动保持同步。</p>
-      <div class="field"><label>保存位置</label>
-        <div class="row"><input class="input mono" v-model="path" spellcheck="false" /><button class="btn" @click="choose">选择…</button></div>
+      <p class="muted" style="margin-top:0">{{ space.globalBytes ? t('大约 {size}，将下载到下面的位置，之后自动保持同步。', { size: bytes(space.globalBytes) }) : t('将下载到下面的位置，之后自动保持同步。') }}</p>
+      <div class="field"><label>{{ t('保存位置') }}</label>
+        <div class="row"><input class="input mono" v-model="path" spellcheck="false" /><button class="btn" @click="choose">{{ t('选择…') }}</button></div>
       </div>
     </template>
     <template #footer v-if="!browsing">
-      <button class="btn" @click="emit('close')">取消</button>
-      <button class="btn primary" :disabled="busy" @click="join">{{ busy ? '请稍候…' : '开始同步' }}</button>
+      <button class="btn" @click="emit('close')">{{ t('取消') }}</button>
+      <button class="btn primary" :disabled="busy" @click="join">{{ busy ? t('请稍候…') : t('开始同步') }}</button>
     </template>
   </Modal>
 </template>

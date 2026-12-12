@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/opensync/opensync/internal/agent"
+	"github.com/opensync/opensync/internal/i18n"
 	"github.com/opensync/opensync/internal/ignore"
 	"github.com/opensync/opensync/internal/platform"
 )
@@ -34,7 +35,7 @@ func (s *Server) Handler() http.Handler {
 	h := func(pattern string, fn func(r *http.Request) (any, error)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			v, err := fn(r)
-			write(w, v, err)
+			write(w, v, localize(r, err))
 		})
 	}
 	ctx := func(r *http.Request, d time.Duration) (context.Context, context.CancelFunc) {
@@ -42,7 +43,15 @@ func (s *Server) Handler() http.Handler {
 	}
 
 	h("GET /api/state", func(r *http.Request) (any, error) { return s.A.State(), nil })
-	h("GET /api/templates", func(r *http.Request) (any, error) { return ignore.Templates, nil })
+	h("GET /api/templates", func(r *http.Request) (any, error) {
+		lang := langOf(r)
+		out := make([]ignore.Template, 0, len(ignore.Templates))
+		for _, t := range ignore.Templates {
+			t.Name, t.Description = i18n.T(lang, t.Name), i18n.T(lang, t.Description)
+			out = append(out, t)
+		}
+		return out, nil
+	})
 	h("GET /api/activity", func(r *http.Request) (any, error) {
 		return s.A.Activity(r.URL.Query().Get("folder"), 100), nil
 	})
@@ -82,7 +91,7 @@ func (s *Server) Handler() http.Handler {
 
 	// folders
 	h("POST /api/pick-folder", func(r *http.Request) (any, error) {
-		p, err := s.A.PickFolder("选择要同步的文件夹")
+		p, err := s.A.PickFolder(i18n.T(langOf(r), "选择要同步的文件夹"))
 		return map[string]string{"path": p}, err
 	})
 	h("GET /api/drop", func(r *http.Request) (any, error) { return map[string]any{"paths": s.A.TakeDrop()}, nil })
@@ -238,6 +247,18 @@ func (s *Server) Handler() http.Handler {
 	})
 	h("GET /api/advanced", func(r *http.Request) (any, error) { return s.A.Advanced(), nil })
 	h("GET /api/mcp", func(r *http.Request) (any, error) { return mcpSetup(s.A), nil })
+	// Approving agent requests is only possible from the UI: this route is
+	// not on the agent control endpoint's allowlist.
+	h("POST /api/approvals/{id}", func(r *http.Request) (any, error) {
+		var req struct {
+			Approve     bool `json:"approve"`
+			GrantManage bool `json:"grantManage"`
+		}
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		return ok(s.A.ResolveApproval(r.PathValue("id"), req.Approve, req.GrantManage))
+	})
 
 	sub, _ := fs.Sub(dist, "dist")
 	files := http.FileServer(http.FS(sub))
@@ -253,6 +274,26 @@ func (s *Server) Handler() http.Handler {
 		files.ServeHTTP(w, r)
 	}))
 	return mux
+}
+
+func langOf(r *http.Request) string {
+	if l := i18n.FromAcceptLanguage(r.Header.Get("Accept-Language")); l != "" {
+		return l
+	}
+	return i18n.App()
+}
+
+// localize renders user errors in the language the UI asked for.
+func localize(r *http.Request, err error) error {
+	var ue *agent.UserError
+	if errors.As(err, &ue) {
+		lang := i18n.FromAcceptLanguage(r.Header.Get("Accept-Language"))
+		if lang == "" {
+			lang = i18n.App()
+		}
+		return &agent.UserError{Msg: ue.Localize(lang)}
+	}
+	return err
 }
 
 func sepFor(p string) rune {
@@ -319,7 +360,7 @@ func Protect(h http.Handler, token string, port int) http.Handler {
 		if err != nil || c.Value != token {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px">请使用 <code>opensync --headless</code> 启动时打印的链接打开管理界面。</p>`))
+			_, _ = w.Write([]byte(`<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px">Open the web UI with the link printed by <code>opensync --headless</code> when it started.<br>请使用 <code>opensync --headless</code> 启动时打印的链接打开管理界面。</p>`))
 			return
 		}
 		h.ServeHTTP(w, r)

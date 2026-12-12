@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/opensync/opensync/internal/devid"
+	"github.com/opensync/opensync/internal/i18n"
 )
 
 // Version is set by the build.
@@ -119,7 +120,7 @@ func (s *Server) Handler(web http.Handler) http.Handler {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			s.rememberHost(r)
 			v, err := h(w, r)
-			writeJSON(w, v, err)
+			writeJSON(w, v, localize(r, err))
 		})
 	}
 	authed := func(pattern string, h func(w http.ResponseWriter, r *http.Request, a *ctxAuth) (any, error)) {
@@ -1095,6 +1096,17 @@ func (s *Server) Registered(stid string) bool {
 }
 
 // ---- helpers ----
+
+// localize translates user facing errors into the caller's language.
+func localize(r *http.Request, err error) error {
+	var ae *apiError
+	if errors.As(err, &ae) {
+		if l := i18n.FromAcceptLanguage(r.Header.Get("Accept-Language")); l != "" {
+			return &apiError{ae.Code, i18n.T(l, ae.Msg)}
+		}
+	}
+	return err
+}
 
 type apiError struct {
 	Code int

@@ -1,7 +1,8 @@
 // mcpcheck drives the real `opensync mcp` server like an AI agent would.
 // Used by scripts/e2e.sh:
 //
-//	go run ./scripts/mcpcheck <opensync-binary> <config-dir> <new-project-dir>
+//	mcpcheck flow <opensync-binary> <config-dir> <new-project-dir>
+//	mcpcheck join <opensync-binary> <config-dir> <connection-link>
 package main
 
 import (
@@ -22,7 +23,7 @@ func fail(f string, a ...any) {
 }
 
 func main() {
-	bin, dir, project := os.Args[1], os.Args[2], os.Args[3]
+	mode, bin, dir, arg := os.Args[1], os.Args[2], os.Args[3], os.Args[4]
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
 	cmd := exec.Command(bin, "mcp", "--config-dir", dir, "--no-autostart")
@@ -53,6 +54,16 @@ func main() {
 		return out
 	}
 
+	if mode == "join" {
+		r := call("join_with_link", map[string]any{"link": arg})
+		if r["connected"] != true {
+			fail("join_with_link: %v", r)
+		}
+		fmt.Printf("✅ MCP join_with_link：用户确认后已加入「%v」（智能体权限 %v）\n", r["hubName"], r["agentAccess"])
+		return
+	}
+	project := arg
+
 	tools, err := cs.ListTools(ctx, nil)
 	if err != nil || len(tools.Tools) < 20 {
 		fail("tools/list: %v (%d tools)", err, len(tools.Tools))
@@ -77,7 +88,7 @@ func main() {
 		fail("locate_path: %v", loc)
 	}
 	act := call("recent_activity", map[string]any{"limit": 50})
-	if !strings.Contains(fmt.Sprint(act["items"]), "智能体新建了同步空间") {
+	if !strings.Contains(fmt.Sprint(act["items"]), "dir:agent") || !strings.Contains(fmt.Sprint(act["items"]), "agent-notes") {
 		fail("agent action not in activity feed: %v", act)
 	}
 	fmt.Println("✅ MCP 操作已记录到文件动态")

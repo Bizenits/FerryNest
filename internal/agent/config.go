@@ -36,6 +36,8 @@ type Config struct {
 	CloseToTray   *bool                  `json:"closeToTray"`
 	// MCP controls access for AI agents: "" / "off", "read" or "manage".
 	MCP string `json:"mcp"`
+	// Language of the UI and messages ("" = follow the system).
+	Language string `json:"language"`
 }
 
 // MCP access levels.

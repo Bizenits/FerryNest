@@ -39,6 +39,14 @@ cd ui && npx vite --port 5173      # 修改 vite.config.ts 中的代理端口指
 | `OPENSYNC_DEV_NO_LOCAL=1` | 关闭局域网发现，强制通过 Hub 发现 |
 | `OPENSYNC_DEV_RELAY_ONLY=1` | 只监听中继地址，强制走中继 |
 
+## 多语言
+
+- 代码中直接写**简体中文原文**：Go 中用 `i18n.T(lang, "原文")` / `i18n.Tf(lang, "原文 %s", x)`，或通过 `uerr(...)` 返回的错误（在 API 边界按请求语言翻译）；界面中用 `t('原文 {name}', { name })`。
+- 翻译文件：Go 在 `internal/i18n/locales/{en,zh-TW}.json`，界面在 `ui/src/locales/{en,zh-TW}.json`，服务器网页在 `internal/hub/web/index.html` 顶部的 `L` 对象中。
+- 检查：`go test ./internal/i18n ./internal/hub` 和 `node ui/scripts/i18n-check.mjs` 会列出任何缺失的翻译和占位符不一致，CI 中强制执行。
+- **新增一种语言**：在 `i18n.Supported` 和 `ui/src/i18n.ts` 的 `languages` 中各加一项，复制两份 `en.json` 改为新语言文件，并在服务器网页的 `L` 中加一组，然后让检查通过即可。
+- 命令行参数与日志使用英文（面向管理员与开发者）；工具描述等面向 AI 模型的文字也使用英文。
+
 ## 调试 MCP
 
 ```bash

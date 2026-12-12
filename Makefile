@@ -10,7 +10,7 @@ HOST_ARCH := $(shell go env GOARCH)
 all: ui hub client
 
 ui:
-	cd ui && npm ci --no-audit --no-fund && npx vite build
+	cd ui && npm ci --no-audit --no-fund && node scripts/i18n-check.mjs && npx vite build
 
 hub:
 	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o build/opensync-hub ./cmd/opensync-hub

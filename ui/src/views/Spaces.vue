@@ -4,6 +4,7 @@ import { store, go, act } from '../store'
 import { api, type Space } from '../api'
 import { bytes, num, stateLabel, shortPath } from '../util'
 import Icon from '../components/Icon.vue'
+import { t } from '../i18n'
 import JoinDialog from '../components/JoinDialog.vue'
 
 const emit = defineEmits<{ create: [path: string] }>()
@@ -25,9 +26,9 @@ function statusClass(x: Space) {
   return { synced: 'ok', syncing: 'blue', scanning: 'blue', starting: 'blue', error: 'err', waiting: 'warn', paused: '' }[x.state] ?? ''
 }
 function statusText(x: Space) {
-  if (x.state === 'syncing') return `正在同步 ${Math.floor(x.progress)}%${x.needBytes ? ' · 剩余 ' + bytes(x.needBytes) : ''}`
-  if (x.state === 'error') return (x.errors?.length ? `${x.errors.length} 个文件同步失败` : '出现问题')
-  return stateLabel[x.state] || x.state
+  if (x.state === 'syncing') return x.needBytes ? t('正在同步 {p}% · 剩余 {size}', { p: Math.floor(x.progress), size: bytes(x.needBytes) }) : t('正在同步 {p}%', { p: Math.floor(x.progress) })
+  if (x.state === 'error') return (x.errors?.length ? t('{n} 个文件同步失败', { n: x.errors.length }) : t('出现问题'))
+  return stateLabel(x.state)
 }
 const onlinePeers = (x: Space) => x.members.filter(m => !m.isMe && m.status === 'joined')
 function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
@@ -36,17 +37,17 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
 <template>
   <div class="head between">
     <div>
-      <h1>同步空间</h1>
-      <p class="muted sub">{{ mine.length ? `${mine.length} 个文件夹在这台电脑上保持同步` : '把任意文件夹变成在所有电脑间自动同步的空间' }}</p>
+      <h1>{{ t('同步空间') }}</h1>
+      <p class="muted sub">{{ mine.length ? t('{n} 个文件夹在这台电脑上保持同步', { n: mine.length }) : t('把任意文件夹变成在所有电脑间自动同步的空间') }}</p>
     </div>
-    <button class="btn primary" @click="pick"><Icon name="plus" /> 添加文件夹</button>
+    <button class="btn primary" @click="pick"><Icon name="plus" /> {{ t('添加文件夹') }}</button>
   </div>
 
   <div v-if="!mine.length && !others.length" class="hero card" @click="pick">
     <div class="ring"><Icon name="drop" :size="34" /></div>
-    <h2>拖入一个文件夹，或点击选择</h2>
-    <p class="muted">比如你的项目目录。它会自动同步到你登录的其它电脑，<br />常见的依赖和缓存文件（如 node_modules）会被自动排除。</p>
-    <button class="btn primary lg" @click.stop="pick">选择文件夹</button>
+    <h2>{{ t('拖入一个文件夹，或点击选择') }}</h2>
+    <p class="muted">{{ t('比如你的项目目录。它会自动同步到你登录的其它电脑，') }}<br />{{ t('常见的依赖和缓存文件（如 node_modules）会被自动排除。') }}</p>
+    <button class="btn primary lg" @click.stop="pick">{{ t('选择文件夹') }}</button>
   </div>
 
   <div v-else class="grid">
@@ -55,9 +56,9 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
         <div class="ficon" :class="x.state"><Icon name="folder" :size="22" /></div>
         <div class="grow">
           <div class="name ellipsis">{{ x.name }}</div>
-          <div class="small muted ellipsis" :title="x.localPath">{{ shortPath(x.localPath) || '正在准备…' }}</div>
+          <div class="small muted ellipsis" :title="x.localPath">{{ shortPath(x.localPath) || t('正在准备…') }}</div>
         </div>
-        <button class="btn ghost icon" title="打开文件夹" @click.stop="open(x)"><Icon name="open" /></button>
+        <button class="btn ghost icon" :title="t('打开文件夹')" @click.stop="open(x)"><Icon name="open" /></button>
       </div>
       <div class="bar" v-if="x.state === 'syncing' || x.state === 'scanning'"><i :style="{ width: Math.max(3, x.progress) + '%' }" /></div>
       <div class="meta between">
@@ -68,32 +69,32 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
           <Icon v-else-if="x.state === 'error' || x.state === 'waiting'" name="alert" :size="12" />
           {{ statusText(x) }}
         </span>
-        <span class="small muted">{{ bytes(x.globalBytes) }} · {{ num(x.globalFiles) }} 个文件</span>
+        <span class="small muted">{{ t('{size} · {n} 个文件', { size: bytes(x.globalBytes), n: num(x.globalFiles) }) }}</span>
       </div>
       <div class="peers small muted">
         <template v-if="onlinePeers(x).length">
           <span v-for="m in onlinePeers(x)" :key="m.deviceRowId" class="peer"><span class="dot" :class="{ on: m.connected }" />{{ m.name }}</span>
         </template>
-        <span v-else>仅在本机 · <a @click.stop="go('devices')">添加其它电脑</a></span>
+        <span v-else>{{ t('仅在本机') }} · <a @click.stop="go('devices')">{{ t('添加其它电脑') }}</a></span>
       </div>
     </div>
     <div class="sp add card" @click="pick">
       <Icon name="plus" :size="26" />
-      <div>添加文件夹</div>
-      <div class="small faint">也可以直接拖进窗口</div>
+      <div>{{ t('添加文件夹') }}</div>
+      <div class="small faint">{{ t('也可以直接拖进窗口') }}</div>
     </div>
   </div>
 
   <template v-if="others.length">
-    <h2 class="sec">其它电脑上的空间 <span class="muted small">· 尚未在这台电脑同步</span></h2>
+    <h2 class="sec">{{ t('其它电脑上的空间') }} <span class="muted small">· {{ t('尚未在这台电脑同步') }}</span></h2>
     <div class="card list">
       <div v-for="x in others" :key="x.id" class="item">
         <div class="ficon notHere"><Icon name="folder" /></div>
         <div class="grow">
-          <div class="ellipsis"><b>{{ x.name }}</b> <span v-if="x.membership === 'invited'" class="badge blue">邀请你加入</span></div>
-          <div class="small muted">{{ x.globalBytes ? bytes(x.globalBytes) + ' · ' : '' }}在 {{ x.members.filter(m => m.status === 'joined').map(m => m.name).join('、') || '—' }} 上同步</div>
+          <div class="ellipsis"><b>{{ x.name }}</b> <span v-if="x.membership === 'invited'" class="badge blue">{{ t('邀请你加入') }}</span></div>
+          <div class="small muted">{{ x.globalBytes ? bytes(x.globalBytes) + ' · ' : '' }}{{ t('在 {devices} 上同步', { devices: x.members.filter(m => m.status === 'joined').map(m => m.name).join(', ') || '—' }) }}</div>
         </div>
-        <button class="btn primary sm" @click="joinSpace = x">在本机同步</button>
+        <button class="btn primary sm" @click="joinSpace = x">{{ t('在本机同步') }}</button>
       </div>
     </div>
   </template>
