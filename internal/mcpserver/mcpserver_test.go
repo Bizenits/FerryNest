@@ -132,7 +132,7 @@ func TestToolsListedWithAnnotations(t *testing.T) {
 	}
 	for _, n := range []string{"sync_status", "list_spaces", "get_space", "list_devices", "recent_activity", "list_versions",
 		"list_conflicts", "locate_path", "wait_for_sync", "create_space", "join_space", "leave_space", "pause_space",
-		"resume_space", "rescan", "invite_device", "join_with_link", "update_ignore", "restore_version", "resolve_conflict", "create_connection_link"} {
+		"resume_space", "rescan", "invite_device", "join_with_link", "syncthing_folders", "migrate_from_syncthing", "update_ignore", "restore_version", "resolve_conflict", "create_connection_link"} {
 		if got[n] == nil {
 			t.Errorf("missing tool %s", n)
 		}

@@ -16,6 +16,7 @@ make desktop     # 构建本机平台的桌面版（窗口 + 托盘）
 make test        # 单元测试
 make e2e         # 端到端测试：Hub + 两个客户端 + 真实引擎（直连）
 make e2e-relay   # 同上，强制所有流量走私有中继
+scripts/e2e-migrate.sh  # 从 Syncthing 迁移的端到端测试（一台旧 Syncthing 运行中，一台未运行）
 make demo        # 本地演示环境，打印三个可在浏览器打开的地址
 make dist        # 全平台发布产物，输出到 build/release/
 ```

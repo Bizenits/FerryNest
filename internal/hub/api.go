@@ -756,6 +756,7 @@ type spaceReq struct {
 	VersioningDays *int        `json:"versioningDays"`
 	Devices        []string    `json:"devices"` // hub device ids to invite; ["*"] = all
 	Mode           string      `json:"mode"`
+	SourceID       string      `json:"sourceId"`
 }
 
 func validMode(m string) string {
@@ -801,7 +802,14 @@ func (s *Server) hCreateSpace(w http.ResponseWriter, r *http.Request, a *ctxAuth
 		now := time.Now()
 		sp = &Space{ID: newID(), UserID: a.user.ID, Name: name,
 			FolderID:       "os-" + strings.ToLower(RandomCode(5)) + "-" + strings.ToLower(RandomCode(5)),
-			VersioningDays: 30, CreatedAt: now, UpdatedAt: now, Members: []*Member{}}
+			VersioningDays: 30, CreatedAt: now, UpdatedAt: now, Members: []*Member{}, SourceID: strings.TrimSpace(req.SourceID)}
+		if sp.SourceID != "" {
+			for _, x := range d.Spaces {
+				if x.UserID == a.user.ID && x.SourceID == sp.SourceID {
+					return nil, httpErr(409, "这个文件夹已经迁移过了，请在本机加入已有的空间")
+				}
+			}
+		}
 		if req.Ignore != nil {
 			sp.Ignore = *req.Ignore
 		}

@@ -60,6 +60,7 @@ var (
 		{"GET", regexp.MustCompile(`^/api/state$`), false},
 		{"GET", regexp.MustCompile(`^/api/activity$`), false},
 		{"GET", regexp.MustCompile(`^/api/templates$`), false},
+		{"GET", regexp.MustCompile(`^/api/legacy$`), false},
 		{"GET", regexp.MustCompile(`^/api/spaces/` + idSeg + `/versions$`), false},
 		{"GET", regexp.MustCompile(`^/api/spaces/` + idSeg + `/conflicts$`), false},
 		{"POST", regexp.MustCompile(`^/api/inspect$`), false},                   // no side effects
@@ -73,6 +74,7 @@ var (
 		{"POST", regexp.MustCompile(`^/api/spaces/` + idSeg + `/(join|leave|restore|conflicts)$`), true},
 		{"PUT", regexp.MustCompile(`^/api/spaces/` + idSeg + `/members/` + idSeg + `$`), true},
 		{"POST", regexp.MustCompile(`^/api/link$`), true},
+		{"POST", regexp.MustCompile(`^/api/legacy/migrate$`), true},
 	}
 )
 

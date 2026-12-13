@@ -183,6 +183,8 @@ OpenSync 有两套 HTTP API：
 | POST | `/pick-folder` | 弹出系统文件夹选择框（仅桌面版） |
 | GET | `/drop` | 取出拖入窗口的文件夹路径 |
 | POST | `/open` | `{spaceId?, path?, url?}` 用系统应用打开 |
+| GET | `/legacy` | 本机已有 Syncthing 的文件夹 `{found, configDir, running, pending, folders: [{id, label, path, mode, exists, sharedWith, spaceId?, spaceName?, migrated, problem?}]}` |
+| POST | `/legacy/migrate` | `{ids, pauseOld}` 迁移选中的文件夹，返回每个文件夹的结果 `[{id, label, ok, action: created/joined, error?}]` |
 | GET | `/mcp` | 智能体接入配置 `{level, command, args, claudeCode, claudeDesktop}` |
 | POST | `/approvals/{id}` | 回应智能体的授权请求 `{approve, grantManage}`。待处理的请求在 `/state` 的 `approvals` 字段中。**此接口只对界面开放**，不在智能体控制端点的白名单上 |
 

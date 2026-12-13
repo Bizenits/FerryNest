@@ -83,6 +83,7 @@ Syncthing 引擎
 
 | 工具 | 说明 |
 |---|---|
+| `syncthing_folders` | 列出本机 Syncthing 中可迁移的文件夹（只读） |
 | `wait_for_sync` | 参数：`space`（或 `path`）、可选 `device`、`timeout`。触发扫描，然后阻塞，直到本机与目标设备都达到 100%，或者超时。返回最终状态与耗时。 |
 
 **管理**（会修改状态，需要用户确认）
@@ -97,6 +98,7 @@ Syncthing 引擎
 | `restore_version` | 恢复某个历史版本；当前文件会先存入历史版本 | 非破坏（可撤销） |
 | `resolve_conflict` | 参数 `keep`：`original` / `conflict` / `both`；被替换的版本进入历史版本 | 非破坏（可撤销） |
 | `create_connection_link` | 生成“添加电脑”链接 | 非破坏 |
+| `migrate_from_syncthing` | 把本机 Syncthing 的文件夹原地迁移为空间（同时暂停旧 Syncthing 中的对应文件夹） | 非破坏 |
 
 **配对**
 

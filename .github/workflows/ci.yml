@@ -26,3 +26,4 @@ jobs:
           make engine hub client
           scripts/e2e.sh
           RELAY=1 scripts/e2e.sh
+          scripts/e2e-migrate.sh

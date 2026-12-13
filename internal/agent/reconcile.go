@@ -176,6 +176,11 @@ func (a *Agent) reconcile(ctx context.Context) error {
 				continue
 			}
 			if !mapped {
+				// Same folder still in the old Syncthing here: take it over in
+				// place via the migration dialog instead of a second copy.
+				if a.hasLegacyFolder(sp.SourceID) {
+					continue
+				}
 				if me.Status == hub.MemberJoined || state.Me.AutoJoin {
 					a.startAutoJoin(sp, me.Mode)
 				}

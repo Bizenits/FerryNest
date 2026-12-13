@@ -423,6 +423,22 @@ type JoinLinkOut struct {
 	Message          string `json:"message"`
 }
 
+type LegacyOut struct {
+	Found     bool             `json:"found"`
+	ConfigDir string           `json:"configDir,omitempty"`
+	Running   bool             `json:"running"`
+	Pending   int              `json:"pending"`
+	Folders   []map[string]any `json:"folders"`
+}
+
+type MigrateIn struct {
+	IDs []string `json:"ids" jsonschema:"Syncthing folder ids to migrate"`
+}
+
+type MigrateOut struct {
+	Results []map[string]any `json:"results"`
+}
+
 type LinkOut struct {
 	URL       string `json:"url" jsonschema:"open this link on the new computer"`
 	ExpiresAt string `json:"expiresAt"`
@@ -630,6 +646,32 @@ func NewServer(b *Bridge) *mcp.Server {
 				return nil, JoinLinkOut{}, err
 			}
 			return nil, out, nil
+		})
+
+	// ---------------- migration from stand-alone Syncthing ----------------
+	mcp.AddTool(s, &mcp.Tool{Name: "syncthing_folders", Annotations: ro("Syncthing folders"),
+		Description: "List folders of a stand-alone Syncthing installation on this computer that can be migrated into OpenSync in place (no re-download). Shows which are already migrated and which belong to a space that another computer already migrated."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ None) (*mcp.CallToolResult, LegacyOut, error) {
+			var out LegacyOut
+			if err := b.call(ctx, "GET", "/api/legacy", nil, &out, ""); err != nil {
+				return nil, LegacyOut{}, err
+			}
+			if out.Folders == nil {
+				out.Folders = []map[string]any{}
+			}
+			return nil, out, nil
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "migrate_from_syncthing", Annotations: rw("Migrate from Syncthing", false, false),
+		Description: "Turn Syncthing folders (ids from syncthing_folders) into OpenSync spaces in place. Pauses them in the old Syncthing so two programs never work on the same files. Files stay where they are."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in MigrateIn) (*mcp.CallToolResult, MigrateOut, error) {
+			var res []map[string]any
+			if err := b.call(ctx, "POST", "/api/legacy/migrate", map[string]any{"ids": in.IDs, "pauseOld": true}, &res, act("migrate", strings.Join(in.IDs, ", "))); err != nil {
+				return nil, MigrateOut{}, err
+			}
+			if res == nil {
+				res = []map[string]any{}
+			}
+			return nil, MigrateOut{Results: res}, nil
 		})
 
 	// ---------------- manage ----------------

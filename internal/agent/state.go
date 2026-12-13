@@ -53,6 +53,7 @@ type SpaceView struct {
 	Members        []MemberView           `json:"members"`
 	CreatedAt      time.Time              `json:"createdAt"`
 	Joining        bool                   `json:"joining"`
+	LegacyPath     string                 `json:"legacyPath,omitempty"` // same folder in the old Syncthing here
 }
 
 type DeviceItem struct {
@@ -246,6 +247,15 @@ func (a *Agent) State() AppState {
 				v.State = "starting"
 			} else {
 				v.State = "notHere"
+				if sp.SourceID != "" {
+					if cfg := a.legacyConfig(); cfg != nil {
+						for _, f := range cfg.Folders {
+							if f.ID == sp.SourceID {
+								v.LegacyPath = f.Path
+							}
+						}
+					}
+				}
 				// show the size known by other devices
 				for _, m := range sp.Members {
 					if ss, ok := a.peerView(st, m.DeviceID).Status.Spaces[sp.FolderID]; ok && ss.GlobalBytes > v.GlobalBytes {

@@ -100,6 +100,9 @@ type Space struct {
 	CreatedAt      time.Time  `json:"createdAt"`
 	UpdatedAt      time.Time  `json:"updatedAt"`
 	Members        []*Member  `json:"members"`
+	// SourceID is the Syncthing folder ID a space was migrated from, so
+	// other computers that had the same folder take it over in place.
+	SourceID string `json:"sourceId,omitempty"`
 }
 
 type Token struct {

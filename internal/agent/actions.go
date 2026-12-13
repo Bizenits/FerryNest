@@ -296,6 +296,7 @@ type CreateSpaceReq struct {
 	Custom    string   `json:"custom"`
 	Devices   []string `json:"devices"`
 	Mode      string   `json:"mode"`
+	SourceID  string   `json:"sourceId,omitempty"`
 }
 
 func (a *Agent) CreateSpace(ctx context.Context, req CreateSpaceReq) (*hub.Space, error) {
@@ -320,7 +321,7 @@ func (a *Agent) CreateSpace(ctx context.Context, req CreateSpaceReq) (*hub.Space
 	}
 	var sp hub.Space
 	body := map[string]any{"name": name, "ignore": hub.IgnoreSpec{Templates: req.Templates, Custom: custom},
-		"devices": req.Devices, "mode": req.Mode}
+		"devices": req.Devices, "mode": req.Mode, "sourceId": req.SourceID}
 	if err := a.hubClient().Do(ctx, "POST", "/spaces", body, &sp); err != nil {
 		return nil, &UserError{Msg: err.Error()}
 	}

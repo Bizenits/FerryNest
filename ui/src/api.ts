@@ -24,7 +24,7 @@ export interface Space {
   localPath: string; paused: boolean; state: string; progress: number; globalBytes: number; globalFiles: number
   needBytes: number; needFiles: number; localChanged: number; errors: { path: string; error: string }[]
   engineError?: string; ignore: { templates: string[]; custom: string }; versioningDays: number
-  members: Member[]; createdAt: string; joining: boolean
+  members: Member[]; createdAt: string; joining: boolean; legacyPath?: string
 }
 export interface Device {
   id: string; deviceId: string; name: string; platform: string; isMe: boolean; online: boolean; lastSeen: string

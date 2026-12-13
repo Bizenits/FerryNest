@@ -1,17 +1,23 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { store, go, act } from '../store'
 import { api, type Space } from '../api'
 import { bytes, num, stateLabel, shortPath } from '../util'
 import Icon from '../components/Icon.vue'
 import { t } from '../i18n'
 import JoinDialog from '../components/JoinDialog.vue'
+import MigrateDialog from '../components/MigrateDialog.vue'
 
 const emit = defineEmits<{ create: [path: string] }>()
 const s = computed(() => store.state!)
 const mine = computed(() => s.value.spaces.filter(x => x.localPath || x.joining || x.membership === 'joined'))
 const others = computed(() => s.value.spaces.filter(x => !x.localPath && !x.joining && x.membership !== 'joined'))
 const joinSpace = ref<Space | null>(null)
+const migrate = ref<{ preselect?: string } | null>(null)
+const legacy = ref<{ found: boolean; pending: number } | null>(null)
+async function loadLegacy() { try { legacy.value = await api('GET', '/legacy') } catch {} }
+onMounted(loadLegacy)
+function closeMigrate() { migrate.value = null; loadLegacy() }
 
 async function pick() {
   try {
@@ -41,6 +47,13 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
       <p class="muted sub">{{ mine.length ? t('{n} 个文件夹在这台电脑上保持同步', { n: mine.length }) : t('把任意文件夹变成在所有电脑间自动同步的空间') }}</p>
     </div>
     <button class="btn primary" @click="pick"><Icon name="plus" /> {{ t('添加文件夹') }}</button>
+  </div>
+
+  <div v-if="legacy?.found && legacy.pending > 0" class="legacy card">
+    <Icon name="sync" :size="22" />
+    <div class="grow"><b>{{ t('发现 Syncthing 中的 {n} 个文件夹', { n: legacy.pending }) }}</b>
+      <div class="small muted">{{ t('一键迁移到 OpenSync，文件留在原地，不需要重新下载。') }}</div></div>
+    <button class="btn primary" @click="migrate = {}">{{ t('一键迁移') }}</button>
   </div>
 
   <div v-if="!mine.length && !others.length" class="hero card" @click="pick">
@@ -94,12 +107,14 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
           <div class="ellipsis"><b>{{ x.name }}</b> <span v-if="x.membership === 'invited'" class="badge blue">{{ t('邀请你加入') }}</span></div>
           <div class="small muted">{{ x.globalBytes ? bytes(x.globalBytes) + ' · ' : '' }}{{ t('在 {devices} 上同步', { devices: x.members.filter(m => m.status === 'joined').map(m => m.name).join(', ') || '—' }) }}</div>
         </div>
-        <button class="btn primary sm" @click="joinSpace = x">{{ t('在本机同步') }}</button>
+        <button v-if="x.legacyPath" class="btn primary sm" :title="x.legacyPath" @click="migrate = { preselect: x.legacyPath }">{{ t('接管本机已有的文件夹') }}</button>
+        <button v-else class="btn primary sm" @click="joinSpace = x">{{ t('在本机同步') }}</button>
       </div>
     </div>
   </template>
 
   <JoinDialog v-if="joinSpace" :space="joinSpace" @close="joinSpace = null" />
+  <MigrateDialog v-if="migrate" :preselect="migrate.preselect" @close="closeMigrate" />
 </template>
 
 <style scoped>
@@ -125,5 +140,7 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
 .add { place-content: center; justify-items: center; text-align: center; border: 2px dashed var(--line); box-shadow: none; color: var(--muted); min-height: 150px; gap: 4px; }
 .add:hover { border-color: var(--primary); color: var(--primary); }
 .sec { margin: 32px 0 12px; }
+.legacy { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 18px; box-shadow: none; border-color: var(--primary); background: var(--primary-weak); color: var(--primary); }
+.legacy .grow { color: var(--text); }
 .list .ficon { width: 36px; height: 36px; }
 </style>

@@ -247,6 +247,23 @@ func (s *Server) Handler() http.Handler {
 	})
 	h("GET /api/advanced", func(r *http.Request) (any, error) { return s.A.Advanced(), nil })
 	h("GET /api/mcp", func(r *http.Request) (any, error) { return mcpSetup(s.A), nil })
+	h("GET /api/legacy", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 10*time.Second)
+		defer cancel()
+		return s.A.ScanLegacy(c), nil
+	})
+	h("POST /api/legacy/migrate", func(r *http.Request) (any, error) {
+		var req struct {
+			IDs      []string `json:"ids"`
+			PauseOld bool     `json:"pauseOld"`
+		}
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 2*time.Minute)
+		defer cancel()
+		return s.A.MigrateLegacy(c, req.IDs, req.PauseOld)
+	})
 	// Approving agent requests is only possible from the UI: this route is
 	// not on the agent control endpoint's allowlist.
 	h("POST /api/approvals/{id}", func(r *http.Request) (any, error) {

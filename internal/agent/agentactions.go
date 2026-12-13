@@ -18,6 +18,7 @@ var agentActions = map[string]struct{ done, ask string }{
 	"restore_version":  {"智能体恢复了「%s」中的 %s", "恢复「%s」中的 %s"},
 	"resolve_conflict": {"智能体处理了「%s」中的冲突：%s", "处理「%s」中的冲突：%s"},
 	"create_link":      {"智能体生成了一个添加电脑的连接链接", "生成添加电脑的连接链接"},
+	"migrate":          {"智能体把 Syncthing 文件夹迁移到了 OpenSync：%s", "把 Syncthing 文件夹迁移到 OpenSync：%s"},
 }
 
 // AgentActionText renders an agent action in the user's language. done

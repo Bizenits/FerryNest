@@ -87,3 +87,15 @@
 | G4 | 用错误密码登录、粘贴错误链接等 | 错误提示使用当前语言 |
 | G5 | 打开服务器网页，在右上角切换语言 | 立即生效，刷新后保持 |
 | G6 | 英文界面下浏览所有页面 | 没有残留的中文，长英文文本不溢出 |
+
+## H. 从 Syncthing 迁移
+
+| # | 步骤 | 预期 |
+|---|---|---|
+| H1 | 在已经运行 Syncthing 的电脑上连接 OpenSync | 「同步空间」顶部提示“发现 Syncthing 中的 N 个文件夹” |
+| H2 | 一键迁移 | 文件夹原地变成空间，没有重新下载；Syncthing 界面里对应的文件夹显示“已暂停” |
+| H3 | 原文件夹里有 `.stignore` | 规则出现在空间的“自定义规则”中 |
+| H4 | 第二台电脑（也装了 Syncthing，并同步了同一个文件夹）连接 OpenSync | 不会自动在 ~/OpenSync 下载新副本；空间显示“接管本机已有的文件夹”，点一下后两边合并，没有冲突 |
+| H5 | 退出 Syncthing 后再迁移 | 依然成功；Syncthing 的 config.xml 中该文件夹标记为暂停，并生成 `config.xml.opensync-backup` |
+| H6 | 文件夹原来还同步给手机 | 迁移前显示提示 |
+| H7 | Windows、macOS 的默认 Syncthing 位置（以及 SyncTrayzor、Homebrew 安装） | 都能自动找到 |
