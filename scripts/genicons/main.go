@@ -1,4 +1,4 @@
-// genicons renders the OpenSync app and tray icons with pure Go
+// genicons renders the FoldFerry app and tray icons with pure Go
 // (no design tool needed). Run: go run ./scripts/genicons
 package main
 
@@ -160,7 +160,7 @@ func writeICO(path string, sizes []int) {
 }
 
 func main() {
-	out := "cmd/opensync/icons"
+	out := "cmd/foldferry/icons"
 	white := rgba{255, 255, 255, 255}
 	black := rgba{0, 0, 0, 255}
 	save(filepath.Join(out, "appicon.png"), render(1024, true, white, nil))

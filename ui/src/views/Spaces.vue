@@ -52,7 +52,7 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
   <div v-if="legacy?.found && legacy.pending > 0" class="legacy card">
     <Icon name="sync" :size="22" />
     <div class="grow"><b>{{ t('发现 Syncthing 中的 {n} 个文件夹', { n: legacy.pending }) }}</b>
-      <div class="small muted">{{ t('一键迁移到 OpenSync，文件留在原地，不需要重新下载。') }}</div></div>
+      <div class="small muted">{{ t('一键迁移到 FoldFerry，文件留在原地，不需要重新下载。') }}</div></div>
     <button class="btn primary" @click="migrate = {}">{{ t('一键迁移') }}</button>
   </div>
 

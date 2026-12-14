@@ -1,4 +1,4 @@
-# OpenSync 技术架构 v1.0
+# FoldFerry 技术架构 v1.0
 
 ## 0. 设计宗旨：极简
 
@@ -9,15 +9,15 @@
 | 环节 | 用户动作上限 | 实现 |
 |---|---|---|
 | 部署 Hub | 1 条命令 + 网页里设一次管理员密码 | 单二进制 / 单 Docker 镜像；首次访问进入“初始化”页 |
-| 新电脑加入 | 打开连接链接 → 下载安装 → 点 1 次“连接” | 连接链接 `https://hub/j/<code>` = Hub 地址 + 设备加入令牌；客户端自动读取剪贴板 / `opensync://` 协议唤起 |
+| 新电脑加入 | 打开连接链接 → 下载安装 → 点 1 次“连接” | 连接链接 `https://hub/j/<code>` = Hub 地址 + 设备加入令牌；客户端自动读取剪贴板 / `foldferry://` 协议唤起 |
 | 新建同步空间 | 拖入（或选择）文件夹 → 点“开始同步” | 名称、忽略模板、目标设备全部自动推断 |
-| 其它设备接收空间 | 0 步 | 默认“自动加入”，放在 `~/OpenSync/<空间名>` |
+| 其它设备接收空间 | 0 步 | 默认“自动加入”，放在 `~/FoldFerry/<空间名>` |
 | 设备命名 | 0 步 | 默认主机名，可改 |
 
 ## 1. 总体架构
 
 ```
-                    ┌────────────────────── opensync-hub（用户自部署，单进程）──────────────────────┐
+                    ┌────────────────────── foldferry-hub（用户自部署，单进程）──────────────────────┐
                     │  HTTP API / 网页（:8080 或 :443 自动证书）  账号·设备·空间编排·连接链接·下载页      │
                     │  Discovery（:8443/TLS）  Syncthing 全局发现协议 v3，只收录/返回已注册设备              │
                     │  Relay（:22067/TCP）     Syncthing 中继协议，带口令，打洞失败兜底                   │
@@ -26,7 +26,7 @@
                     └──────────────▲─────────────────▲────────────────▲────────────────────────────────┘
                      编排(HTTPS长轮询)│        发现/中继/STUN│                │
             ┌────────────────────────┴──────┐   ┌────────┴───────────────┴─────┐
-            │ OpenSync 桌面客户端（设备 A）  │   │ OpenSync 桌面客户端（设备 B）  │
+            │ FoldFerry 桌面客户端（设备 A）  │   │ FoldFerry 桌面客户端（设备 B）  │
             │  ┌ Shell：Wails v3 窗口/托盘 ┐ │   │                                │
             │  │ UI：Vue3（网盘式）         │ │   │           同 A                 │
             │  └ Agent（Go）              ┘ │   │                                │
@@ -65,7 +65,7 @@ internal/stclient   Syncthing REST 客户端（config/devices、config/folders�
 internal/hubclient  Hub API 客户端（登录/加入链接、长轮询期望状态、心跳上报）
 internal/agent      编排核心：
                       - Reconciler：Hub 期望状态 + 本地偏好(路径/暂停) ⇒ 引擎设备/文件夹/忽略规则（幂等 diff）
-                      - 自动加入：受邀空间自动落地到 ~/OpenSync/<名>（重名自动加序号）
+                      - 自动加入：受邀空间自动落地到 ~/FoldFerry/<名>（重名自动加序号）
                       - 状态聚合：空间进度、速度、设备在线/连接方式、最近活动、冲突、历史版本
 internal/api        本地 HTTP API（UI 唯一入口）；GUI 模式经 Wails 资源处理器直通，无端口暴露；
                     headless 模式监听 127.0.0.1 并用随机令牌保护
@@ -127,14 +127,14 @@ GET  /download/{os}                    客户端下载（本地文件或转发�
 
 ## 6. 智能体接入（MCP，v1.1 规划）
 
-客户端新增 `opensync mcp`（stdio）子命令，通过回环控制端点调用 Agent，向 Claude Code 等智能体提供同步状态、`wait_for_sync`、建空间、恢复历史版本等工具；Hub 后续提供 `/mcp` 远程端点（只涉及账号级元数据）。不提供任何删除文件或移除设备的工具。详见 [09-MCP.md](09-MCP.md)。
+客户端新增 `foldferry mcp`（stdio）子命令，通过回环控制端点调用 Agent，向 Claude Code 等智能体提供同步状态、`wait_for_sync`、建空间、恢复历史版本等工具；Hub 后续提供 `/mcp` 远程端点（只涉及账号级元数据）。不提供任何删除文件或移除设备的工具。详见 [09-MCP.md](09-MCP.md)。
 
 ## 7. 目录结构
 
 ```
-opensync/
-├── cmd/opensync          客户端（GUI 默认，--headless 可选）
-├── cmd/opensync-hub      服务端
+foldferry/
+├── cmd/foldferry          客户端（GUI 默认，--headless 可选）
+├── cmd/foldferry-hub      服务端
 ├── internal/...          见上
 ├── ui/                   Vue3 + Vite 前端（构建产物嵌入客户端）
 ├── deploy/               Dockerfile、docker-compose、systemd、一键安装脚本

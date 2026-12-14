@@ -61,7 +61,7 @@ func (a *Agent) requestApproval(ctx context.Context, ap *Approval) (approvalResu
 	a.mu.Unlock()
 	if existing == nil {
 		a.shell.Attention()
-		a.notifyAlways(a.T("智能体请求授权"), a.T("请在 OpenSync 中点击“允许”或“拒绝”。"))
+		a.notifyAlways(a.T("智能体请求授权"), a.T("请在 FoldFerry 中点击“允许”或“拒绝”。"))
 	}
 	timer := time.NewTimer(time.Until(ap.ExpiresAt))
 	defer timer.Stop()
@@ -167,7 +167,7 @@ func (a *Agent) AgentJoin(ctx context.Context, link string) (*AgentJoinResult, e
 		return nil, uerr("无法识别的连接链接")
 	}
 	if l.Kind != "join" {
-		return nil, uerr("这不是“添加电脑”的连接链接。邀请链接需要创建账号，请让用户在 OpenSync 中打开它。")
+		return nil, uerr("这不是“添加电脑”的连接链接。邀请链接需要创建账号，请让用户在 FoldFerry 中打开它。")
 	}
 	a.mu.Lock()
 	connected := a.cfg.LoggedIn() && !a.revoked
@@ -178,7 +178,7 @@ func (a *Agent) AgentJoin(ctx context.Context, link string) (*AgentJoinResult, e
 			return &AgentJoinResult{Connected: true, AlreadyMember: true, HubName: a.cfg.HubName, Account: a.cfg.Username,
 				AgentAccess: a.MCPLevel(), Message: "This computer is already connected to this server."}, nil
 		}
-		return nil, uerr("这台电脑已经连接到另一个服务器。如需更换，请让用户先在 OpenSync 中断开。")
+		return nil, uerr("这台电脑已经连接到另一个服务器。如需更换，请让用户先在 FoldFerry 中断开。")
 	}
 	hc := hubclient.New(l.Hub, "")
 	info, err := hc.Info(ctx)
@@ -202,7 +202,7 @@ func (a *Agent) AgentJoin(ctx context.Context, link string) (*AgentJoinResult, e
 		return nil, err
 	}
 	if !res.Done {
-		return nil, uerr("连接未完成，请让用户在 OpenSync 中继续。")
+		return nil, uerr("连接未完成，请让用户在 FoldFerry 中继续。")
 	}
 	return &AgentJoinResult{Connected: true, HubName: info.Name, Account: li.Username, AgentAccess: a.MCPLevel(),
 		Message: "Connected. Existing spaces of this account will appear and start syncing automatically."}, nil

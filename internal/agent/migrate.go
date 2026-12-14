@@ -25,7 +25,7 @@ type LegacyFolder struct {
 	// folder (on another computer) – this computer will join it in place.
 	SpaceID   string `json:"spaceId,omitempty"`
 	SpaceName string `json:"spaceName,omitempty"`
-	Migrated  bool   `json:"migrated"` // already synced by OpenSync on this computer
+	Migrated  bool   `json:"migrated"` // already synced by FoldFerry on this computer
 	Problem   string `json:"problem,omitempty"`
 }
 
@@ -142,7 +142,7 @@ type MigrateResult struct {
 	Error  string `json:"error,omitempty"`
 }
 
-// MigrateLegacy turns the selected Syncthing folders into OpenSync spaces
+// MigrateLegacy turns the selected Syncthing folders into FoldFerry spaces
 // in place. The folder is paused in the old Syncthing first so the two
 // engines never work on the same files; if creating the space fails, it is
 // resumed again.

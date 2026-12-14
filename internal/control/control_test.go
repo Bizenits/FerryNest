@@ -24,7 +24,7 @@ func (nopShell) Attention()                        {}
 
 func setup(t *testing.T) (*agent.Agent, http.Handler, *int) {
 	t.Helper()
-	t.Setenv("OPENSYNC_LISTEN_PORT", "40000")
+	t.Setenv("FOLDFERRY_LISTEN_PORT", "40000")
 	a, err := agent.New("test", t.TempDir(), nopShell{})
 	if err != nil {
 		t.Fatal(err)

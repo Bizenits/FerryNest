@@ -54,5 +54,5 @@ jobs:
           push: true
           build-args: VERSION=${{ github.ref_name }}
           tags: |
-            ghcr.io/${{ env.OWNER }}/opensync-hub:latest
-            ghcr.io/${{ env.OWNER }}/opensync-hub:${{ github.ref_name }}
+            ghcr.io/${{ env.OWNER }}/foldferry-hub:latest
+            ghcr.io/${{ env.OWNER }}/foldferry-hub:${{ github.ref_name }}

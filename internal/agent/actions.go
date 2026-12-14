@@ -274,7 +274,7 @@ func (a *Agent) validateNewSpacePath(path string) (string, error) {
 		return "", uerr("不能同步系统文件夹")
 	}
 	if isUnder(p, a.dir) || isUnder(a.dir, p) {
-		return "", uerr("不能同步 OpenSync 自身的数据目录")
+		return "", uerr("不能同步 FoldFerry 自身的数据目录")
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -313,7 +313,7 @@ func (a *Agent) CreateSpace(ctx context.Context, req CreateSpaceReq) (*hub.Space
 	}
 	custom := req.Custom
 	// keep the user's existing Syncthing ignore rules
-	if b, err := os.ReadFile(filepath.Join(p, ".stignore")); err == nil && !strings.Contains(string(b), "由 OpenSync 管理") && !strings.Contains(string(b), "Managed by OpenSync") {
+	if b, err := os.ReadFile(filepath.Join(p, ".stignore")); err == nil && !isManagedIgnoreFile(string(b)) {
 		custom = strings.TrimSpace(custom + "\n" + string(b))
 	}
 	if req.Devices == nil {
@@ -609,7 +609,7 @@ func (a *Agent) Advanced() map[string]any {
 	st := a.client()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	out := map[string]any{"user": "opensync", "password": a.cfg.GUIPassword, "deviceId": a.myID,
+	out := map[string]any{"user": "foldferry", "password": a.cfg.GUIPassword, "deviceId": a.myID,
 		"configDir": a.dir, "listenPort": a.cfg.ListenPort}
 	if st != nil {
 		out["url"] = st.Base
@@ -680,4 +680,15 @@ func (a *Agent) Dir() string { return a.dir }
 func (a *Agent) RecordAgentAction(summary string) {
 	a.addActivity(Activity{Time: time.Now(), Path: summary, Action: "agent", Dir: "agent"})
 	a.notify("智能体操作", summary)
+}
+
+// isManagedIgnoreFile recognizes .stignore files written by us (including
+// those from before the product was renamed).
+func isManagedIgnoreFile(s string) bool {
+	for _, m := range []string{"Managed by FoldFerry", "由 FoldFerry 管理", "Managed by OpenSync", "由 OpenSync 管理"} {
+		if strings.Contains(s, m) {
+			return true
+		}
+	}
+	return false
 }

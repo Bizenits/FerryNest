@@ -1,4 +1,4 @@
-// Package hubclient talks to an OpenSync Hub.
+// Package hubclient talks to an FoldFerry Hub.
 package hubclient
 
 import (
@@ -103,8 +103,8 @@ func (c *Client) Info(ctx context.Context) (*HubInfo, error) {
 	if err := c.Do(ctx, "GET", "/hub/info", nil, &i); err != nil {
 		return nil, err
 	}
-	if i.Product != "opensync-hub" {
-		return nil, errors.New(i18n.T(c.lang(), "这个地址不是 OpenSync 服务器"))
+	if i.Product != "foldferry-hub" && i.Product != "opensync-hub" {
+		return nil, errors.New(i18n.T(c.lang(), "这个地址不是 FoldFerry 服务器"))
 	}
 	return &i, nil
 }
@@ -161,11 +161,11 @@ type Link struct {
 //
 //	https://hub.example.com/j/ABCD2345   device join link
 //	https://hub.example.com/i/ABCD2345   account invite link
-//	opensync://join?link=<one of the above>
+//	foldferry://join?link=<one of the above>
 //	hub.example.com:8080                 plain server address
 func ParseLink(s string) (*Link, error) {
 	s = strings.TrimSpace(s)
-	if strings.HasPrefix(strings.ToLower(s), "opensync://") {
+	if isAppLink(s) {
 		u, err := url.Parse(s)
 		if err != nil {
 			return nil, errors.New(i18n.T(i18n.App(), "无法识别的链接"))
@@ -201,13 +201,19 @@ func ParseLink(s string) (*Link, error) {
 	return &Link{Hub: u.Scheme + "://" + u.Host + strings.TrimRight(u.Path, "/")}, nil
 }
 
+// isAppLink matches foldferry:// links and the pre-rename opensync:// ones.
+func isAppLink(s string) bool {
+	l := strings.ToLower(s)
+	return strings.HasPrefix(l, "foldferry://") || strings.HasPrefix(l, "opensync://")
+}
+
 // LooksLikeLink reports whether clipboard text is worth offering.
 func LooksLikeLink(s string) bool {
 	s = strings.TrimSpace(s)
 	if len(s) > 300 || strings.ContainsAny(s, " \n\t") {
 		return false
 	}
-	if strings.HasPrefix(strings.ToLower(s), "opensync://") {
+	if isAppLink(s) {
 		return true
 	}
 	l, err := ParseLink(s)

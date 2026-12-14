@@ -184,7 +184,7 @@ func OpenStore(path string) (*Store, error) {
 		st.Registration = RegInvite
 	}
 	if st.HubName == "" {
-		st.HubName = "OpenSync"
+		st.HubName = "FoldFerry"
 	}
 	if st.RelayToken == "" {
 		st.RelayToken = RandomString(24)

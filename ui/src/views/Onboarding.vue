@@ -27,7 +27,7 @@ onMounted(async () => {
   } catch {}
 })
 
-// Opened from an opensync:// link while this page is already showing.
+// Opened from an foldferry:// link while this page is already showing.
 watch(() => s.value?.pendingLink, l => {
   if (l && l !== link.value && !busy.value) { link.value = l; connect() }
 })
@@ -56,7 +56,7 @@ async function setLanguage(code: string) {
 }
 
 const titles = computed<Record<string, [string, string, string]>>(() => ({
-  setup: [t('初始化你的服务器'), t('这是一台全新的 OpenSync 服务器。设置管理员账号，这台电脑会自动加入。'), t('完成并开始使用')],
+  setup: [t('初始化你的服务器'), t('这是一台全新的 FoldFerry 服务器。设置管理员账号，这台电脑会自动加入。'), t('完成并开始使用')],
   login: [t('登录'), t('使用你在该服务器上的账号登录。'), t('登录')],
   register: [t('创建账号'), t('你收到了邀请，创建一个账号即可开始同步。'), t('创建账号并连接')],
 }))
@@ -83,7 +83,7 @@ const titles = computed<Record<string, [string, string, string]>>(() => ({
         </form>
         <div v-if="err" class="err">{{ err }}</div>
         <div class="help small muted">
-          <p><b>{{ t('怎么获取连接链接？') }}</b>{{ t('在已连接的电脑上打开 OpenSync →「我的设备」→「添加电脑」；或在服务器网页里点「添加电脑」。') }}</p>
+          <p><b>{{ t('怎么获取连接链接？') }}</b>{{ t('在已连接的电脑上打开 FoldFerry →「我的设备」→「添加电脑」；或在服务器网页里点「添加电脑」。') }}</p>
           <p>{{ t('也可以直接输入服务器地址（例如 sync.example.com:8080），用账号密码登录。') }}</p>
         </div>
       </template>
@@ -101,7 +101,7 @@ const titles = computed<Record<string, [string, string, string]>>(() => ({
         <p class="small"><a @click="step = null; err = ''">{{ t('← 返回') }}</a></p>
       </template>
     </div>
-    <p class="foot small faint">{{ t('OpenSync {v} · 引擎 Syncthing {e}', { v: s?.app.version, e: s?.app.engineVersion || t('启动中') }) }}</p>
+    <p class="foot small faint">{{ t('FoldFerry {v} · 引擎 Syncthing {e}', { v: s?.app.version, e: s?.app.engineVersion || t('启动中') }) }}</p>
   </div>
 </template>
 

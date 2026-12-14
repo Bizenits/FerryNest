@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenSync Hub</title>
+<title>FoldFerry Hub</title>
 <style>
 :root{--bg:#f5f7fb;--card:#fff;--text:#1d2433;--muted:#6b7385;--line:#e6e9f0;--primary:#2f6bff;--primary-weak:#eaf0ff;--ok:#16a34a;--warn:#d97706;--danger:#dc2626;--radius:14px}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1218;--card:#171b23;--text:#e7eaf0;--muted:#9099ab;--line:#262c38;--primary:#5b8cff;--primary-weak:#1c2540}}
@@ -51,18 +51,18 @@ code{background:var(--primary-weak);padding:2px 6px;border-radius:6px;font-size:
 const L = {
  en: {
   '请求失败 {code}':'Request failed {code}','已复制':'Copied','刚刚':'just now','{n} 分钟前':'{n} min ago','{n} 小时前':'{n} h ago','{n} 天前':'{n} days ago',
-  '退出':'Sign out','下载并安装 OpenSync':'Download and install OpenSync','下载 {os} 版':'Download for {os}','管理员尚未上传 {os} 安装包':'The admin has not uploaded the {os} installer yet',
-  '其它系统：':'Other systems: ','复制连接链接，然后打开 OpenSync':'Copy the connection link, then open OpenSync','客户端会自动识别剪贴板里的链接，只需点击“连接”。':'OpenSync finds the link on the clipboard: just click "Connect".',
-  '复制':'Copy','已安装？直接在 OpenSync 中打开':'Installed? Open it in OpenSync','完成':'Done','这台电脑会自动加入你的账号，并开始同步你的所有空间。':'This computer joins your account and starts syncing all your spaces.',
+  '退出':'Sign out','下载并安装 FoldFerry':'Download and install FoldFerry','下载 {os} 版':'Download for {os}','管理员尚未上传 {os} 安装包':'The admin has not uploaded the {os} installer yet',
+  '其它系统：':'Other systems: ','复制连接链接，然后打开 FoldFerry':'Copy the connection link, then open FoldFerry','客户端会自动识别剪贴板里的链接，只需点击“连接”。':'FoldFerry finds the link on the clipboard: just click "Connect".',
+  '复制':'Copy','已安装？直接在 FoldFerry 中打开':'Installed? Open it in FoldFerry','完成':'Done','这台电脑会自动加入你的账号，并开始同步你的所有空间。':'This computer joins your account and starts syncing all your spaces.',
   '链接已失效':'This link has expired','把这台电脑加入 {user} 的同步':'Add this computer to {user}\'s sync','3 步完成，无需输入服务器地址或密码。':'3 steps. No server address or password needed.',
   '邀请已失效':'This invitation has expired','加入 {hub}':'Join {hub}','{who} 邀请你使用私有同步服务。创建账号后即可连接你的电脑。':'{who} invited you to a private sync service. Create an account, then connect your computers.',
-  '用户名':'Username','密码（至少 6 位）':'Password (at least 6 characters)','创建账号':'Create account','欢迎使用 OpenSync Hub':'Welcome to OpenSync Hub',
+  '用户名':'Username','密码（至少 6 位）':'Password (at least 6 characters)','创建账号':'Create account','欢迎使用 FoldFerry Hub':'Welcome to FoldFerry Hub',
   '这是一台全新的私有同步服务器。创建管理员账号即可开始，之后所有设置都可以在网页里完成。':'This is a brand-new private sync server. Create the admin account to begin; everything else can be done on this page.',
   '管理员用户名':'Admin username','完成初始化':'Finish setup','登录':'Sign in','登录你的私有同步服务器。':'Sign in to your private sync server.','密码':'Password',
   '还没有账号？':'No account yet? ','注册':'Sign up','创建一个新账号。':'Create a new account.','添加电脑':'Add computer','我的设备':'My computers','同步空间':'Spaces','服务器管理':'Server admin',
   '在新电脑上使用':'Use it on a new computer','把下面的链接发到新电脑上打开即可（7 天内有效）。':'Open the link below on the new computer (valid for 7 days).','你还没有连接任何电脑，先在这台电脑上试试吧。':'You have no computers yet: try it on this one first.',
   '在线':'online','最后在线 {when}':'last seen {when}','移除':'Remove','暂无设备':'No computers yet','移除后，该设备会立即与其它设备断开，不再收到任何更新（本地已有文件不会被删除）。':'A removed computer is disconnected right away and gets no more updates (files already on it are not deleted).',
-  '（待加入）':' (pending)','历史版本 {n} 天':'History {n} days','还没有同步空间。在任意一台电脑的 OpenSync 中拖入文件夹即可创建。':'No spaces yet. Drop a folder into OpenSync on any computer to create one.',
+  '（待加入）':' (pending)','历史版本 {n} 天':'History {n} days','还没有同步空间。在任意一台电脑的 FoldFerry 中拖入文件夹即可创建。':'No spaces yet. Drop a folder into FoldFerry on any computer to create one.',
   '运行状态':'Status','用户':'Users','在线设备 / 全部':'Computers online / total','中继：设备 · 会话 · 流量':'Relay: computers · sessions · traffic',
   '版本 {v} · 发现服务':'Version {v} · discovery','邀请新用户':'Invite a new user','备注（可选），例如：爸爸':'Note (optional), e.g. Dad','生成邀请链接':'Create invite link',
   '管理员':'admin','{d} 台设备 · {s} 个空间':'{d} computers · {s} spaces','删除':'Delete','设置':'Settings','服务器名称':'Server name','注册方式':'Sign-up',
@@ -72,18 +72,18 @@ const L = {
  },
  'zh-TW': {
   '请求失败 {code}':'請求失敗 {code}','已复制':'已複製','刚刚':'剛剛','{n} 分钟前':'{n} 分鐘前','{n} 小时前':'{n} 小時前','{n} 天前':'{n} 天前',
-  '退出':'登出','下载并安装 OpenSync':'下載並安裝 OpenSync','下载 {os} 版':'下載 {os} 版','管理员尚未上传 {os} 安装包':'管理員尚未上傳 {os} 安裝檔',
-  '其它系统：':'其他系統：','复制连接链接，然后打开 OpenSync':'複製連線連結，然後開啟 OpenSync','客户端会自动识别剪贴板里的链接，只需点击“连接”。':'用戶端會自動辨識剪貼簿裡的連結，只需點選「連線」。',
-  '复制':'複製','已安装？直接在 OpenSync 中打开':'已安裝？直接在 OpenSync 中開啟','完成':'完成','这台电脑会自动加入你的账号，并开始同步你的所有空间。':'這台電腦會自動加入你的帳號，並開始同步你的所有空間。',
+  '退出':'登出','下载并安装 FoldFerry':'下載並安裝 FoldFerry','下载 {os} 版':'下載 {os} 版','管理员尚未上传 {os} 安装包':'管理員尚未上傳 {os} 安裝檔',
+  '其它系统：':'其他系統：','复制连接链接，然后打开 FoldFerry':'複製連線連結，然後開啟 FoldFerry','客户端会自动识别剪贴板里的链接，只需点击“连接”。':'用戶端會自動辨識剪貼簿裡的連結，只需點選「連線」。',
+  '复制':'複製','已安装？直接在 FoldFerry 中打开':'已安裝？直接在 FoldFerry 中開啟','完成':'完成','这台电脑会自动加入你的账号，并开始同步你的所有空间。':'這台電腦會自動加入你的帳號，並開始同步你的所有空間。',
   '链接已失效':'連結已失效','把这台电脑加入 {user} 的同步':'把這台電腦加入 {user} 的同步','3 步完成，无需输入服务器地址或密码。':'3 步完成，無需輸入伺服器位址或密碼。',
   '邀请已失效':'邀請已失效','加入 {hub}':'加入 {hub}','{who} 邀请你使用私有同步服务。创建账号后即可连接你的电脑。':'{who} 邀請你使用私有同步服務。建立帳號後即可連線你的電腦。',
-  '用户名':'使用者名稱','密码（至少 6 位）':'密碼（至少 6 個字元）','创建账号':'建立帳號','欢迎使用 OpenSync Hub':'歡迎使用 OpenSync Hub',
+  '用户名':'使用者名稱','密码（至少 6 位）':'密碼（至少 6 個字元）','创建账号':'建立帳號','欢迎使用 FoldFerry Hub':'歡迎使用 FoldFerry Hub',
   '这是一台全新的私有同步服务器。创建管理员账号即可开始，之后所有设置都可以在网页里完成。':'這是一台全新的私有同步伺服器。建立管理員帳號即可開始，之後所有設定都可以在網頁裡完成。',
   '管理员用户名':'管理員使用者名稱','完成初始化':'完成初始化','登录':'登入','登录你的私有同步服务器。':'登入你的私有同步伺服器。','密码':'密碼',
   '还没有账号？':'還沒有帳號？','注册':'註冊','创建一个新账号。':'建立一個新帳號。','添加电脑':'新增電腦','我的设备':'我的裝置','同步空间':'同步空間','服务器管理':'伺服器管理',
   '在新电脑上使用':'在新電腦上使用','把下面的链接发到新电脑上打开即可（7 天内有效）。':'把下面的連結傳到新電腦上開啟即可（7 天內有效）。','你还没有连接任何电脑，先在这台电脑上试试吧。':'你還沒有連線任何電腦，先在這台電腦上試試吧。',
   '在线':'線上','最后在线 {when}':'最後上線 {when}','移除':'移除','暂无设备':'尚無裝置','移除后，该设备会立即与其它设备断开，不再收到任何更新（本地已有文件不会被删除）。':'移除後，該裝置會立即與其他裝置中斷，不再收到任何更新（本機已有檔案不會被刪除）。',
-  '（待加入）':'（待加入）','历史版本 {n} 天':'歷史版本 {n} 天','还没有同步空间。在任意一台电脑的 OpenSync 中拖入文件夹即可创建。':'還沒有同步空間。在任意一台電腦的 OpenSync 中拖入資料夾即可建立。',
+  '（待加入）':'（待加入）','历史版本 {n} 天':'歷史版本 {n} 天','还没有同步空间。在任意一台电脑的 FoldFerry 中拖入文件夹即可创建。':'還沒有同步空間。在任意一台電腦的 FoldFerry 中拖入資料夾即可建立。',
   '运行状态':'執行狀態','用户':'使用者','在线设备 / 全部':'線上裝置 / 全部','中继：设备 · 会话 · 流量':'中繼：裝置 · 工作階段 · 流量',
   '版本 {v} · 发现服务':'版本 {v} · 探索服務','邀请新用户':'邀請新使用者','备注（可选），例如：爸爸':'備註（選填），例如：爸爸','生成邀请链接':'產生邀請連結',
   '管理员':'管理員','{d} 台设备 · {s} 个空间':'{d} 台裝置 · {s} 個空間','删除':'刪除','设置':'設定','服务器名称':'伺服器名稱','注册方式':'註冊方式',
@@ -93,9 +93,9 @@ const L = {
  }
 };
 function norm(tag){const x=(tag||'').toLowerCase();if(!x)return'';if(x.startsWith('zh'))return /hant|-tw|-hk|-mo/.test(x)?'zh-TW':'zh-CN';return'en'}
-let lang = (()=>{try{return localStorage.getItem('opensync-lang')}catch{return null}})() || norm(navigator.language) || 'en';
+let lang = (()=>{try{return localStorage.getItem('foldferry-lang')}catch{return null}})() || norm(navigator.language) || 'en';
 function t(s, v){let o=lang==='zh-CN'?s:((L[lang]||{})[s]??s);if(v)o=o.replace(/\{(\w+)\}/g,(m,k)=>k in v?v[k]:m);return o}
-function setLang(l){lang=l;try{localStorage.setItem('opensync-lang',l)}catch{};document.documentElement.lang=l;boot()}
+function setLang(l){lang=l;try{localStorage.setItem('foldferry-lang',l)}catch{};document.documentElement.lang=l;boot()}
 document.documentElement.lang = lang;
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -117,7 +117,7 @@ const osLabel={mac:'macOS',windows:'Windows',linux:'Linux'};
 function fmtBytes(n){if(!n)return'0 B';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i?1:0)+' '+u[i]}
 function ago(ts){const s=(Date.now()-new Date(ts))/1000;if(s<90)return t('刚刚');if(s<3600)return t('{n} 分钟前',{n:Math.floor(s/60)});if(s<86400)return t('{n} 小时前',{n:Math.floor(s/3600)});return t('{n} 天前',{n:Math.floor(s/86400)})}
 const langSel = () => `<select class="lang" title="${t('语言')}" onchange="setLang(this.value)">${[['zh-CN','简体中文'],['zh-TW','繁體中文'],['en','English']].map(([c,n])=>`<option value="${c}" ${c===lang?'selected':''}>${n}</option>`).join('')}</select>`;
-const header = () => `<div class="top"><div class="brand"><div class="logo">⇅</div>${esc(info.name||'OpenSync')}</div><div class="row">${langSel()}${me?`<span class="muted">${esc(me.user.username)}</span><button class="btn sm" onclick="logout()">${t('退出')}</button>`:''}</div></div>`;
+const header = () => `<div class="top"><div class="brand"><div class="logo">⇅</div>${esc(info.name||'FoldFerry')}</div><div class="row">${langSel()}${me?`<span class="muted">${esc(me.user.username)}</span><button class="btn sm" onclick="logout()">${t('退出')}</button>`:''}</div></div>`;
 
 function form(title, sub, fields, btn, onsubmit, extra='') {
   app.innerHTML = header() + `<div class="card center"><h1>${title}</h1><p class="muted">${sub}</p><form id="f">${fields.map(f=>`<label>${f[1]}</label><input name="${f[0]}" type="${f[2]||'text'}" ${f[3]||''} required>`).join('')}<button class="btn primary block big">${btn}</button><div class="err" id="err"></div></form>${extra}</div>`;
@@ -129,10 +129,10 @@ async function downloadsBlock(link) {
   let dl = {}; try { dl = await api('GET', '/downloads'); } catch {}
   const os = osName(), mine = dl[os];
   const others = ['mac','windows','linux'].filter(o=>o!==os&&dl[o]).map(o=>`<a href="${esc(dl[o].url)}">${osLabel[o]}</a>`).join(' · ');
-  const deep = 'opensync://join?link=' + encodeURIComponent(link);
+  const deep = 'foldferry://join?link=' + encodeURIComponent(link);
   return `<div class="steps">
-    <div class="step"><div><b>${t('下载并安装 OpenSync')}</b><div class="row" style="margin-top:8px">${mine?`<a class="btn primary big" href="${esc(mine.url)}">${t('下载 {os} 版',{os:osLabel[os]})}${mine.size?' · '+fmtBytes(mine.size):''}</a>`:`<span class="muted">${t('管理员尚未上传 {os} 安装包',{os:osLabel[os]})}</span>`}</div>${others?`<div class="small muted" style="margin-top:6px">${t('其它系统：')}${others}</div>`:''}</div></div>
-    <div class="step"><div><b>${t('复制连接链接，然后打开 OpenSync')}</b><div class="muted small">${t('客户端会自动识别剪贴板里的链接，只需点击“连接”。')}</div><div class="link" style="margin-top:8px"><span>${esc(link)}</span><button class="btn sm primary" onclick="copy('${esc(link)}')">${t('复制')}</button></div><div class="row" style="margin-top:10px"><a class="btn" href="${esc(deep)}">${t('已安装？直接在 OpenSync 中打开')}</a></div></div></div>
+    <div class="step"><div><b>${t('下载并安装 FoldFerry')}</b><div class="row" style="margin-top:8px">${mine?`<a class="btn primary big" href="${esc(mine.url)}">${t('下载 {os} 版',{os:osLabel[os]})}${mine.size?' · '+fmtBytes(mine.size):''}</a>`:`<span class="muted">${t('管理员尚未上传 {os} 安装包',{os:osLabel[os]})}</span>`}</div>${others?`<div class="small muted" style="margin-top:6px">${t('其它系统：')}${others}</div>`:''}</div></div>
+    <div class="step"><div><b>${t('复制连接链接，然后打开 FoldFerry')}</b><div class="muted small">${t('客户端会自动识别剪贴板里的链接，只需点击“连接”。')}</div><div class="link" style="margin-top:8px"><span>${esc(link)}</span><button class="btn sm primary" onclick="copy('${esc(link)}')">${t('复制')}</button></div><div class="row" style="margin-top:10px"><a class="btn" href="${esc(deep)}">${t('已安装？直接在 FoldFerry 中打开')}</a></div></div></div>
     <div class="step"><div><b>${t('完成')}</b><div class="muted small">${t('这台电脑会自动加入你的账号，并开始同步你的所有空间。')}</div></div></div>
   </div>`;
 }
@@ -153,7 +153,7 @@ async function pageInvite(code) {
 }
 
 async function pageSetup() {
-  form(t('欢迎使用 OpenSync Hub'), t('这是一台全新的私有同步服务器。创建管理员账号即可开始，之后所有设置都可以在网页里完成。'),
+  form(t('欢迎使用 FoldFerry Hub'), t('这是一台全新的私有同步服务器。创建管理员账号即可开始，之后所有设置都可以在网页里完成。'),
     [['username',t('管理员用户名'),'text','autocomplete="username"'],['password',t('密码（至少 6 位）'),'password','autocomplete="new-password"']], t('完成初始化'),
     async v => { await api('POST','/setup',v); await boot(); });
 }
@@ -178,7 +178,7 @@ async function pageDash() {
     body = `<div class="card"><h2>${t('我的设备')} · ${st.devices.length}</h2><div class="list">${st.devices.map(d=>`<div><div><span class="dot ${d.online?'on':''}"></span><b>${esc(d.name)}</b> <span class="muted small">${esc(d.platform||'')} · ${d.online?t('在线'):t('最后在线 {when}',{when:ago(d.lastSeen)})}</span></div><button class="btn sm danger" onclick="removeDevice('${d.id}','${esc(d.name)}')">${t('移除')}</button></div>`).join('')||`<div class="muted">${t('暂无设备')}</div>`}</div><p class="small muted">${t('移除后，该设备会立即与其它设备断开，不再收到任何更新（本地已有文件不会被删除）。')}</p></div>`;
   } else if (tab === 'spaces') {
     const dn = Object.fromEntries(st.devices.map(d=>[d.id,d.name]));
-    body = `<div class="card"><h2>${t('同步空间')} · ${st.spaces.length}</h2><div class="list">${st.spaces.map(s=>`<div><div><b>${esc(s.name)}</b><div class="small muted">${s.members.map(m=>esc(dn[m.deviceId]||'?')+(m.status==='joined'?'':t('（待加入）'))).join(', ')||t('暂无设备')}</div></div><span class="small muted">${t('历史版本 {n} 天',{n:s.versioningDays})}</span></div>`).join('')||`<div class="muted">${t('还没有同步空间。在任意一台电脑的 OpenSync 中拖入文件夹即可创建。')}</div>`}</div></div>`;
+    body = `<div class="card"><h2>${t('同步空间')} · ${st.spaces.length}</h2><div class="list">${st.spaces.map(s=>`<div><div><b>${esc(s.name)}</b><div class="small muted">${s.members.map(m=>esc(dn[m.deviceId]||'?')+(m.status==='joined'?'':t('（待加入）'))).join(', ')||t('暂无设备')}</div></div><span class="small muted">${t('历史版本 {n} 天',{n:s.versioningDays})}</span></div>`).join('')||`<div class="muted">${t('还没有同步空间。在任意一台电脑的 FoldFerry 中拖入文件夹即可创建。')}</div>`}</div></div>`;
   } else if (tab === 'admin') {
     const o = await api('GET', '/admin/overview'), s = o.stats;
     body = `<div class="card"><h2>${t('运行状态')}</h2><div class="grid">
@@ -207,7 +207,7 @@ async function logout(){await api('POST','/auth/logout');me=null;history.replace
 
 async function boot() {
   info = await api('GET', '/hub/info');
-  document.title = info.name + ' · OpenSync';
+  document.title = info.name + ' · FoldFerry';
   const m = location.pathname.match(/^\/(j|i)\/([A-Za-z0-9]+)/);
   if (m && m[1] === 'j') return pageJoin(m[2]);
   if (info.needsSetup) return pageSetup();

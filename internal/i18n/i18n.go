@@ -84,7 +84,7 @@ func FromAcceptLanguage(h string) string {
 
 // Detect returns the operating system's UI language.
 func Detect() string {
-	for _, k := range []string{"OPENSYNC_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
+	for _, k := range []string{"FOLDFERRY_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(k); v != "" && v != "C" && v != "POSIX" && !strings.HasPrefix(v, "C.") {
 			return Normalize(v)
 		}

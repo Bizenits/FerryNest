@@ -80,7 +80,7 @@ func (a *Agent) networkOptions(n *hub.NetworkView) stclient.Obj {
 			disco = append(disco, "default")
 			stun = append(stun, "default")
 		}
-		if devFlag("OPENSYNC_DEV_RELAY_ONLY") { // testing: force traffic through the hub relay
+		if devFlag("FOLDFERRY_DEV_RELAY_ONLY") { // testing: force traffic through the hub relay
 			listen = append([]string{}, n.Relays...)
 		}
 	}
@@ -88,9 +88,9 @@ func (a *Agent) networkOptions(n *hub.NetworkView) stclient.Obj {
 		"listenAddresses":       listen,
 		"globalAnnounceServers": disco,
 		"globalAnnounceEnabled": len(disco) > 0,
-		"localAnnounceEnabled":  !devFlag("OPENSYNC_DEV_NO_LOCAL") && !devFlag("OPENSYNC_DEV_RELAY_ONLY"),
+		"localAnnounceEnabled":  !devFlag("FOLDFERRY_DEV_NO_LOCAL") && !devFlag("FOLDFERRY_DEV_RELAY_ONLY"),
 		"relaysEnabled":         relays,
-		"natEnabled":            !devFlag("OPENSYNC_DEV_RELAY_ONLY"),
+		"natEnabled":            !devFlag("FOLDFERRY_DEV_RELAY_ONLY"),
 		"stunServers":           stun,
 		"maxSendKbps":           send,
 		"maxRecvKbps":           recv,
@@ -323,7 +323,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 
 func writeIgnoreFile(dir string, lines []string) error {
 	p := filepath.Join(dir, ".stignore")
-	content := "// Managed by OpenSync (由 OpenSync 管理): edit ignore rules in the OpenSync app.\n" + strings.Join(lines, "\n") + "\n"
+	content := "// Managed by FoldFerry (由 FoldFerry 管理): edit ignore rules in the FoldFerry app.\n" + strings.Join(lines, "\n") + "\n"
 	if b, err := os.ReadFile(p); err == nil && string(b) == content {
 		return nil
 	}
@@ -435,7 +435,7 @@ func (a *Agent) startMarkJoined(spaceID, mode string) {
 }
 
 // chooseDefaultPath returns <root>/<name>, avoiding non-empty folders that
-// are not already OpenSync/Syncthing folders.
+// are not already FoldFerry/Syncthing folders.
 func chooseDefaultPath(root, name string) string {
 	safe := strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`/\:*?"<>|`, r) {

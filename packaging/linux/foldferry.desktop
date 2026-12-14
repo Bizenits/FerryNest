@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=OpenSync
+Name=FoldFerry
 GenericName=Folder Sync
 Comment=多设备文件夹自动同步
-Exec=/opt/opensync/opensync %u
-Icon=opensync
+Exec=/opt/foldferry/foldferry %u
+Icon=foldferry
 Terminal=false
 Categories=Network;FileTransfer;Utility;
-MimeType=x-scheme-handler/opensync;
-StartupWMClass=OpenSync
+MimeType=x-scheme-handler/foldferry;
+StartupWMClass=FoldFerry

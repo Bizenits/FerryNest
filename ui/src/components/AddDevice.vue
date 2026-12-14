@@ -22,8 +22,8 @@ onMounted(async () => {
       <button class="btn primary sm" :disabled="!link" @click="copyText(link)"><Icon name="copy" :size="14" /> {{ t('复制') }}</button>
     </div>
     <ol class="steps">
-      <li><b>{{ t('在新电脑上打开链接') }}</b>{{ t('：没装 OpenSync 的话，网页会按系统给出下载按钮。') }}</li>
-      <li><b>{{ t('安装并打开 OpenSync') }}</b>{{ t('：它会自动识别剪贴板里的链接，点一下「连接」。') }}</li>
+      <li><b>{{ t('在新电脑上打开链接') }}</b>{{ t('：没装 FoldFerry 的话，网页会按系统给出下载按钮。') }}</li>
+      <li><b>{{ t('安装并打开 FoldFerry') }}</b>{{ t('：它会自动识别剪贴板里的链接，点一下「连接」。') }}</li>
       <li><b>{{ t('完成') }}</b>{{ t('：你所有的同步空间会自动出现在新电脑上并开始同步。') }}</li>
     </ol>
     <template #footer><button class="btn" @click="emit('close')">{{ t('完成') }}</button></template>

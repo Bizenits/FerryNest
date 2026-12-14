@@ -8,6 +8,6 @@ What a user does: open a connection link on a new computer and click Connect; dr
 
 It also exposes an MCP server, so coding agents can call `wait_for_sync` before running something on another machine. Every permission upgrade or pairing goes through an approval dialog in the app.
 
-Core is free; a one-time Pro license is planned. Feedback on the architecture and the trust model is very welcome.
+It is free during the public beta. Feedback on the architecture and the trust model is very welcome.
 
 <repo link>

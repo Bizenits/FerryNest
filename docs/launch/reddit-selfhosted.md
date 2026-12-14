@@ -18,9 +18,9 @@ I love Syncthing's engine but never managed to get my family to use it: device I
 - File history and a conflict center with one-click restore
 - **In-place migration from an existing Syncthing**: no re-download, old folders get paused so two engines never touch the same files, and a second computer recognizes the same folder
 - MCP server so AI agents (Claude Code etc.) can check status, wait until files reached another machine, or create spaces, always behind a one-click approval dialog
-- `docker run -d --network host -v foldferry:/data ghcr.io/bizenits/opensync-hub`
+- `docker run -d --network host -v foldferry:/data ghcr.io/bizenits/foldferry-hub`
 
-**Pricing:** the core is free. I plan a one-time Pro license (unlimited devices, multi-user, selective sync, an encrypted always-on copy on your hub). No subscription cloud storage.
+**Pricing:** everything is free during the public beta, with no limits on computers or spaces. If you want to support it, pay what you like; supporters get Pro free if it ever launches.
 
 Links: <repo> · <docs>
 

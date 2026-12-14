@@ -1,4 +1,4 @@
-# OpenSync build entry points. Requires Go 1.26+ and Node 20+.
+# FoldFerry build entry points. Requires Go 1.26+ and Node 20+.
 VERSION ?= 1.0.0
 LDFLAGS := -s -w -X main.version=$(VERSION) -X github.com/opensync/opensync/internal/hub.Version=$(VERSION)
 GO ?= go
@@ -13,15 +13,15 @@ ui:
 	cd ui && npm ci --no-audit --no-fund && node scripts/i18n-check.mjs && npx vite build
 
 hub:
-	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o build/opensync-hub ./cmd/opensync-hub
+	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o build/foldferry-hub ./cmd/foldferry-hub
 
 # headless client (no GUI dependencies) – servers, NAS, CI
 client:
-	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o build/opensync ./cmd/opensync
+	CGO_ENABLED=0 $(GO) build -ldflags "$(LDFLAGS)" -o build/foldferry ./cmd/foldferry
 
 # desktop app for the host platform (window + tray)
 desktop:
-	CGO_ENABLED=0 $(GO) build -tags desktop,purego,production -ldflags "$(LDFLAGS)" -o build/opensync-desktop ./cmd/opensync
+	CGO_ENABLED=0 $(GO) build -tags desktop,purego,production -ldflags "$(LDFLAGS)" -o build/foldferry-desktop ./cmd/foldferry
 
 engine:
 	scripts/fetch-engine.sh $(HOST_OS) $(HOST_ARCH)

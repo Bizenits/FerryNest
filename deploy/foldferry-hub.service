@@ -1,20 +1,20 @@
 [Unit]
-Description=OpenSync Hub
+Description=FoldFerry Hub
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=opensync
-Group=opensync
-EnvironmentFile=-/etc/opensync-hub.env
-ExecStart=/usr/local/bin/opensync-hub --data /var/lib/opensync-hub
+User=foldferry
+Group=foldferry
+EnvironmentFile=-/etc/foldferry-hub.env
+ExecStart=/usr/local/bin/foldferry-hub --data /var/lib/foldferry-hub
 Restart=on-failure
 RestartSec=3
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/opensync-hub
+ReadWritePaths=/var/lib/foldferry-hub
 PrivateTmp=true
 
 [Install]

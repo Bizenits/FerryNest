@@ -18,13 +18,13 @@ curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install
 curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo DOMAIN=sync.example.com bash
 ```
 
-脚本会完成：安装二进制 → 创建 `opensync` 系统用户与 systemd 服务 → 下载三端客户端安装包到 `/var/lib/opensync-hub/downloads`（Hub 网页的“下载”按钮直接可用）→ 放行 ufw/firewalld 端口 → 打印访问地址。
+脚本会完成：安装二进制 → 创建 `foldferry` 系统用户与 systemd 服务 → 下载三端客户端安装包到 `/var/lib/foldferry-hub/downloads`（Hub 网页的“下载”按钮直接可用）→ 放行 ufw/firewalld 端口 → 打印访问地址。
 
 ## 方式二：Docker
 
 ```bash
-docker run -d --name opensync-hub --restart unless-stopped \
-  --network host -v /opt/opensync:/data ghcr.io/bizenits/opensync-hub:latest
+docker run -d --name foldferry-hub --restart unless-stopped \
+  --network host -v /opt/foldferry:/data ghcr.io/bizenits/foldferry-hub:latest
 ```
 
 或使用 `deploy/docker-compose.yml`：
@@ -33,12 +33,12 @@ docker run -d --name opensync-hub --restart unless-stopped \
 cd deploy && docker compose up -d
 ```
 
-> 推荐 `--network host`：中继和 STUN 需要看到客户端的真实公网地址，打洞效果最好。若必须使用端口映射，请映射 `8080/tcp 8443/tcp 22067/tcp 3478/udp 3479/udp`，并设置 `OPENSYNC_PUBLIC_IP=<服务器公网IP>`。
+> 推荐 `--network host`：中继和 STUN 需要看到客户端的真实公网地址，打洞效果最好。若必须使用端口映射，请映射 `8080/tcp 8443/tcp 22067/tcp 3478/udp 3479/udp`，并设置 `FOLDFERRY_PUBLIC_IP=<服务器公网IP>`。
 
 ## 方式三：直接运行二进制（任何系统，含 macOS / Windows / NAS）
 
 ```bash
-./opensync-hub --data ./data
+./foldferry-hub --data ./data
 ```
 
 ## 首次初始化
@@ -62,20 +62,20 @@ cd deploy && docker compose up -d
 
 ## 配置项
 
-所有配置都有合理默认值，通常无需设置。可用命令行参数或环境变量（systemd 方式写在 `/etc/opensync-hub.env`）：
+所有配置都有合理默认值，通常无需设置。可用命令行参数或环境变量（systemd 方式写在 `/etc/foldferry-hub.env`）：
 
 | 环境变量 | 参数 | 默认 | 说明 |
 |---|---|---|---|
-| `OPENSYNC_DATA` | `--data` | `./data` | 数据目录 |
-| `OPENSYNC_DOMAIN` | `--domain` | 无 | 自动申请 Let's Encrypt 证书的域名 |
-| `OPENSYNC_HTTP` | `--http` | `:8080` | 网页/API 监听地址（无域名时） |
-| `OPENSYNC_DISCO` | `--disco` | `:8443` | 发现服务 |
-| `OPENSYNC_RELAY` | `--relay` | `:22067` | 中继服务 |
-| `OPENSYNC_STUN` | `--stun` | `:3478` | STUN（同时使用 +1 端口） |
-| `OPENSYNC_PUBLIC_HOST` | `--public-host` | 自动 | 客户端连接 Hub 用的域名/IP，默认取客户端访问时的地址 |
-| `OPENSYNC_PUBLIC_URL` | `--public-url` | 自动 | 生成连接链接用的网址（反向代理时设置） |
-| `OPENSYNC_PUBLIC_IP` | — | 自动 | 公网 IP（端口映射/NAT 后的服务器设置） |
-| `OPENSYNC_DOWNLOAD_BASE` | `--download-base` | 无 | 本地没有安装包时，下载按钮跳转的地址 |
+| `FOLDFERRY_DATA` | `--data` | `./data` | 数据目录 |
+| `FOLDFERRY_DOMAIN` | `--domain` | 无 | 自动申请 Let's Encrypt 证书的域名 |
+| `FOLDFERRY_HTTP` | `--http` | `:8080` | 网页/API 监听地址（无域名时） |
+| `FOLDFERRY_DISCO` | `--disco` | `:8443` | 发现服务 |
+| `FOLDFERRY_RELAY` | `--relay` | `:22067` | 中继服务 |
+| `FOLDFERRY_STUN` | `--stun` | `:3478` | STUN（同时使用 +1 端口） |
+| `FOLDFERRY_PUBLIC_HOST` | `--public-host` | 自动 | 客户端连接 Hub 用的域名/IP，默认取客户端访问时的地址 |
+| `FOLDFERRY_PUBLIC_URL` | `--public-url` | 自动 | 生成连接链接用的网址（反向代理时设置） |
+| `FOLDFERRY_PUBLIC_IP` | — | 自动 | 公网 IP（端口映射/NAT 后的服务器设置） |
+| `FOLDFERRY_DOWNLOAD_BASE` | `--download-base` | 无 | 本地没有安装包时，下载按钮跳转的地址 |
 
 ## 放在反向代理后面（Nginx / Caddy）
 
@@ -109,7 +109,7 @@ Hub 网页的下载按钮会从数据目录下的 `downloads/` 中寻找安装�
 ## 无界面客户端（服务器 / NAS 作为同步节点）
 
 ```bash
-opensync --headless --join https://sync.example.com/j/XXXXXXXX
+foldferry --headless --join https://sync.example.com/j/XXXXXXXX
 ```
 
 管理界面地址会打印在日志中（仅监听 127.0.0.1，远程使用 `ssh -L 8385:127.0.0.1:8385 服务器` 访问）。

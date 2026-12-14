@@ -369,15 +369,15 @@ func Protect(h http.Handler, token string, port int) http.Handler {
 			return
 		}
 		if t := r.URL.Query().Get("token"); t != "" && t == token {
-			http.SetCookie(w, &http.Cookie{Name: "opensync", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, &http.Cookie{Name: "foldferry", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			http.Redirect(w, r, "/", http.StatusFound)
 			return
 		}
-		c, err := r.Cookie("opensync")
+		c, err := r.Cookie("foldferry")
 		if err != nil || c.Value != token {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px">Open the web UI with the link printed by <code>opensync --headless</code> when it started.<br>请使用 <code>opensync --headless</code> 启动时打印的链接打开管理界面。</p>`))
+			_, _ = w.Write([]byte(`<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px">Open the web UI with the link printed by <code>foldferry --headless</code> when it started.<br>请使用 <code>foldferry --headless</code> 启动时打印的链接打开管理界面。</p>`))
 			return
 		}
 		h.ServeHTTP(w, r)
@@ -403,7 +403,7 @@ func DistFS() fs.FS {
 func mcpSetup(a *agent.Agent) map[string]any {
 	exe, err := os.Executable()
 	if err != nil {
-		exe = "opensync"
+		exe = "foldferry"
 	}
 	if r, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = r
@@ -416,12 +416,12 @@ func mcpSetup(a *agent.Agent) map[string]any {
 	if strings.ContainsAny(exe, " \t") {
 		quoted = `"` + exe + `"`
 	}
-	desktop, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{"opensync": map[string]any{"command": exe, "args": args}}}, "", "  ")
+	desktop, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{"foldferry": map[string]any{"command": exe, "args": args}}}, "", "  ")
 	return map[string]any{
 		"level":         a.MCPLevel(),
 		"command":       exe,
 		"args":          args,
-		"claudeCode":    "claude mcp add opensync -- " + quoted + " " + strings.Join(args, " "),
+		"claudeCode":    "claude mcp add foldferry -- " + quoted + " " + strings.Join(args, " "),
 		"claudeDesktop": string(desktop),
 	}
 }

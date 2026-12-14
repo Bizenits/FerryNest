@@ -58,7 +58,7 @@ func TestLoadAndPause(t *testing.T) {
 	if !c2.Folders[0].Paused || !c2.Folders[1].Paused {
 		t.Fatalf("not paused: %+v", c2.Folders)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "config.xml.opensync-backup")); !strings.Contains(string(b), "<paused>false</paused>") {
+	if b, _ := os.ReadFile(filepath.Join(dir, "config.xml.foldferry-backup")); !strings.Contains(string(b), "<paused>false</paused>") {
 		t.Fatal("backup missing")
 	}
 }

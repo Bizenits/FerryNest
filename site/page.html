@@ -283,7 +283,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
         <div class="row"><span class="label" style="color:inherit;opacity:.7">Linux · systemd</span><button id="copy-install" type="button" onclick="copyCmd('install', this)"><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
         <pre id="install"><span class="c">$</span> curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo bash</pre>
         <div class="row" style="margin-top:18px"><span class="label" style="color:inherit;opacity:.7">Docker</span><button id="copy-docker" type="button" onclick="copyCmd('docker', this)"><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
-        <pre id="docker"><span class="c">$</span> docker run -d --name foldferry-hub --network host -v foldferry:/data ghcr.io/bizenits/opensync-hub</pre>
+        <pre id="docker"><span class="c">$</span> docker run -d --name foldferry-hub --network host -v foldferry:/data ghcr.io/bizenits/foldferry-hub</pre>
       </div>
       <div>
         <p class="lead" style="font-size:17px"><span data-l="zh">服务器只负责账号、配对和牵线搭桥，从不保存你的文件。1 核 CPU、256 MB 内存就够。云服务器请放行以下端口：</span><span data-l="en">The hub handles accounts, pairing and introductions. It never stores your files. 1 CPU and 256 MB of RAM are enough. Open these ports on a cloud server:</span></p>
@@ -306,17 +306,18 @@ html[lang="en"] [data-l="en"] { display: revert; }
 <section id="pricing">
   <div class="wrap">
     <span class="label"><span data-l="zh">价格</span><span data-l="en">Pricing</span></span>
-    <h2 style="margin-top:10px"><span data-l="zh">核心功能永久免费</span><span data-l="en">The core is free, for good</span></h2>
+    <h2 style="margin-top:10px"><span data-l="zh">公测期间，全部功能免费</span><span data-l="en">Everything is free during the public beta</span></h2>
+    <p class="lead" style="margin-top:14px"><span data-l="zh">不限电脑数量，不限空间数量，也不需要注册我们的任何账号。我们先把产品做好，再谈收费。</span><span data-l="en">No limit on computers or spaces, and no account with us. We want to get the product right before we charge for anything.</span></p>
     <div class="plans">
-      <div class="plan"><h3><span data-l="zh">免费版</span><span data-l="en">Free</span></h3><div class="price">¥0</div>
+      <div class="plan pro"><h3><span data-l="zh">公测版</span><span data-l="en">Public beta</span></h3><div class="price">¥0</div>
         <ul><li><span data-l="zh">同步、配对、拖入文件夹、历史版本、冲突处理</span><span data-l="en">Sync, pairing, drag-in folders, history, conflicts</span></li>
-          <li><span data-l="zh">最多 3 台电脑</span><span data-l="en">Up to 3 computers</span></li>
-          <li><span data-l="zh">AI 智能体只读接入</span><span data-l="en">Read-only AI agent access</span></li></ul></div>
-      <div class="plan pro"><h3>Pro <span class="soon"><span data-l="zh">即将推出</span><span data-l="en">Soon</span></span></h3><div class="price"><span data-l="zh">一次买断</span><span data-l="en">Pay once</span></div>
-        <ul><li><span data-l="zh">电脑数量不限，家人同事共用一台服务器</span><span data-l="en">Unlimited computers, family and team accounts on one hub</span></li>
-          <li><span data-l="zh">AI 智能体完整管理、选择性同步</span><span data-l="en">Full AI agent management, selective sync</span></li>
-          <li><span data-l="zh">服务器加密常在线副本：另一台电脑关机也能同步</span><span data-l="en">Encrypted always-on copy on your hub, so syncing works while other computers are off</span></li>
-          <li><span data-l="zh">含一年更新，之后可选续费</span><span data-l="en">One year of updates included, renew if you like</span></li></ul></div>
+          <li><span data-l="zh">从 Syncthing 一键迁移</span><span data-l="en">One-click migration from Syncthing</span></li>
+          <li><span data-l="zh">AI 智能体（MCP）完整接入</span><span data-l="en">Full AI agent (MCP) access</span></li>
+          <li><span data-l="zh">电脑和空间数量不限</span><span data-l="en">Unlimited computers and spaces</span></li></ul></div>
+      <div class="plan"><h3><span data-l="zh">早期支持者</span><span data-l="en">Early supporter</span></h3><div class="price"><span data-l="zh">随意赞助</span><span data-l="en">Pay what you like</span></div>
+        <ul><li><span data-l="zh">帮助我们持续更新，比如买签名证书、做手机版</span><span data-l="en">Funds continued updates, such as code signing and a phone app</span></li>
+          <li><span data-l="zh">将来推出 Pro 时，赞助者免费获得</span><span data-l="en">Supporters get Pro for free when it launches</span></li>
+          <li><span data-l="zh">名字可以出现在致谢名单里（自愿）</span><span data-l="en">Optional name in the credits</span></li></ul></div>
     </div>
   </div>
 </section>

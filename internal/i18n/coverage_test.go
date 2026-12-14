@@ -16,7 +16,8 @@ import (
 
 // Strings containing Chinese that are not user facing messages.
 var notMessages = map[string]bool{
-	"由 OpenSync 管理": true, // marker used to detect our own .stignore files
+	"由 FoldFerry 管理": true, // marker used to detect our own .stignore files
+	"由 OpenSync 管理":  true, // pre-rename marker
 }
 
 func hasCJK(s string) bool {
@@ -44,7 +45,7 @@ func sourceStrings(t *testing.T) []string {
 			}
 			ast.Inspect(f, func(n ast.Node) bool {
 				if bl, ok := n.(*ast.BasicLit); ok && bl.Kind == token.STRING {
-					if s, err := strconv.Unquote(bl.Value); err == nil && hasCJK(s) && !notMessages[s] && !strings.Contains(s, "Managed by OpenSync") && !strings.Contains(s, "Open the web UI") {
+					if s, err := strconv.Unquote(bl.Value); err == nil && hasCJK(s) && !notMessages[s] && !strings.Contains(s, "Managed by FoldFerry") && !strings.Contains(s, "Open the web UI") {
 						set[s] = true
 					}
 				}

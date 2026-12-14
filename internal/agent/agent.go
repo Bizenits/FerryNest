@@ -1,4 +1,4 @@
-// Package agent is the OpenSync client core: it supervises the Syncthing
+// Package agent is the FoldFerry client core: it supervises the Syncthing
 // engine, follows the desired state published by the hub and translates it
 // into engine configuration, and aggregates status for the UI.
 package agent
@@ -126,7 +126,7 @@ func New(version, dir string, shell Shell) (*Agent, error) {
 		cfg.GUIPassword = randHex(8)
 		changed = true
 	}
-	if p := os.Getenv("OPENSYNC_LISTEN_PORT"); p != "" {
+	if p := os.Getenv("FOLDFERRY_LISTEN_PORT"); p != "" {
 		cfg.ListenPort, _ = strconv.Atoi(p)
 	} else if cfg.ListenPort == 0 {
 		cfg.ListenPort = pickListenPort()
@@ -231,7 +231,7 @@ func (a *Agent) engineWatcher(ctx context.Context) {
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
 		s, err := st.Status(c)
 		v, _ := st.Version(c)
-		_ = st.PatchGUI(c, stclient.Obj{"user": "opensync", "password": a.cfg.GUIPassword})
+		_ = st.PatchGUI(c, stclient.Obj{"user": "foldferry", "password": a.cfg.GUIPassword})
 		cancel()
 		if err != nil {
 			log.Printf("engine status: %v", err)
@@ -371,7 +371,7 @@ func (a *Agent) handleRevoked() {
 	a.save()
 	a.mu.Unlock()
 	a.Kick()
-	a.shell.Notify("OpenSync", a.T("此电脑已从账号中移除，同步已停止（本地文件保留）。"))
+	a.shell.Notify("FoldFerry", a.T("此电脑已从账号中移除，同步已停止（本地文件保留）。"))
 }
 
 func (a *Agent) heartbeatLoop(ctx context.Context) {
@@ -520,7 +520,7 @@ func overallText(lang string, o Overall) string {
 	case "starting":
 		return i18n.T(lang, "正在启动…")
 	}
-	return "OpenSync"
+	return "FoldFerry"
 }
 
 func humanBytes(n int64) string {
@@ -692,7 +692,7 @@ func (a *Agent) SetPendingDrop(paths []string) {
 	a.mu.Unlock()
 }
 
-// SetPendingLink is called when the app is opened via opensync:// link.
+// SetPendingLink is called when the app is opened via foldferry:// link.
 func (a *Agent) SetPendingLink(link string) {
 	a.mu.Lock()
 	a.pendingLink = link

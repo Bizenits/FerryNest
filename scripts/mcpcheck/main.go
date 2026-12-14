@@ -1,8 +1,8 @@
-// mcpcheck drives the real `opensync mcp` server like an AI agent would.
+// mcpcheck drives the real `foldferry mcp` server like an AI agent would.
 // Used by scripts/e2e.sh:
 //
-//	mcpcheck flow <opensync-binary> <config-dir> <new-project-dir>
-//	mcpcheck join <opensync-binary> <config-dir> <connection-link>
+//	mcpcheck flow <foldferry-binary> <config-dir> <new-project-dir>
+//	mcpcheck join <foldferry-binary> <config-dir> <connection-link>
 package main
 
 import (

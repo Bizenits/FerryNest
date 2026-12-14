@@ -1,13 +1,13 @@
 # API 参考
 
-OpenSync 有两套 HTTP API：
+FoldFerry 有两套 HTTP API：
 
 | | Hub API | 客户端本地 API |
 |---|---|---|
-| 谁提供 | `opensync-hub`（服务端） | 每台电脑上的 OpenSync 客户端 |
+| 谁提供 | `foldferry-hub`（服务端） | 每台电脑上的 FoldFerry 客户端 |
 | 地址 | `http(s)://<hub>/api/v1` | 桌面版：进程内（无端口）；无界面版：`http://127.0.0.1:8385/api` |
 | 作用域 | 账号级元数据：设备、空间、成员、连接链接 | 本机：同步状态、本地路径、历史版本、冲突、设置 |
-| 认证 | `Authorization: Bearer <令牌>` 或网页会话 Cookie | 无界面版：Cookie `opensync=<headless-token>` |
+| 认证 | `Authorization: Bearer <令牌>` 或网页会话 Cookie | 无界面版：Cookie `foldferry=<headless-token>` |
 | 能否读写文件内容 | 否（Hub 永远不接触文件） | 否（只管理同步，文件请直接读写磁盘） |
 
 所有响应都是 JSON。出错时返回 `{"error": "面向用户的提示"}`（语言由请求头 `Accept-Language` 决定：简体中文、繁體中文或英文，其它语言回退为英文），并附带相应的 HTTP 状态码（400 参数错误、401 未登录或设备已被移除、403 无权限、404 不存在、409 冲突）。
@@ -22,7 +22,7 @@ OpenSync 有两套 HTTP API：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/hub/info` | `{product:"opensync-hub", name, version, needsSetup, registration, hubId}` |
+| GET | `/hub/info` | `{product:"foldferry-hub", name, version, needsSetup, registration, hubId}` |
 | POST | `/setup` | 首次初始化管理员。`{username, password, device?}` → `LoginResponse`；已初始化时返回 409 |
 | POST | `/auth/register` | `{username, password, invite?, device?}` → `LoginResponse`。注册策略为 `invite` 时必须带有效邀请码 |
 | POST | `/auth/login` | `{username, password, device?}` → `LoginResponse` |
@@ -148,7 +148,7 @@ OpenSync 有两套 HTTP API：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/connect` | `{link}`：连接链接、邀请链接、`opensync://` 或服务器地址。连接链接会一步完成，返回 `{done: true}`；否则返回 `{step: "setup"|"login"|"register", hubUrl, hubName, invite?}` |
+| POST | `/connect` | `{link}`：连接链接、邀请链接、`foldferry://` 或服务器地址。连接链接会一步完成，返回 `{done: true}`；否则返回 `{step: "setup"|"login"|"register", hubUrl, hubName, invite?}` |
 | POST | `/connect/account` | `{step, hubUrl, username, password, invite?}` |
 | POST | `/logout` | 断开本机（从账号移除，本地文件保留） |
 | POST | `/link` | 生成连接链接 |
@@ -190,7 +190,7 @@ OpenSync 有两套 HTTP API：
 
 ### 智能体控制端点
 
-客户端运行时会在 `127.0.0.1` 的随机端口开放控制端点，地址和令牌写在 `<配置目录>/control.json`（权限 0600），供 `opensync mcp` 使用。请求需要带 `Authorization: Bearer <token>`。它暴露的是上面本地 API 的一个**白名单子集**，并且受「设置 → 智能体（MCP）」中的权限档位约束：
+客户端运行时会在 `127.0.0.1` 的随机端口开放控制端点，地址和令牌写在 `<配置目录>/control.json`（权限 0600），供 `foldferry mcp` 使用。请求需要带 `Authorization: Bearer <token>`。它暴露的是上面本地 API 的一个**白名单子集**，并且受「设置 → 智能体（MCP）」中的权限档位约束：
 
 | 档位 | 允许 |
 |---|---|
@@ -200,4 +200,4 @@ OpenSync 有两套 HTTP API：
 
 此外，`POST /api/agent/join {link}`（智能体配对）在任何档位都可以调用，但每次都必须由用户在弹窗中确认。
 
-可管理档位下的修改每分钟最多 30 次；每次修改都写入文件动态（`dir: "agent"`，描述取自 `X-OpenSync-Action` 请求头），并发送通知。
+可管理档位下的修改每分钟最多 30 次；每次修改都写入文件动态（`dir: "agent"`，描述取自 `X-FoldFerry-Action` 请求头），并发送通知。

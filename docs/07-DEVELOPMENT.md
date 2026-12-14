@@ -33,12 +33,12 @@ cd ui && npx vite --port 5173      # 修改 vite.config.ts 中的代理端口指
 
 | 变量 | 作用 |
 |---|---|
-| `OPENSYNC_HOME` | 客户端配置目录 |
-| `OPENSYNC_ENGINE` | 指定 Syncthing 可执行文件 |
-| `OPENSYNC_ENGINE_LOG=1` | 把引擎日志输出到终端 |
-| `OPENSYNC_LISTEN_PORT` | 引擎同步端口（同一台机器跑多个客户端时使用） |
-| `OPENSYNC_DEV_NO_LOCAL=1` | 关闭局域网发现，强制通过 Hub 发现 |
-| `OPENSYNC_DEV_RELAY_ONLY=1` | 只监听中继地址，强制走中继 |
+| `FOLDFERRY_HOME` | 客户端配置目录 |
+| `FOLDFERRY_ENGINE` | 指定 Syncthing 可执行文件 |
+| `FOLDFERRY_ENGINE_LOG=1` | 把引擎日志输出到终端 |
+| `FOLDFERRY_LISTEN_PORT` | 引擎同步端口（同一台机器跑多个客户端时使用） |
+| `FOLDFERRY_DEV_NO_LOCAL=1` | 关闭局域网发现，强制通过 Hub 发现 |
+| `FOLDFERRY_DEV_RELAY_ONLY=1` | 只监听中继地址，强制走中继 |
 
 ## 多语言
 
@@ -52,10 +52,10 @@ cd ui && npx vite --port 5173      # 修改 vite.config.ts 中的代理端口指
 
 ```bash
 # 先在客户端「设置 → 智能体（MCP）」中开启，然后：
-npx @modelcontextprotocol/inspector build/opensync mcp --config-dir <配置目录>
+npx @modelcontextprotocol/inspector build/foldferry mcp --config-dir <配置目录>
 ```
 
-E2E 中的 `scripts/mcpcheck` 用官方 Go SDK 启动 `opensync mcp` 子进程，模拟智能体完成“建空间 → 等待同步 → 查看动态”的流程。
+E2E 中的 `scripts/mcpcheck` 用官方 Go SDK 启动 `foldferry mcp` 子进程，模拟智能体完成“建空间 → 等待同步 → 查看动态”的流程。
 
 ## 升级 Syncthing 引擎
 
@@ -63,7 +63,7 @@ E2E 中的 `scripts/mcpcheck` 用官方 Go SDK 启动 `opensync mcp` 子进程�
 2. 运行 `make engine e2e e2e-relay`。
 3. 跑一遍 QA 清单的 B、D 部分。
 
-OpenSync 只通过 REST API 与引擎交互，并且只修改自己管理的配置字段，其余字段保留引擎的默认值，因此对上游版本变化不敏感。
+FoldFerry 只通过 REST API 与引擎交互，并且只修改自己管理的配置字段，其余字段保留引擎的默认值，因此对上游版本变化不敏感。
 
 ## 发布
 

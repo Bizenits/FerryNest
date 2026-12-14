@@ -77,7 +77,7 @@ function onDragOver(e: DragEvent) {
       <div class="brand">
         <div class="logo">⇅</div>
         <div class="grow">
-          <div class="name ellipsis">{{ s.account.hubName || 'OpenSync' }}</div>
+          <div class="name ellipsis">{{ s.account.hubName || 'FoldFerry' }}</div>
           <div class="small muted ellipsis">{{ s.account.username }} · {{ s.me.name }}</div>
         </div>
       </div>

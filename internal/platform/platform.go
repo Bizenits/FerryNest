@@ -34,16 +34,27 @@ func DeviceName() string {
 	return h
 }
 
-// ConfigDir is where OpenSync keeps its state.
+// ConfigDir is where FoldFerry keeps its state.
 func ConfigDir() string {
-	if v := os.Getenv("OPENSYNC_HOME"); v != "" {
+	if v := os.Getenv("FOLDFERRY_HOME"); v != "" {
 		return v
 	}
 	d, err := os.UserConfigDir()
 	if err != nil {
 		d = filepath.Join(HomeDir(), ".config")
 	}
-	return filepath.Join(d, "OpenSync")
+	dir := filepath.Join(d, "FoldFerry")
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		if old := filepath.Join(d, "OpenSync"); dirExists(old) {
+			_ = os.Rename(old, dir) // product was renamed from OpenSync
+		}
+	}
+	return dir
+}
+
+func dirExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir()
 }
 
 func HomeDir() string {
@@ -55,7 +66,7 @@ func HomeDir() string {
 }
 
 // DefaultSyncRoot is where spaces joined from other devices land.
-func DefaultSyncRoot() string { return filepath.Join(HomeDir(), "OpenSync") }
+func DefaultSyncRoot() string { return filepath.Join(HomeDir(), "FoldFerry") }
 
 // Open opens a folder or URL with the system default application.
 func Open(target string) error {

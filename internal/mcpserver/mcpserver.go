@@ -1,6 +1,6 @@
-// Package mcpserver implements `opensync mcp`: a Model Context Protocol
+// Package mcpserver implements `foldferry mcp`: a Model Context Protocol
 // server (stdio) that lets AI agents such as Claude Code query and manage
-// OpenSync on this computer. It is a thin, stateless bridge to the running
+// FoldFerry on this computer. It is a thin, stateless bridge to the running
 // client's loopback control endpoint, which enforces the user's chosen
 // permission level (off / read / manage) and records every change.
 package mcpserver
@@ -26,20 +26,20 @@ import (
 	"github.com/opensync/opensync/internal/control"
 )
 
-const instructions = `OpenSync keeps folders ("spaces") in sync across the user's computers, peer to peer.
+const instructions = `FoldFerry keeps folders ("spaces") in sync across the user's computers, peer to peer.
 Use these tools to check sync status, find where a space lives on this computer, wait until
 changes have reached other computers (wait_for_sync), recover old file versions and manage spaces.
 To read or write file contents, use the local path from list_spaces/locate_path with your normal
-file tools: OpenSync syncs whatever is on disk. Tools never delete files. If a tool reports that
-OpenSync asks the user to approve the first use and any management action with one click in its window;
+file tools: FoldFerry syncs whatever is on disk. Tools never delete files. If a tool reports that
+FoldFerry asks the user to approve the first use and any management action with one click in its window;
 if a tool reports the user declined, tell the user instead of retrying. To add a NEW computer to the user's
 account, use join_with_link with a link from create_connection_link (run on an already connected computer).`
 
-// Bridge talks to the running OpenSync client.
+// Bridge talks to the running FoldFerry client.
 type Bridge struct {
 	Dir     string
 	Version string
-	// Launch starts the OpenSync app in the background when it is not
+	// Launch starts the FoldFerry app in the background when it is not
 	// running (nil disables auto start).
 	Launch func() error
 
@@ -55,7 +55,7 @@ func (b *Bridge) client() *http.Client {
 	return b.HTTP
 }
 
-var errNotRunning = errors.New("OpenSync is not running on this computer. Ask the user to open the OpenSync app, then retry.")
+var errNotRunning = errors.New("FoldFerry is not running on this computer. Ask the user to open the FoldFerry app, then retry.")
 
 // connect locates (and if needed starts) the running client.
 func (b *Bridge) connect(ctx context.Context) (*control.Info, error) {
@@ -91,7 +91,7 @@ func (b *Bridge) connect(ctx context.Context) (*control.Info, error) {
 		return nil, err
 	}
 	if lerr := b.Launch(); lerr != nil {
-		return nil, fmt.Errorf("OpenSync is not running and could not be started automatically: %v", lerr)
+		return nil, fmt.Errorf("FoldFerry is not running and could not be started automatically: %v", lerr)
 	}
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
@@ -105,7 +105,7 @@ func (b *Bridge) connect(ctx context.Context) (*control.Info, error) {
 			return info, nil
 		}
 	}
-	return nil, errors.New("Started OpenSync but it was not ready within 30 seconds. Ask the user to open OpenSync.")
+	return nil, errors.New("Started FoldFerry but it was not ready within 30 seconds. Ask the user to open FoldFerry.")
 }
 
 // call performs a request against the control endpoint. action is a human
@@ -129,7 +129,7 @@ func (b *Bridge) call(ctx context.Context, method, path string, in, out any, act
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if action != "" {
-		req.Header.Set("X-OpenSync-Action", url.PathEscape(action))
+		req.Header.Set("X-FoldFerry-Action", url.PathEscape(action))
 	}
 	resp, err := b.client().Do(req)
 	if err != nil {
@@ -143,7 +143,7 @@ func (b *Bridge) call(ctx context.Context, method, path string, in, out any, act
 		}
 		_ = json.NewDecoder(resp.Body).Decode(&e)
 		if e.Error == "" {
-			e.Error = fmt.Sprintf("OpenSync returned HTTP %d", resp.StatusCode)
+			e.Error = fmt.Sprintf("FoldFerry returned HTTP %d", resp.StatusCode)
 		}
 		return errors.New(e.Error)
 	}
@@ -159,7 +159,7 @@ func (b *Bridge) state(ctx context.Context) (*agent.AppState, error) {
 		return nil, err
 	}
 	if !s.Connected {
-		return &s, errors.New("OpenSync on this computer is not connected to a server yet. Use join_with_link with a connection link from another computer of the user (create_connection_link), or ask the user to connect.")
+		return &s, errors.New("FoldFerry on this computer is not connected to a server yet. Use join_with_link with a connection link from another computer of the user (create_connection_link), or ask the user to connect.")
 	}
 	return &s, nil
 }
@@ -206,7 +206,7 @@ func findDevice(s *agent.AppState, ref string) (*agent.DeviceItem, error) {
 }
 
 // act builds the structured action description (rendered in the user's
-// language by OpenSync for the activity feed and approval dialogs).
+// language by FoldFerry for the activity feed and approval dialogs).
 func act(k string, a ...string) string {
 	b, _ := json.Marshal(map[string]any{"k": k, "a": a})
 	return string(b)
@@ -383,7 +383,7 @@ type CreateIn struct {
 
 type JoinIn struct {
 	Space string `json:"space" jsonschema:"space name or id"`
-	Path  string `json:"path,omitempty" jsonschema:"where to put it on this computer (default: the OpenSync folder)"`
+	Path  string `json:"path,omitempty" jsonschema:"where to put it on this computer (default: the FoldFerry folder)"`
 }
 
 type IgnoreIn struct {
@@ -454,7 +454,7 @@ func rw(title string, destructive, idempotent bool) *mcp.ToolAnnotations {
 
 // NewServer builds the MCP server with all tools registered.
 func NewServer(b *Bridge) *mcp.Server {
-	s := mcp.NewServer(&mcp.Implementation{Name: "opensync", Title: "OpenSync", Version: b.Version},
+	s := mcp.NewServer(&mcp.Implementation{Name: "foldferry", Title: "FoldFerry", Version: b.Version},
 		&mcp.ServerOptions{Instructions: instructions})
 
 	// ---------------- read ----------------
@@ -631,7 +631,7 @@ func NewServer(b *Bridge) *mcp.Server {
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "wait_for_sync", Annotations: ro("Wait for sync"),
-		Description: "Make OpenSync pick up local changes now, then wait until this computer and the other computers (or one given computer) have the latest version of the space. Use after writing files that must reach another machine."},
+		Description: "Make FoldFerry pick up local changes now, then wait until this computer and the other computers (or one given computer) have the latest version of the space. Use after writing files that must reach another machine."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in WaitIn) (*mcp.CallToolResult, WaitOut, error) {
 			out, err := b.waitForSync(ctx, in)
 			return nil, out, err
@@ -639,7 +639,7 @@ func NewServer(b *Bridge) *mcp.Server {
 
 	// ---------------- pairing ----------------
 	mcp.AddTool(s, &mcp.Tool{Name: "join_with_link", Annotations: rw("Add this computer", false, true),
-		Description: "Add THIS computer to the user's OpenSync account using a connection link (https://<server>/j/<code>, from create_connection_link on another computer or the server web page). OpenSync shows the server and account to the user, who approves with one click; existing spaces then sync automatically. Waits up to 2 minutes for the answer."},
+		Description: "Add THIS computer to the user's FoldFerry account using a connection link (https://<server>/j/<code>, from create_connection_link on another computer or the server web page). FoldFerry shows the server and account to the user, who approves with one click; existing spaces then sync automatically. Waits up to 2 minutes for the answer."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in JoinLinkIn) (*mcp.CallToolResult, JoinLinkOut, error) {
 			var out JoinLinkOut
 			if err := b.call(ctx, "POST", "/api/agent/join", map[string]string{"link": in.Link}, &out, ""); err != nil {
@@ -650,7 +650,7 @@ func NewServer(b *Bridge) *mcp.Server {
 
 	// ---------------- migration from stand-alone Syncthing ----------------
 	mcp.AddTool(s, &mcp.Tool{Name: "syncthing_folders", Annotations: ro("Syncthing folders"),
-		Description: "List folders of a stand-alone Syncthing installation on this computer that can be migrated into OpenSync in place (no re-download). Shows which are already migrated and which belong to a space that another computer already migrated."},
+		Description: "List folders of a stand-alone Syncthing installation on this computer that can be migrated into FoldFerry in place (no re-download). Shows which are already migrated and which belong to a space that another computer already migrated."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ None) (*mcp.CallToolResult, LegacyOut, error) {
 			var out LegacyOut
 			if err := b.call(ctx, "GET", "/api/legacy", nil, &out, ""); err != nil {
@@ -662,7 +662,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, out, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "migrate_from_syncthing", Annotations: rw("Migrate from Syncthing", false, false),
-		Description: "Turn Syncthing folders (ids from syncthing_folders) into OpenSync spaces in place. Pauses them in the old Syncthing so two programs never work on the same files. Files stay where they are."},
+		Description: "Turn Syncthing folders (ids from syncthing_folders) into FoldFerry spaces in place. Pauses them in the old Syncthing so two programs never work on the same files. Files stay where they are."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in MigrateIn) (*mcp.CallToolResult, MigrateOut, error) {
 			var res []map[string]any
 			if err := b.call(ctx, "POST", "/api/legacy/migrate", map[string]any{"ids": in.IDs, "pauseOld": true}, &res, act("migrate", strings.Join(in.IDs, ", "))); err != nil {
@@ -829,7 +829,7 @@ func NewServer(b *Bridge) *mcp.Server {
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "create_connection_link", Annotations: rw("Create connection link", false, false),
-		Description: "Create a link that adds another computer to the user's account (valid 7 days). The user opens it on the new computer, installs OpenSync and clicks Connect."},
+		Description: "Create a link that adds another computer to the user's account (valid 7 days). The user opens it on the new computer, installs FoldFerry and clicks Connect."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ None) (*mcp.CallToolResult, LinkOut, error) {
 			var r map[string]any
 			if err := b.call(ctx, "POST", "/api/link", map[string]any{}, &r, act("create_link")); err != nil {

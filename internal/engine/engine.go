@@ -1,5 +1,5 @@
 // Package engine runs and supervises the bundled Syncthing binary as a
-// private child process that only OpenSync talks to.
+// private child process that only FoldFerry talks to.
 package engine
 
 import (
@@ -45,14 +45,14 @@ func New(binary, home, apiKey string) *Engine {
 	return &Engine{Binary: binary, Home: home, APIKey: apiKey, Started: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
-// FindBinary locates the Syncthing executable shipped with OpenSync.
+// FindBinary locates the Syncthing executable shipped with FoldFerry.
 func FindBinary() (string, error) {
 	name := "syncthing"
 	if runtime.GOOS == "windows" {
 		name = "syncthing.exe"
 	}
 	var cands []string
-	if v := os.Getenv("OPENSYNC_ENGINE"); v != "" {
+	if v := os.Getenv("FOLDFERRY_ENGINE"); v != "" {
 		cands = append(cands, v)
 	}
 	if exe, err := os.Executable(); err == nil {
@@ -64,7 +64,7 @@ func FindBinary() (string, error) {
 			filepath.Join(dir, name),
 			filepath.Join(dir, "engine", name),
 			filepath.Join(dir, "..", "Resources", name), // macOS .app bundle
-			filepath.Join(dir, "..", "lib", "opensync", name),
+			filepath.Join(dir, "..", "lib", "foldferry", name),
 		)
 	}
 	cands = append(cands, filepath.Join("build", "engine", name))
@@ -76,7 +76,7 @@ func FindBinary() (string, error) {
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
-	return "", errors.New(i18n.T(i18n.App(), "未找到同步引擎（syncthing），请重新安装 OpenSync"))
+	return "", errors.New(i18n.T(i18n.App(), "未找到同步引擎（syncthing），请重新安装 FoldFerry"))
 }
 
 func (e *Engine) Client() *stclient.Client {
@@ -178,7 +178,7 @@ func (e *Engine) runOnce(ctx context.Context) error {
 	hideWindow(cmd)
 	stdout, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout
-	pidFile := filepath.Join(e.Home, "opensync-engine.pid")
+	pidFile := filepath.Join(e.Home, "foldferry-engine.pid")
 	killStale(pidFile)
 	if err := cmd.Start(); err != nil {
 		return errors.New(i18n.Tf(i18n.App(), "启动引擎失败：%v", err))
@@ -238,7 +238,7 @@ func (e *Engine) runOnce(ctx context.Context) error {
 	}
 }
 
-// killStale stops an engine left behind by a previous crashed OpenSync
+// killStale stops an engine left behind by a previous crashed FoldFerry
 // process; two engines must never share the same database.
 func killStale(pidFile string) {
 	b, err := os.ReadFile(pidFile)
@@ -263,7 +263,7 @@ func (e *Engine) pump(r io.Reader) {
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
 		e.appendLog(sc.Text())
-		if os.Getenv("OPENSYNC_ENGINE_LOG") != "" {
+		if os.Getenv("FOLDFERRY_ENGINE_LOG") != "" {
 			fmt.Fprintln(os.Stderr, "[engine]", sc.Text())
 		}
 	}

@@ -60,7 +60,7 @@ async function migrate() {
     </template>
 
     <template v-else>
-      <p class="muted lead">{{ t('把 Syncthing 里的文件夹直接变成 OpenSync 空间：文件留在原地，不需要重新下载。在其它电脑上做同样的操作，会自动识别出是同一个文件夹。') }}</p>
+      <p class="muted lead">{{ t('把 Syncthing 里的文件夹直接变成 FoldFerry 空间：文件留在原地，不需要重新下载。在其它电脑上做同样的操作，会自动识别出是同一个文件夹。') }}</p>
       <div class="list card">
         <label v-for="f in scan.folders" :key="f.id" class="item" :class="{ off: f.migrated || !!f.problem }">
           <input type="checkbox" :checked="picked.includes(f.id)" :disabled="f.migrated || !!f.problem" @change="toggle(f.id)" />
@@ -78,7 +78,7 @@ async function migrate() {
       </div>
       <label class="chk"><input type="checkbox" v-model="pauseOld" />
         <span>{{ t('同时暂停旧 Syncthing 中的这些文件夹（推荐，避免两个程序同时处理同一批文件）') }}</span></label>
-      <div v-if="others.length" class="warn small">{{ t('这些文件夹原来还和 {devices} 同步。迁移后，只有安装了 OpenSync 并登录同一账号的电脑会继续同步；手机等设备暂不支持。', { devices: others.join(', ') }) }}</div>
+      <div v-if="others.length" class="warn small">{{ t('这些文件夹原来还和 {devices} 同步。迁移后，只有安装了 FoldFerry 并登录同一账号的电脑会继续同步；手机等设备暂不支持。', { devices: others.join(', ') }) }}</div>
     </template>
 
     <template #footer>

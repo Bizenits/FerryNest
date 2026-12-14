@@ -1,10 +1,10 @@
-# OpenSync Hub
+# FoldFerry Hub
 #   docker compose up -d      然后浏览器打开 http://<服务器IP>:8080 完成初始化
 services:
   hub:
-    image: ghcr.io/bizenits/opensync-hub:latest
+    image: ghcr.io/bizenits/foldferry-hub:latest
     build: { context: .., dockerfile: deploy/Dockerfile }
-    container_name: opensync-hub
+    container_name: foldferry-hub
     restart: unless-stopped
     # host 网络：中继/STUN 能看到客户端真实地址，打洞效果最好，也免去逐个映射端口
     network_mode: host
@@ -12,6 +12,6 @@ services:
       - ./data:/data
     environment:
       # 有域名时取消注释，自动申请 HTTPS 证书（需开放 80/443）
-      # OPENSYNC_DOMAIN: sync.example.com
+      # FOLDFERRY_DOMAIN: sync.example.com
       # 客户端安装包不在本地 data/downloads 时，下载按钮跳转到这里
-      OPENSYNC_DOWNLOAD_BASE: https://github.com/Bizenits/opensync/releases/latest
+      FOLDFERRY_DOWNLOAD_BASE: https://github.com/Bizenits/opensync/releases/latest

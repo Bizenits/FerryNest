@@ -13,7 +13,7 @@ const down = ref(s.value.settings.maxRecvKbps)
 const adv = ref<any>(null)
 const mcp = ref<any>(null)
 const mcpLevels = computed(() => [
-  { v: 'off', t: t('关闭'), d: t('智能体无法访问 OpenSync；需要时会弹窗请你允许') },
+  { v: 'off', t: t('关闭'), d: t('智能体无法访问 FoldFerry；需要时会弹窗请你允许') },
   { v: 'read', t: t('只读'), d: t('查看同步状态、等待同步完成、查看历史版本') },
   { v: 'manage', t: t('可管理'), d: t('另外可以新建空间、暂停、恢复历史版本、处理冲突') },
 ])
@@ -43,7 +43,7 @@ async function showAdvanced() { adv.value = await api('GET', '/advanced') }
       </select></div>
     <div class="line"><div class="grow"><b>{{ t('电脑名称') }}</b><div class="small muted">{{ t('在其它电脑上显示的名字') }}</div></div>
       <input class="input w" v-model="deviceName" /><button class="btn" :disabled="deviceName === s.me.name" @click="set({ deviceName }, t('已重命名'))">{{ t('保存') }}</button></div>
-    <div class="line"><div class="grow"><b>{{ t('开机自动启动') }}</b><div class="small muted">{{ s.app.mode === 'headless' ? t('写入 systemd 用户服务（需执行一次 systemctl --user enable --now opensync）') : t('登录系统后在后台自动同步') }}</div></div>
+    <div class="line"><div class="grow"><b>{{ t('开机自动启动') }}</b><div class="small muted">{{ s.app.mode === 'headless' ? t('写入 systemd 用户服务（需执行一次 systemctl --user enable --now foldferry）') : t('登录系统后在后台自动同步') }}</div></div>
       <button class="switch" :class="{ on: s.settings.autostart }" @click="set({ autostart: !s.settings.autostart })" /></div>
     <div v-if="s.app.mode === 'gui'" class="line"><div class="grow"><b>{{ t('关闭窗口时保持后台同步') }}</b><div class="small muted">{{ s.app.os === 'darwin' ? t('可以从菜单栏图标重新打开') : t('可以从系统托盘图标重新打开') }}</div></div>
       <button class="switch" :class="{ on: s.settings.closeToTray }" @click="set({ closeToTray: !s.settings.closeToTray })" /></div>
@@ -91,12 +91,12 @@ async function showAdvanced() { adv.value = await api('GET', '/advanced') }
 
   <div class="card sec">
     <h2>{{ t('关于') }}</h2>
-    <div class="line"><div class="grow">{{ t('OpenSync {v} · 同步引擎 Syncthing {e} · {p}', { v: s.app.version, e: s.app.engineVersion, p: s.app.platform }) }}</div>
+    <div class="line"><div class="grow">{{ t('FoldFerry {v} · 同步引擎 Syncthing {e} · {p}', { v: s.app.version, e: s.app.engineVersion, p: s.app.platform }) }}</div>
       <button class="btn ghost" @click="showAdvanced">{{ t('高级信息') }}</button></div>
     <div v-if="adv" class="adv">
       <div class="small">{{ t('设备 ID：') }}<span class="mono selectable">{{ adv.deviceId }}</span> <a @click="copyText(adv.deviceId)">{{ t('复制') }}</a></div>
       <div class="small">{{ t('配置目录：{dir} · 监听端口 {port}', { dir: adv.configDir, port: adv.listenPort }) }}</div>
-      <div class="small" v-if="adv.url">{{ t('引擎原生界面：') }}<a @click="act(() => api('POST', '/open', { url: adv.url }))">{{ adv.url }}</a> {{ t('（用户名 opensync，密码 {pw}）。仅供排查问题，修改可能会被 OpenSync 覆盖。', { pw: adv.password }) }}</div>
+      <div class="small" v-if="adv.url">{{ t('引擎原生界面：') }}<a @click="act(() => api('POST', '/open', { url: adv.url }))">{{ adv.url }}</a> {{ t('（用户名 foldferry，密码 {pw}）。仅供排查问题，修改可能会被 FoldFerry 覆盖。', { pw: adv.password }) }}</div>
       <pre class="logs mono selectable">{{ (adv.logs || []).join('\n') }}</pre>
     </div>
   </div>

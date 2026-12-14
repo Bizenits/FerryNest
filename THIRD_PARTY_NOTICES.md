@@ -2,13 +2,13 @@
 
 ## Syncthing
 
-OpenSync bundles the unmodified Syncthing executable as its synchronization engine.
+FoldFerry bundles the unmodified Syncthing executable as its synchronization engine.
 
 - Project: https://syncthing.net — source: https://github.com/syncthing/syncthing
 - Version: v2.1.7 (see `scripts/fetch-engine.sh`)
 - License: Mozilla Public License 2.0 — the license text ships next to the engine binary as `SYNCTHING-LICENSE.txt`.
 
-OpenSync communicates with Syncthing only through its documented REST API. The OpenSync Hub implements the Syncthing global discovery and relay wire protocols independently; it contains no Syncthing source code.
+FoldFerry communicates with Syncthing only through its documented REST API. The FoldFerry Hub implements the Syncthing global discovery and relay wire protocols independently; it contains no Syncthing source code.
 
 ## Go modules and npm packages
 
