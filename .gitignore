@@ -2,3 +2,4 @@ build/
 ui/node_modules/
 *.syso
 /data/
+site/dist/
