@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { store, startPolling, go, readHash, loadTemplates } from './store'
 import { t, lang } from './i18n'
-import { rate } from './util'
+import { rate, duration } from './util'
 import Icon from './components/Icon.vue'
 import Onboarding from './views/Onboarding.vue'
 import Spaces from './views/Spaces.vue'
@@ -10,8 +10,11 @@ import SpaceDetail from './views/SpaceDetail.vue'
 import Devices from './views/Devices.vue'
 import Activity from './views/Activity.vue'
 import Settings from './views/Settings.vue'
+import Overview from './views/Overview.vue'
+import Admin from './views/Admin.vue'
 import CreateSpace from './components/CreateSpace.vue'
 import ApprovalDialog from './components/ApprovalDialog.vue'
+import SetupDialog from './components/SetupDialog.vue'
 
 const s = computed(() => store.state)
 const createPath = ref<string | null>(null)
@@ -47,12 +50,14 @@ watch(lang, () => loadTemplates())
 function openCreate(path = '') { createPath.value = path }
 defineExpose({ openCreate })
 
-const nav = [
+const nav = computed(() => [
+  { name: 'overview', label: '概览', icon: 'pulse' },
   { name: 'spaces', label: '同步空间', icon: 'folder' },
   { name: 'devices', label: '我的设备', icon: 'devices' },
   { name: 'activity', label: '文件动态', icon: 'activity' },
+  ...(s.value?.account.isAdmin ? [{ name: 'admin', label: '服务器管理', icon: 'server' }] : []),
   { name: 'settings', label: '设置', icon: 'settings' },
-]
+])
 const overallIcon = computed(() => ({
   synced: 'check', syncing: 'sync', paused: 'pause', error: 'alert', offline: 'cloudoff', starting: 'sync',
 }[s.value?.overall.state || ''] || 'sync'))
@@ -77,17 +82,18 @@ function onDragOver(e: DragEvent) {
       <div class="brand">
         <div class="logo">⇅</div>
         <div class="grow">
-          <div class="name ellipsis">{{ s.account.hubName || 'FoldFerry' }}</div>
+          <div class="name ellipsis">{{ s.account.hubName || 'FerryNest' }}</div>
           <div class="small muted ellipsis">{{ s.account.username }} · {{ s.me.name }}</div>
         </div>
       </div>
       <nav>
         <a v-for="n in nav" :key="n.name" :class="{ on: store.route.name === n.name || (n.name === 'spaces' && store.route.name === 'space') }" @click="go(n.name)">
           <Icon :name="n.icon" /> {{ t(n.label) }}
+          <span v-if="n.name === 'overview' && s.overall.issues" class="count">{{ s.overall.issues }}</span>
         </a>
       </nav>
       <div class="grow" />
-      <div class="status" :class="s.overall.state">
+      <div class="status" :class="s.overall.state" @click="go('overview')" :title="t('查看概览')">
         <div class="row">
           <Icon :name="overallIcon" :class="{ spin: s.overall.state === 'syncing' || s.overall.state === 'starting' }" />
           <b class="grow ellipsis">{{ s.overall.text }}</b>
@@ -95,6 +101,7 @@ function onDragOver(e: DragEvent) {
         <div class="rates small muted">
           <span><Icon name="up" :size="12" /> {{ rate(s.overall.upRate) }}</span>
           <span><Icon name="down" :size="12" /> {{ rate(s.overall.downRate) }}</span>
+          <span v-if="s.overall.eta > 0">{{ duration(s.overall.eta) }}</span>
         </div>
         <div v-if="!s.hubOnline && s.hubError" class="small warnline">{{ t('服务器暂时无法连接，已配对的设备仍会继续同步') }}</div>
       </div>
@@ -108,6 +115,8 @@ function onDragOver(e: DragEvent) {
       <Devices v-else-if="store.route.name === 'devices'" />
       <Activity v-else-if="store.route.name === 'activity'" />
       <Settings v-else-if="store.route.name === 'settings'" />
+      <Overview v-else-if="store.route.name === 'overview'" />
+      <Admin v-else-if="store.route.name === 'admin' && s.account.isAdmin" />
       <Spaces v-else @create="openCreate" />
     </main>
 
@@ -118,6 +127,7 @@ function onDragOver(e: DragEvent) {
 
   <CreateSpace v-if="createPath !== null && s?.connected" :initial-path="createPath" @close="createPath = null" />
   <ApprovalDialog v-if="s && s.approvals && s.approvals.length" :approval="s.approvals[0]" />
+  <SetupDialog v-else-if="s?.connected && s.setupPending" />
 
   <transition name="fade">
     <div v-if="store.toast" class="toast" :class="store.toastKind">{{ store.toast }}</div>
@@ -137,7 +147,9 @@ nav { display: grid; gap: 2px; --wails-draggable: no-drag; }
 nav a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; color: var(--text); font-weight: 500; }
 nav a:hover { background: var(--hover); }
 nav a.on { background: var(--card); box-shadow: var(--shadow); color: var(--primary); }
-.status { padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); --wails-draggable: no-drag; }
+.status { padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); --wails-draggable: no-drag; cursor: pointer; }
+.status:hover { border-color: var(--primary); }
+nav .count { margin-left: auto; background: var(--warn); color: #fff; border-radius: 9px; font-size: 11px; padding: 0 7px; line-height: 18px; }
 .status.synced svg { color: var(--ok); }
 .status.syncing svg, .status.starting svg { color: var(--primary); }
 .status.error svg, .status.offline svg { color: var(--danger); }

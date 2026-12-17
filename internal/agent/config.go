@@ -15,14 +15,22 @@ type LocalSpace struct {
 
 // Config is persisted to <configdir>/client.json.
 type Config struct {
-	HubURL      string `json:"hubUrl"`
-	Token       string `json:"token"`
-	HubID       string `json:"hubId"`
-	HubName     string `json:"hubName"`
-	Username    string `json:"username"`
-	IsAdmin     bool   `json:"isAdmin"`
-	DeviceRowID string `json:"deviceRowId"`
-	DeviceName  string `json:"deviceName"`
+	HubURL string `json:"hubUrl"`
+	Token  string `json:"token"`
+	HubID  string `json:"hubId"`
+	// HubPin is the hub ID its TLS certificate must have (LAN hosts use
+	// self-signed certificates; the pin comes from pairing).
+	HubPin string `json:"hubPin,omitempty"`
+	// LANHost: this computer runs the hub for the local network itself.
+	LANHost bool `json:"lanHost,omitempty"`
+	// SetupPending: just connected; the user still picks which spaces to
+	// sync to this computer and where.
+	SetupPending bool   `json:"setupPending,omitempty"`
+	HubName      string `json:"hubName"`
+	Username     string `json:"username"`
+	IsAdmin      bool   `json:"isAdmin"`
+	DeviceRowID  string `json:"deviceRowId"`
+	DeviceName   string `json:"deviceName"`
 
 	APIKey      string `json:"apiKey"`
 	GUIPassword string `json:"guiPassword"`

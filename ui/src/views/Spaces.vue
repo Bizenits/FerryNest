@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { store, go, act } from '../store'
 import { api, type Space } from '../api'
-import { bytes, num, stateLabel, shortPath } from '../util'
+import { bytes, num, stateLabel, shortPath, rate, duration } from '../util'
 import Icon from '../components/Icon.vue'
 import { t } from '../i18n'
 import JoinDialog from '../components/JoinDialog.vue'
@@ -29,10 +29,16 @@ async function pick() {
 }
 
 function statusClass(x: Space) {
-  return { synced: 'ok', syncing: 'blue', scanning: 'blue', starting: 'blue', error: 'err', waiting: 'warn', paused: '' }[x.state] ?? ''
+  return { synced: 'ok', syncing: 'blue', scanning: 'blue', starting: 'blue', moving: 'blue', error: 'err', waiting: 'warn', paused: '' }[x.state] ?? ''
 }
 function statusText(x: Space) {
-  if (x.state === 'syncing') return x.needBytes ? t('正在同步 {p}% · 剩余 {size}', { p: Math.floor(x.progress), size: bytes(x.needBytes) }) : t('正在同步 {p}%', { p: Math.floor(x.progress) })
+  if (x.moving) return t('正在移动到新位置…')
+  if (x.state === 'syncing') {
+    let txt = x.needBytes ? t('正在同步 {p}% · 剩余 {size}', { p: Math.floor(x.progress), size: bytes(x.needBytes) }) : t('正在同步 {p}%', { p: Math.floor(x.progress) })
+    if (x.rate) txt += ' · ' + rate(x.rate)
+    if (x.eta > 0) txt += ' · ' + duration(x.eta)
+    return txt
+  }
   if (x.state === 'error') return (x.errors?.length ? t('{n} 个文件同步失败', { n: x.errors.length }) : t('出现问题'))
   return stateLabel(x.state)
 }
@@ -52,7 +58,7 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
   <div v-if="legacy?.found && legacy.pending > 0" class="legacy card">
     <Icon name="sync" :size="22" />
     <div class="grow"><b>{{ t('发现 Syncthing 中的 {n} 个文件夹', { n: legacy.pending }) }}</b>
-      <div class="small muted">{{ t('一键迁移到 FoldFerry，文件留在原地，不需要重新下载。') }}</div></div>
+      <div class="small muted">{{ t('一键迁移到 FerryNest，文件留在原地，不需要重新下载。') }}</div></div>
     <button class="btn primary" @click="migrate = {}">{{ t('一键迁移') }}</button>
   </div>
 
@@ -77,12 +83,12 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
       <div class="meta between">
         <span class="badge" :class="statusClass(x)">
           <Icon v-if="x.state === 'synced'" name="check" :size="12" />
-          <Icon v-else-if="x.state === 'syncing' || x.state === 'scanning' || x.state === 'starting'" name="sync" :size="12" class="spin" />
+          <Icon v-else-if="x.state === 'syncing' || x.state === 'scanning' || x.state === 'starting' || x.state === 'moving'" name="sync" :size="12" class="spin" />
           <Icon v-else-if="x.state === 'paused'" name="pause" :size="12" />
           <Icon v-else-if="x.state === 'error' || x.state === 'waiting'" name="alert" :size="12" />
           {{ statusText(x) }}
         </span>
-        <span class="small muted">{{ t('{size} · {n} 个文件', { size: bytes(x.globalBytes), n: num(x.globalFiles) }) }}</span>
+        <span class="small muted">{{ t('{size} · {n} 个文件', { size: bytes(x.globalBytes), n: num(x.globalFiles) }) }}<template v-if="x.conflicts"> · <span class="warnc">{{ t('{n} 个冲突', { n: x.conflicts }) }}</span></template></span>
       </div>
       <div class="peers small muted">
         <template v-if="onlinePeers(x).length">
@@ -143,4 +149,5 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
 .legacy { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 18px; box-shadow: none; border-color: var(--primary); background: var(--primary-weak); color: var(--primary); }
 .legacy .grow { color: var(--text); }
 .list .ficon { width: 36px; height: 36px; }
+.warnc { color: var(--warn); }
 </style>

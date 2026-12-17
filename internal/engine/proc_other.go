@@ -8,7 +8,7 @@ import (
 )
 
 // hideWindow puts the engine in its own process group so terminal signals
-// (Ctrl+C) reach FoldFerry first, which then shuts the engine down cleanly.
+// (Ctrl+C) reach FerryNest first, which then shuts the engine down cleanly.
 func hideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }

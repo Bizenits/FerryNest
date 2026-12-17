@@ -77,7 +77,7 @@ func runHeadlessOpen(dir string, port int, link string, openBrowser bool) {
 	control.Start(ctx, a, srv.Handler(), version)
 	l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
-		log.Fatalf("port %d is in use (FoldFerry already running? use --port): %v", port, err)
+		log.Fatalf("port %d is in use (FerryNest already running? use --port): %v", port, err)
 	}
 	hs := &http.Server{Handler: api.Protect(srv.Handler(), token, port), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -85,7 +85,7 @@ func runHeadlessOpen(dir string, port int, link string, openBrowser bool) {
 			log.Fatal(err)
 		}
 	}()
-	log.Printf("FoldFerry %s started (headless)", version)
+	log.Printf("FerryNest %s started (headless)", version)
 	log.Printf("👉 Web UI: http://127.0.0.1:%d/?token=%s", port, token)
 	log.Printf("   on a remote server first run: ssh -L %d:127.0.0.1:%d <server>", port, port)
 	if openBrowser {

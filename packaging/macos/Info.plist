@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>FoldFerry</string>
-  <key>CFBundleDisplayName</key><string>FoldFerry</string>
-  <key>CFBundleIdentifier</key><string>app.foldferry.desktop</string>
-  <key>CFBundleExecutable</key><string>FoldFerry</string>
+  <key>CFBundleName</key><string>FerryNest</string>
+  <key>CFBundleDisplayName</key><string>FerryNest</string>
+  <key>CFBundleIdentifier</key><string>app.ferrynest.desktop</string>
+  <key>CFBundleExecutable</key><string>FerryNest</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>__VERSION__</string>
@@ -16,13 +16,13 @@
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
-      <key>CFBundleURLName</key><string>FoldFerry Connection Link</string>
-      <key>CFBundleURLSchemes</key><array><string>foldferry</string><string>opensync</string></array>
+      <key>CFBundleURLName</key><string>FerryNest Connection Link</string>
+      <key>CFBundleURLSchemes</key><array><string>ferrynest</string><string>opensync</string></array>
     </dict>
   </array>
-  <key>NSDesktopFolderUsageDescription</key><string>FoldFerry 需要访问你选择同步的文件夹。</string>
-  <key>NSDocumentsFolderUsageDescription</key><string>FoldFerry 需要访问你选择同步的文件夹。</string>
-  <key>NSDownloadsFolderUsageDescription</key><string>FoldFerry 需要访问你选择同步的文件夹。</string>
-  <key>NSLocalNetworkUsageDescription</key><string>FoldFerry 通过局域网在你的电脑之间直接传输文件。</string>
+  <key>NSDesktopFolderUsageDescription</key><string>FerryNest 需要访问你选择同步的文件夹。</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>FerryNest 需要访问你选择同步的文件夹。</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>FerryNest 需要访问你选择同步的文件夹。</string>
+  <key>NSLocalNetworkUsageDescription</key><string>FerryNest 通过局域网在你的电脑之间直接传输文件。</string>
 </dict>
 </plist>

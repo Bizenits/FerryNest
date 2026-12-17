@@ -18,6 +18,7 @@ import (
 	"github.com/opensync/opensync/internal/agent"
 	"github.com/opensync/opensync/internal/api"
 	"github.com/opensync/opensync/internal/control"
+	"github.com/opensync/opensync/internal/hubclient"
 	"github.com/opensync/opensync/internal/i18n"
 )
 
@@ -91,7 +92,7 @@ func (d *desktopShell) Notify(title, body string) {
 	if d.notify == nil {
 		return
 	}
-	_ = d.notify.SendNotification(notifications.NotificationOptions{ID: "foldferry-" + title, Title: title, Body: body})
+	_ = d.notify.SendNotification(notifications.NotificationOptions{ID: "ferrynest-" + title, Title: title, Body: body})
 }
 
 func (d *desktopShell) AutostartEnabled() bool {
@@ -101,7 +102,7 @@ func (d *desktopShell) AutostartEnabled() bool {
 
 func (d *desktopShell) SetAutostart(on bool) error {
 	if on {
-		return d.app.Autostart.EnableWithOptions(application.AutostartOptions{Identifier: "app.foldferry.desktop", Arguments: []string{"--hidden"}})
+		return d.app.Autostart.EnableWithOptions(application.AutostartOptions{Identifier: "app.ferrynest.desktop", Arguments: []string{"--hidden"}})
 	}
 	return d.app.Autostart.Disable()
 }
@@ -116,7 +117,7 @@ func (d *desktopShell) StatusChanged(state, summary string) {
 	d.lastState = state
 	d.mu.Unlock()
 	application.InvokeAsync(func() {
-		d.tray.SetTooltip("FoldFerry · " + summary)
+		d.tray.SetTooltip("FerryNest · " + summary)
 		if d.status != nil {
 			d.status.SetLabel(summary)
 		}
@@ -129,8 +130,8 @@ func (d *desktopShell) StatusChanged(state, summary string) {
 			}
 		}
 		if d.open != nil {
-			d.open.SetLabel(i18n.T(lang, "打开 FoldFerry"))
-			d.quit.SetLabel(i18n.T(lang, "退出 FoldFerry"))
+			d.open.SetLabel(i18n.T(lang, "打开 FerryNest"))
+			d.quit.SetLabel(i18n.T(lang, "退出 FerryNest"))
 		}
 		if d.menu != nil {
 			d.menu.Update()
@@ -161,7 +162,7 @@ func (d *desktopShell) setIcon(state string) {
 
 func findLink(args []string) string {
 	for _, a := range args {
-		if l := strings.ToLower(a); strings.HasPrefix(l, "foldferry://") || strings.HasPrefix(l, "opensync://") {
+		if l := strings.ToLower(a); hubclient.IsAppLink(l) {
 			return a
 		}
 	}
@@ -216,7 +217,7 @@ func runDesktop(dir, link string, hidden bool) {
 
 	notifier := notifications.New()
 	app := application.New(application.Options{
-		Name:        "FoldFerry",
+		Name:        "FerryNest",
 		Description: "Multi-device folder sync",
 		Icon:        iconApp,
 		Services:    []application.Service{application.NewService(notifier)},
@@ -225,7 +226,7 @@ func runDesktop(dir, link string, hidden bool) {
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID: "app.foldferry.desktop",
+			UniqueID: "app.ferrynest.desktop",
 			OnSecondInstanceLaunch: func(data application.SecondInstanceData) {
 				if l := findLink(data.Args); l != "" && ag != nil {
 					ag.SetPendingLink(l)
@@ -251,7 +252,7 @@ func runDesktop(dir, link string, hidden bool) {
 
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
-		Title:            "FoldFerry",
+		Title:            "FerryNest",
 		Width:            1120,
 		Height:           740,
 		MinWidth:         880,
@@ -283,7 +284,7 @@ func runDesktop(dir, link string, hidden bool) {
 		if len(dirs) > 0 {
 			ag.SetPendingDrop(dirs)
 		} else {
-			shell.Notify("FoldFerry", i18n.T(i18n.App(), "请拖入文件夹（而不是单个文件）"))
+			shell.Notify("FerryNest", i18n.T(i18n.App(), "请拖入文件夹（而不是单个文件）"))
 		}
 	})
 	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
@@ -300,18 +301,18 @@ func runDesktop(dir, link string, hidden bool) {
 	tray := app.SystemTray.New()
 	shell.tray = tray
 	shell.setIcon("starting")
-	tray.SetTooltip("FoldFerry")
+	tray.SetTooltip("FerryNest")
 	menu := app.NewMenu()
 	shell.menu = menu
 	shell.status = menu.Add(i18n.T(i18n.App(), "正在启动…")).SetEnabled(false)
 	menu.AddSeparator()
-	shell.open = menu.Add(i18n.T(i18n.App(), "打开 FoldFerry")).OnClick(func(*application.Context) { showWindow() })
+	shell.open = menu.Add(i18n.T(i18n.App(), "打开 FerryNest")).OnClick(func(*application.Context) { showWindow() })
 	shell.pause = menu.Add(i18n.T(i18n.App(), "暂停全部同步")).OnClick(func(*application.Context) {
 		st := ag.State()
 		ag.SetAllPaused(st.Overall.State != "paused")
 	})
 	menu.AddSeparator()
-	shell.quit = menu.Add(i18n.T(i18n.App(), "退出 FoldFerry")).OnClick(func(*application.Context) { app.Quit() })
+	shell.quit = menu.Add(i18n.T(i18n.App(), "退出 FerryNest")).OnClick(func(*application.Context) { app.Quit() })
 	tray.SetMenu(menu)
 	if runtime.GOOS != "darwin" {
 		tray.OnClick(showWindow) // left click opens the window on Windows/Linux
@@ -324,7 +325,7 @@ func runDesktop(dir, link string, hidden bool) {
 	})
 
 	if err := ag.Start(ctx); err != nil {
-		app.Dialog.Error().SetTitle(i18n.T(i18n.App(), "FoldFerry 无法启动")).SetMessage(err.Error()).Show()
+		app.Dialog.Error().SetTitle(i18n.T(i18n.App(), "FerryNest 无法启动")).SetMessage(err.Error()).Show()
 	}
 	control.Start(ctx, ag, apiHandler, version)
 	if err := app.Run(); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -42,9 +43,11 @@ func uerr(format string, a ...any) error {
 // ConnectResult tells the UI what (if anything) is still needed.
 type ConnectResult struct {
 	Done         bool   `json:"done"`
-	Step         string `json:"step,omitempty"` // setup | login | register
+	Step         string `json:"step,omitempty"` // setup | login | register | pair
 	HubURL       string `json:"hubUrl"`
+	HubPin       string `json:"hubPin,omitempty"`
 	HubName      string `json:"hubName"`
+	LAN          bool   `json:"lan,omitempty"`
 	Invite       string `json:"invite,omitempty"`
 	Registration string `json:"registration,omitempty"`
 }
@@ -66,16 +69,25 @@ func (a *Agent) deviceInfo(ctx context.Context) (hub.DeviceInfo, error) {
 // Connect handles a pasted link / server address. A device join link
 // completes the whole setup in one call.
 func (a *Agent) Connect(ctx context.Context, link string) (*ConnectResult, error) {
+	if err := a.requireNotConnected(); err != nil {
+		return nil, err
+	}
 	l, err := hubclient.ParseLink(link)
 	if err != nil {
 		return nil, &UserError{Msg: err.Error()}
 	}
-	hc := hubclient.New(l.Hub, "")
+	if l.Kind == "" && l.Pin == "" {
+		// A bare address: find out where the hub actually listens.
+		if hubURL, pin, ok := a.resolveAddress(ctx, link); ok {
+			l.Hub, l.Pin = hubURL, pin
+		}
+	}
+	hc := hubclient.NewPinned(l.Hub, "", l.Pin)
 	info, err := hc.Info(ctx)
 	if err != nil {
 		return nil, uerr("无法连接到服务器 %s：%v", l.Hub, err)
 	}
-	res := &ConnectResult{HubURL: l.Hub, HubName: info.Name, Registration: info.Registration}
+	res := &ConnectResult{HubURL: l.Hub, HubPin: l.Pin, HubName: info.Name, LAN: info.LAN, Registration: info.Registration}
 	switch {
 	case l.Kind == "join":
 		dev, err := a.deviceInfo(ctx)
@@ -86,12 +98,14 @@ func (a *Agent) Connect(ctx context.Context, link string) (*ConnectResult, error
 		if err != nil {
 			return nil, &UserError{Msg: err.Error()}
 		}
-		a.completeLogin(l.Hub, info, lr)
+		a.completeLogin(l.Hub, l.Pin, info, lr)
 		res.Done = true
 	case info.NeedsSetup:
 		res.Step = "setup"
 	case l.Kind == "invite":
 		res.Step, res.Invite = "register", l.Code
+	case info.LAN:
+		res.Step = "pair" // LAN hosts have no passwords: pair with a code
 	default:
 		res.Step = "login"
 	}
@@ -101,9 +115,54 @@ func (a *Agent) Connect(ctx context.Context, link string) (*ConnectResult, error
 	return res, nil
 }
 
+func (a *Agent) requireNotConnected() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cfg.LoggedIn() && !a.revoked {
+		return uerr("这台电脑已经连接了服务器，请先在「设置」中断开")
+	}
+	return nil
+}
+
+// resolveAddress turns what a user typed ("192.168.1.5", "nas:22080",
+// "sync.example.com") into a hub URL, trying a LAN host first.
+func (a *Agent) resolveAddress(ctx context.Context, addr string) (hubURL, pin string, ok bool) {
+	addr = strings.TrimSpace(addr)
+	if strings.Contains(addr, "://") {
+		return "", "", false
+	}
+	host := addr
+	var candidates []string
+	if _, _, err := net.SplitHostPort(addr); err == nil {
+		candidates = []string{"https://" + addr, "http://" + addr}
+	} else {
+		candidates = []string{"https://" + net.JoinHostPort(host, "22080"), "http://" + net.JoinHostPort(host, "8080"), "https://" + host, "http://" + host}
+	}
+	for _, c := range candidates {
+		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		if strings.HasPrefix(c, "https://") {
+			if id, err := hubclient.PeekHubID(cctx, c); err == nil {
+				// Works with either a pinned (LAN) or a CA certificate.
+				if _, err := hubclient.NewPinned(c, "", id).Info(cctx); err == nil {
+					cancel()
+					if _, err := hubclient.New(c, "").Info(ctx); err == nil {
+						return c, "", true // publicly trusted certificate: no pin needed
+					}
+					return c, id, true
+				}
+			}
+		} else if _, err := hubclient.New(c, "").Info(cctx); err == nil {
+			cancel()
+			return c, "", true
+		}
+		cancel()
+	}
+	return "", "", false
+}
+
 // ConnectWithAccount finishes setup/login/register.
-func (a *Agent) ConnectWithAccount(ctx context.Context, step, hubURL, username, password, invite string) error {
-	hc := hubclient.New(hubURL, "")
+func (a *Agent) ConnectWithAccount(ctx context.Context, step, hubURL, pin, username, password, invite string) error {
+	hc := hubclient.NewPinned(hubURL, "", pin)
 	info, err := hc.Info(ctx)
 	if err != nil {
 		return uerr("无法连接到服务器：%v", err)
@@ -124,16 +183,54 @@ func (a *Agent) ConnectWithAccount(ctx context.Context, step, hubURL, username, 
 	if err != nil {
 		return &UserError{Msg: err.Error()}
 	}
-	a.completeLogin(hubURL, info, lr)
+	a.completeLogin(hubURL, pin, info, lr)
 	return nil
 }
 
-func (a *Agent) completeLogin(hubURL string, info *hubclient.HubInfo, lr *hub.LoginResponse) {
+// PairWithCode joins the account of a hub with the 6-digit code shown on
+// one of its computers. hubURL/pin come from the LAN list or Connect.
+func (a *Agent) PairWithCode(ctx context.Context, hubURL, pin, code string) error {
+	if err := a.requireNotConnected(); err != nil {
+		return err
+	}
+	if pin == "" && strings.HasPrefix(hubURL, "https://") {
+		if _, err := hubclient.New(hubURL, "").Info(ctx); err != nil {
+			// self-signed: take the certificate's identity; the code
+			// exchange below fails if it belongs to an impostor
+			if id, err := hubclient.PeekHubID(ctx, hubURL); err == nil {
+				pin = id
+			}
+		}
+	}
+	hc := hubclient.NewPinned(hubURL, "", pin)
+	hc.Lang = a.Lang()
+	info, err := hc.Info(ctx)
+	if err != nil {
+		return uerr("无法连接到服务器 %s：%v", hubURL, err)
+	}
+	dev, err := a.deviceInfo(ctx)
+	if err != nil {
+		return err
+	}
+	hubID := pin
+	if hubID == "" {
+		hubID = info.HubID
+	}
+	lr, err := hc.Pair(ctx, code, hubID, dev)
+	if err != nil {
+		return &UserError{Msg: err.Error()}
+	}
+	a.completeLogin(hubURL, pin, info, lr)
+	return nil
+}
+
+func (a *Agent) completeLogin(hubURL, pin string, info *hubclient.HubInfo, lr *hub.LoginResponse) {
 	a.mu.Lock()
 	if a.cfg.HubID != info.HubID || a.cfg.Username != lr.User.Username {
 		a.cfg.Spaces = map[string]*LocalSpace{} // different account: start clean
 	}
 	a.cfg.HubURL = strings.TrimRight(hubURL, "/")
+	a.cfg.HubPin = pin
 	a.cfg.Token = lr.Token
 	a.cfg.HubID = info.HubID
 	a.cfg.HubName = info.Name
@@ -143,6 +240,9 @@ func (a *Agent) completeLogin(hubURL string, info *hubclient.HubInfo, lr *hub.Lo
 		a.cfg.DeviceRowID = lr.Device.ID
 		a.cfg.DeviceName = lr.Device.Name
 	}
+	// Let the user choose which spaces come to this computer, and where,
+	// before anything is downloaded.
+	a.cfg.SetupPending = len(a.cfg.Spaces) == 0
 	a.revoked = false
 	a.hubState = nil
 	a.save()
@@ -274,7 +374,7 @@ func (a *Agent) validateNewSpacePath(path string) (string, error) {
 		return "", uerr("不能同步系统文件夹")
 	}
 	if isUnder(p, a.dir) || isUnder(a.dir, p) {
-		return "", uerr("不能同步 FoldFerry 自身的数据目录")
+		return "", uerr("不能同步 FerryNest 自身的数据目录")
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -609,7 +709,7 @@ func (a *Agent) Advanced() map[string]any {
 	st := a.client()
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	out := map[string]any{"user": "foldferry", "password": a.cfg.GUIPassword, "deviceId": a.myID,
+	out := map[string]any{"user": "ferrynest", "password": a.cfg.GUIPassword, "deviceId": a.myID,
 		"configDir": a.dir, "listenPort": a.cfg.ListenPort}
 	if st != nil {
 		out["url"] = st.Base
@@ -685,7 +785,7 @@ func (a *Agent) RecordAgentAction(summary string) {
 // isManagedIgnoreFile recognizes .stignore files written by us (including
 // those from before the product was renamed).
 func isManagedIgnoreFile(s string) bool {
-	for _, m := range []string{"Managed by FoldFerry", "由 FoldFerry 管理", "Managed by OpenSync", "由 OpenSync 管理"} {
+	for _, m := range []string{"Managed by FerryNest", "由 FerryNest 管理", "Managed by FoldFerry", "由 FoldFerry 管理", "Managed by OpenSync", "由 OpenSync 管理"} {
 		if strings.Contains(s, m) {
 			return true
 		}

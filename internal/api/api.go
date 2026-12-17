@@ -70,19 +70,77 @@ func (s *Server) Handler() http.Handler {
 		return s.A.Connect(c, req.Link)
 	})
 	h("POST /api/connect/account", func(r *http.Request) (any, error) {
-		var req struct{ Step, HubURL, Username, Password, Invite string }
+		var req struct{ Step, HubURL, HubPin, Username, Password, Invite string }
 		if err := read(r, &req); err != nil {
 			return nil, err
 		}
 		c, cancel := ctx(r, 40*time.Second)
 		defer cancel()
-		return ok(s.A.ConnectWithAccount(c, req.Step, req.HubURL, req.Username, req.Password, req.Invite))
+		return ok(s.A.ConnectWithAccount(c, req.Step, req.HubURL, req.HubPin, req.Username, req.Password, req.Invite))
 	})
 	h("POST /api/logout", func(r *http.Request) (any, error) {
 		c, cancel := ctx(r, 20*time.Second)
 		defer cancel()
 		return ok(s.A.Logout(c))
 	})
+	// LAN host & pairing
+	h("GET /api/lan/hosts", func(r *http.Request) (any, error) { return s.A.FindLANHosts(), nil })
+	h("POST /api/lan/host", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 40*time.Second)
+		defer cancel()
+		return ok(s.A.CreateLANHost(c))
+	})
+	h("DELETE /api/lan/host", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return ok(s.A.StopLANHost(c))
+	})
+	h("POST /api/pair", func(r *http.Request) (any, error) {
+		var req struct{ HubURL, HubPin, Code string }
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 40*time.Second)
+		defer cancel()
+		return ok(s.A.PairWithCode(c, req.HubURL, req.HubPin, req.Code))
+	})
+	h("POST /api/pair-code", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return s.A.NewPairCode(c)
+	})
+	h("GET /api/pair-code/{code}", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return s.A.PairCodeStatus(c, r.PathValue("code"))
+	})
+	// first-run selection
+	h("GET /api/setup/suggest", func(r *http.Request) (any, error) {
+		return map[string]string{"path": s.A.SuggestedPath(r.URL.Query().Get("name"))}, nil
+	})
+	h("POST /api/setup", func(r *http.Request) (any, error) {
+		var req agent.SetupReq
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 120*time.Second)
+		defer cancel()
+		return ok(s.A.FinishSetup(c, req))
+	})
+	h("POST /api/setup/skip", func(r *http.Request) (any, error) { s.A.SkipSetup(); return ok(nil) })
+	// server administration (admins only; forwarded to the hub)
+	for _, m := range []string{"GET", "POST", "PATCH", "DELETE"} {
+		method := m
+		h(method+" /api/admin/{path...}", func(r *http.Request) (any, error) {
+			var body any
+			if method != "GET" && method != "DELETE" {
+				_ = read(r, &body)
+			}
+			c, cancel := ctx(r, 20*time.Second)
+			defer cancel()
+			return s.A.AdminDo(c, method, "/admin/"+r.PathValue("path"), body)
+		})
+	}
 	h("POST /api/link", func(r *http.Request) (any, error) {
 		c, cancel := ctx(r, 20*time.Second)
 		defer cancel()
@@ -158,6 +216,22 @@ func (s *Server) Handler() http.Handler {
 		c, cancel := ctx(r, 30*time.Second)
 		defer cancel()
 		return ok(s.A.JoinSpace(c, r.PathValue("id"), req.Path))
+	})
+	h("POST /api/spaces/{id}/relocate", func(r *http.Request) (any, error) {
+		var req struct {
+			Path string `json:"path"`
+			Move bool   `json:"move"`
+		}
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 30*time.Second)
+		defer cancel()
+		return ok(s.A.RelocateSpace(c, r.PathValue("id"), req.Path, req.Move))
+	})
+	h("POST /api/spaces/{id}/relocate/clear", func(r *http.Request) (any, error) {
+		s.A.ClearMoveError(r.PathValue("id"))
+		return ok(nil)
 	})
 	h("POST /api/spaces/{id}/leave", func(r *http.Request) (any, error) {
 		c, cancel := ctx(r, 30*time.Second)
@@ -369,15 +443,15 @@ func Protect(h http.Handler, token string, port int) http.Handler {
 			return
 		}
 		if t := r.URL.Query().Get("token"); t != "" && t == token {
-			http.SetCookie(w, &http.Cookie{Name: "foldferry", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, &http.Cookie{Name: "ferrynest", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			http.Redirect(w, r, "/", http.StatusFound)
 			return
 		}
-		c, err := r.Cookie("foldferry")
+		c, err := r.Cookie("ferrynest")
 		if err != nil || c.Value != token {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px">Open the web UI with the link printed by <code>foldferry --headless</code> when it started.<br>请使用 <code>foldferry --headless</code> 启动时打印的链接打开管理界面。</p>`))
+			_, _ = w.Write([]byte(`<meta charset="utf-8"><p style="font-family:sans-serif;padding:40px">Open the web UI with the link printed by <code>ferrynest --headless</code> when it started.<br>请使用 <code>ferrynest --headless</code> 启动时打印的链接打开管理界面。</p>`))
 			return
 		}
 		h.ServeHTTP(w, r)
@@ -403,7 +477,7 @@ func DistFS() fs.FS {
 func mcpSetup(a *agent.Agent) map[string]any {
 	exe, err := os.Executable()
 	if err != nil {
-		exe = "foldferry"
+		exe = "ferrynest"
 	}
 	if r, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = r
@@ -416,12 +490,12 @@ func mcpSetup(a *agent.Agent) map[string]any {
 	if strings.ContainsAny(exe, " \t") {
 		quoted = `"` + exe + `"`
 	}
-	desktop, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{"foldferry": map[string]any{"command": exe, "args": args}}}, "", "  ")
+	desktop, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{"ferrynest": map[string]any{"command": exe, "args": args}}}, "", "  ")
 	return map[string]any{
 		"level":         a.MCPLevel(),
 		"command":       exe,
 		"args":          args,
-		"claudeCode":    "claude mcp add foldferry -- " + quoted + " " + strings.Join(args, " "),
+		"claudeCode":    "claude mcp add ferrynest -- " + quoted + " " + strings.Join(args, " "),
 		"claudeDesktop": string(desktop),
 	}
 }

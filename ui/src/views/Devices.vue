@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { api, type Device } from '../api'
+import { api, type Device, type Space } from '../api'
 import { store, act } from '../store'
-import { ago, connLabel } from '../util'
+import { ago, connLabel, rate, ms, kindLabel } from '../util'
 import Icon from '../components/Icon.vue'
 import AddDevice from '../components/AddDevice.vue'
+import JoinDialog from '../components/JoinDialog.vue'
 import { t } from '../i18n'
 
 const s = computed(() => store.state!)
@@ -25,6 +26,25 @@ async function remove(d: Device) {
   await act(() => api('DELETE', '/devices/' + d.id), t('已移除'))
 }
 const icon = (c: string) => ({ lan: 'lan', wan: 'globe', relay: 'relay' }[c] || 'link')
+const openPaths = ref('')
+const joinSpace = ref<Space | null>(null)
+const spaces = computed(() => s.value.spaces)
+function cell(d: Device, sp: Space): 'joined' | 'invited' | '' {
+  if (d.isMe) return sp.localPath || sp.joining ? 'joined' : ''
+  return d.spaceIds.includes(sp.id) ? 'joined' : d.invited.includes(sp.id) ? 'invited' : ''
+}
+async function toggle(d: Device, sp: Space) {
+  const c = cell(d, sp)
+  if (d.isMe) {
+    if (!c) { joinSpace.value = sp; return }
+    if (!confirm(t('在这台电脑上停止同步「{name}」？\n本地文件会保留，其它电脑不受影响。', { name: sp.name }))) return
+    await act(() => api('POST', `/spaces/${sp.id}/leave`), t('已停止在本机同步'))
+    return
+  }
+  if (c) await act(() => api('DELETE', `/spaces/${sp.id}/members/${d.id}`), t('已停止同步到「{name}」', { name: d.name }))
+  else await act(() => api('PUT', `/spaces/${sp.id}/members/${d.id}`), t('已邀请，对方会自动开始同步'))
+}
+const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接', 'wrong-peer': '不是这台电脑', unreachable: '不可达' } as Record<string, string>)[e || ''] || '不可达')
 </script>
 
 <template>
@@ -45,10 +65,21 @@ const icon = (c: string) => ({ lan: 'lan', wan: 'globe', relay: 'relay' }[c] || 
       </div>
       <div class="info small">
         <div v-if="d.isMe" class="row"><span class="dot on" /> {{ t('在线') }}</div>
-        <div v-else-if="d.connected" class="row"><span class="dot on" /> {{ t('已连接') }} · <Icon :name="icon(d.connection)" :size="14" /> {{ connLabel(d.connection) }}</div>
+        <div v-else-if="d.connected" class="row"><span class="dot on" /> {{ t('已连接') }} · <Icon :name="icon(d.connection)" :size="14" /> {{ connLabel(d.connection) }}<template v-if="d.pathLabel"> · {{ d.pathLabel }}</template><template v-if="d.latencyMs"> · {{ ms(d.latencyMs) }}</template></div>
         <div v-else-if="d.online" class="row"><span class="dot on" /> {{ t('在线，正在建立连接…') }}</div>
         <div v-else class="row muted"><span class="dot" /> {{ t('离线 · 最后在线 {when}', { when: ago(d.lastSeen) }) }}</div>
+        <div v-if="d.connected && !d.isMe" class="row muted"><Icon name="up" :size="12" /> {{ rate(d.upRate) }} <Icon name="down" :size="12" /> {{ rate(d.downRate) }}</div>
         <div class="muted">{{ t('同步 {n} 个空间', { n: d.spaces }) }}</div>
+        <a v-if="!d.isMe && d.paths.length" class="small" @click="openPaths = openPaths === d.id ? '' : d.id">{{ openPaths === d.id ? t('收起链路') : t('{n} 条可用链路', { n: d.paths.filter(p => p.ok).length }) }}</a>
+        <div v-if="openPaths === d.id" class="paths">
+          <div v-for="p in d.paths" :key="p.addr" class="prow" :class="{ bad: !p.ok }">
+            <span class="chip" :class="{ on: p.best }">{{ kindLabel(p.kind) }}</span>
+            <span class="grow ellipsis">{{ p.label || kindLabel(p.kind) }} <span class="mono faint">{{ p.addr }}</span></span>
+            <span>{{ p.ok ? ms(p.rttMs) : pathErr(p.error) }}</span>
+            <span v-if="p.best" class="badge ok">{{ t('最优') }}</span>
+          </div>
+          <div class="small faint">{{ t('每 3 分钟和网络变化时重新测量，自动使用最优链路。') }}</div>
+        </div>
       </div>
       <div class="actions">
         <button class="btn sm ghost" @click="rename(d)">{{ t('重命名') }}</button>
@@ -68,7 +99,26 @@ const icon = (c: string) => ({ lan: 'lan', wan: 'globe', relay: 'relay' }[c] || 
     <p class="small muted">{{ t('开启后，其它电脑上新建的空间也会自动出现在这台电脑上（保存到 {path}）。关闭后需要手动选择要同步的空间。', { path: s.settings.syncRoot }) }}</p>
   </div>
 
+  <template v-if="spaces.length && s.devices.length > 1">
+    <h2 class="sec">{{ t('哪些电脑同步哪些空间') }}</h2>
+    <p class="small muted">{{ t('点格子切换。不需要的空间可以不同步到某台电脑，对方已有的文件会保留。') }}</p>
+    <div class="card matrix">
+      <table>
+        <thead><tr><th></th><th v-for="d in s.devices" :key="d.id"><div class="ellipsis dn">{{ d.name }}</div><span v-if="d.isMe" class="small faint">{{ t('本机') }}</span></th></tr></thead>
+        <tbody>
+          <tr v-for="sp in spaces" :key="sp.id">
+            <td class="sn ellipsis"><Icon name="folder" :size="14" /> {{ sp.name }}</td>
+            <td v-for="d in s.devices" :key="d.id" class="c" @click="toggle(d, sp)" :title="cell(d, sp) === 'invited' ? t('已邀请，等待它加入') : ''">
+              <span class="box" :class="cell(d, sp)"><Icon v-if="cell(d, sp)" :name="cell(d, sp) === 'joined' ? 'check' : 'sync'" :size="13" /></span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </template>
+
   <AddDevice v-if="adding" @close="adding = false" />
+  <JoinDialog v-if="joinSpace" :space="joinSpace" @close="joinSpace = null" />
 </template>
 
 <style scoped>
@@ -84,4 +134,20 @@ const icon = (c: string) => ({ lan: 'lan', wan: 'globe', relay: 'relay' }[c] || 
 .add:hover { border-color: var(--primary); color: var(--primary); }
 .tip { margin-top: 20px; padding: 16px 18px; box-shadow: none; }
 .tip p { margin: 6px 0 0 28px; }
+.paths { display: grid; gap: 6px; padding: 8px; background: var(--hover); border-radius: 10px; }
+.prow { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.prow.bad { opacity: .55; }
+.prow .chip { font-size: 11px; padding: 0 6px; }
+.sec { margin: 28px 0 4px; }
+.matrix { overflow-x: auto; padding: 6px 10px; box-shadow: none; margin-top: 10px; }
+table { border-collapse: collapse; width: 100%; }
+th { font-weight: 500; font-size: 12px; padding: 8px; max-width: 120px; text-align: center; }
+.dn { max-width: 120px; }
+td { padding: 6px 8px; border-top: 1px solid var(--line); }
+.sn { max-width: 240px; }
+.c { text-align: center; cursor: pointer; }
+.c:hover { background: var(--hover); }
+.box { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--line); }
+.box.joined { background: var(--ok); border-color: var(--ok); color: #fff; }
+.box.invited { border-color: var(--primary); color: var(--primary); }
 </style>

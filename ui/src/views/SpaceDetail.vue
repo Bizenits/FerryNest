@@ -2,9 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { api } from '../api'
 import { store, act, go } from '../store'
-import { bytes, num, stateLabel, modeLabel, modeDesc, time, ago, shortPath, connLabel } from '../util'
+import { bytes, num, stateLabel, modeLabel, modeDesc, time, ago, shortPath, connLabel, rate, duration } from '../util'
 import Icon from '../components/Icon.vue'
 import JoinDialog from '../components/JoinDialog.vue'
+import RelocateDialog from '../components/RelocateDialog.vue'
 import { t } from '../i18n'
 
 const props = defineProps<{ id: string }>()
@@ -13,6 +14,7 @@ const sp = computed(() => s.value.spaces.find(x => x.id === props.id))
 const tab = ref('overview')
 const here = computed(() => !!sp.value?.localPath)
 const joining = ref(false)
+const relocating = ref(false)
 
 // --- activity
 const activity = ref<any[]>([])
@@ -74,7 +76,7 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
       <div class="ficon" :class="sp.state"><Icon name="folder" :size="26" /></div>
       <div class="grow">
         <h1 class="ellipsis">{{ sp.name }}</h1>
-        <div class="muted small ellipsis mono">{{ here ? sp.localPath : t('尚未在这台电脑上同步') }}</div>
+        <div class="muted small ellipsis mono">{{ here ? sp.localPath : t('尚未在这台电脑上同步') }}<a v-if="here && !sp.moving" class="chg" @click="relocating = true">{{ t('更改位置') }}</a></div>
       </div>
       <template v-if="here">
         <button class="btn" @click="act(() => api('POST', '/open', { spaceId: sp!.id }))"><Icon name="open" /> {{ t('打开') }}</button>
@@ -84,11 +86,15 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
       <button v-else class="btn primary" @click="joining = true">{{ t('在本机同步') }}</button>
     </div>
 
+    <div v-if="sp.moving" class="msg info"><Icon name="move" /> {{ t('正在把文件夹移动到新位置，期间暂停同步，完成后自动继续。') }}</div>
+    <div v-if="sp.moveError" class="msg err between"><span>{{ t('更改位置失败：{err}', { err: sp.moveError }) }}</span><a @click="act(() => api('POST', `/spaces/${sp!.id}/relocate/clear`))">{{ t('知道了') }}</a></div>
     <div class="stats card" v-if="here">
       <div><span class="muted small">{{ t('状态') }}</span><b :class="'st-' + sp.state">{{ stateLabel(sp.state) }}{{ sp.state === 'syncing' ? ' ' + Math.floor(sp.progress) + '%' : '' }}</b></div>
       <div><span class="muted small">{{ t('大小') }}</span><b>{{ bytes(sp.globalBytes) }}</b></div>
       <div><span class="muted small">{{ t('文件') }}</span><b>{{ num(sp.globalFiles) }}</b></div>
       <div><span class="muted small">{{ t('待同步') }}</span><b>{{ sp.needFiles ? t('{n} 个 · {size}', { n: num(sp.needFiles), size: bytes(sp.needBytes) }) : t('无') }}</b></div>
+      <div><span class="muted small">{{ t('速度') }}</span><b>{{ sp.rate ? rate(sp.rate) : '—' }}<span v-if="sp.eta > 0" class="small muted"> · {{ duration(sp.eta) }}</span></b></div>
+      <div><span class="muted small">{{ t('磁盘剩余') }}</span><b :class="{ 'st-error': sp.diskTotal && sp.diskFree < 2 * 1024 ** 3 }">{{ sp.diskTotal ? bytes(sp.diskFree) : '—' }}</b></div>
       <div><span class="muted small">{{ t('本机方式') }}</span><b>{{ modeLabel(sp.mode) }}</b></div>
     </div>
     <div v-if="here && (sp.state === 'syncing' || sp.state === 'scanning')" class="bar big"><i :style="{ width: Math.max(2, sp.progress) + '%' }" /></div>
@@ -103,14 +109,15 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
     </div>
 
     <div class="tabs">
-      <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">{{ t('设备') }}</button>
+      <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">{{ t('同步到哪些电脑') }}</button>
       <button v-if="here" :class="{ on: tab === 'activity' }" @click="tab = 'activity'">{{ t('动态') }}</button>
       <button v-if="here" :class="{ on: tab === 'history' }" @click="tab = 'history'">{{ t('历史版本') }}</button>
-      <button v-if="here" :class="{ on: tab === 'conflicts' }" @click="tab = 'conflicts'">{{ t('冲突') }}</button>
+      <button v-if="here" :class="{ on: tab === 'conflicts' }" @click="tab = 'conflicts'">{{ t('冲突') }}<span v-if="sp.conflicts" class="cnt">{{ sp.conflicts }}</span></button>
       <button :class="{ on: tab === 'settings' }" @click="tab = 'settings'">{{ t('设置') }}</button>
     </div>
 
     <!-- devices -->
+    <p v-if="tab === 'overview'" class="small muted tabhint">{{ t('不是每台电脑都需要这个空间：可以只同步到选中的电脑。移除后对方的文件会保留，只是不再更新。') }}</p>
     <div v-if="tab === 'overview'" class="card list">
       <div v-for="m in sp.members" :key="m.deviceRowId" class="item">
         <span class="dot" :class="{ on: m.isMe || m.connected }" />
@@ -120,17 +127,18 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
             {{ modeLabel(m.mode) }}
             <template v-if="!m.isMe && m.connected && devConn(m.deviceRowId)?.connection"> · {{ connLabel(devConn(m.deviceRowId)!.connection) }}</template>
             <template v-if="!m.isMe && !m.connected"> · {{ m.online ? t('在线，正在建立连接') : t('离线') }}</template>
+            <template v-if="!m.isMe && m.connected && m.needBytes > 0"> · {{ t('还需发送 {size}', { size: bytes(m.needBytes) }) }}</template>
           </div>
         </div>
         <div v-if="m.status === 'joined' && !m.isMe && m.completion >= 0" class="comp">
           <div class="bar"><i :style="{ width: m.completion + '%' }" /></div><span class="small muted">{{ Math.floor(m.completion) }}%</span>
         </div>
-        <button v-if="!m.isMe" class="btn ghost sm" @click="act(() => api('DELETE', `/spaces/${sp!.id}/members/${m.deviceRowId}`), t('已从空间移除'))">{{ t('移除') }}</button>
+        <button v-if="!m.isMe" class="btn ghost sm" @click="act(() => api('DELETE', `/spaces/${sp!.id}/members/${m.deviceRowId}`), t('已停止同步到「{name}」', { name: m.name }))">{{ t('不再同步到它') }}</button>
       </div>
       <div v-for="d in others" :key="d.id" class="item">
         <span class="dot" :class="{ on: d.online }" />
         <div class="grow"><b>{{ d.name }}</b><div class="small muted">{{ t('未同步此空间') }}</div></div>
-        <button class="btn sm" @click="act(() => api('PUT', `/spaces/${sp!.id}/members/${d.id}`), t('已邀请，对方会自动开始同步'))">{{ t('邀请同步') }}</button>
+        <button class="btn sm" @click="act(() => api('PUT', `/spaces/${sp!.id}/members/${d.id}`), t('已邀请，对方会自动开始同步'))">{{ t('同步到这台电脑') }}</button>
       </div>
     </div>
 
@@ -189,6 +197,9 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
         <div class="field"><label>{{ t('空间名称') }}</label>
           <div class="row"><input class="input" v-model="name" /><button class="btn" :disabled="name === sp.name" @click="patch({ name }, t('已重命名'))">{{ t('保存') }}</button></div>
         </div>
+        <div class="field" v-if="here"><label>{{ t('本机位置') }}</label>
+          <div class="row"><input class="input mono" :value="sp.localPath" readonly /><button class="btn" :disabled="sp.moving" @click="relocating = true">{{ t('更改…') }}</button></div>
+        </div>
         <div class="field" v-if="here"><label>{{ t('本机同步方式') }}</label>
           <div class="modes">
             <div v-for="m in ['sendreceive', 'sendonly', 'receiveonly']" :key="m" class="mode" :class="{ on: sp.mode === m }" @click="patch({ mode: m }, t('已切换为{mode}', { mode: modeLabel(m) }))">
@@ -220,6 +231,7 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
     </div>
 
     <JoinDialog v-if="joining" :space="sp" @close="joining = false" />
+    <RelocateDialog v-if="relocating" :space="sp" @close="relocating = false" />
   </template>
 </template>
 
@@ -230,7 +242,11 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
 .ficon.synced { background: var(--ok-weak); color: var(--ok); }
 .ficon.error { background: var(--danger-weak); color: var(--danger); }
 .ficon.paused, .ficon.notHere { background: var(--hover); color: var(--muted); }
-.stats { display: grid; grid-template-columns: repeat(5, 1fr); padding: 14px 18px; gap: 12px; box-shadow: none; margin-bottom: 12px; }
+.chg { margin-left: 10px; font-family: var(--font, inherit); }
+.msg.info { background: var(--primary-weak); color: var(--primary); display: flex; align-items: center; gap: 8px; }
+.cnt { margin-left: 6px; background: var(--warn); color: #fff; border-radius: 8px; font-size: 11px; padding: 0 6px; }
+.tabhint { margin: 0 0 8px; }
+.stats { display: grid; grid-template-columns: repeat(7, 1fr); padding: 14px 18px; gap: 12px; box-shadow: none; margin-bottom: 12px; }
 .stats > div { display: grid; gap: 2px; }
 .stats b { font-weight: 600; }
 .st-synced { color: var(--ok); } .st-error { color: var(--danger); } .st-syncing { color: var(--primary); }

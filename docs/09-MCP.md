@@ -1,15 +1,15 @@
-# MCP 接入规划：让 AI 智能体使用 FoldFerry
+# MCP 接入规划：让 AI 智能体使用 FerryNest
 
-> 状态：**MCP-1 与 MCP-2 已实现**（v1.1 开发中，尚未发布）：本机 `foldferry mcp`、21 个工具、权限档位、**一键授权弹窗**、**智能体配对新电脑**、审计、设置页。MCP-3/4（Hub 远程 MCP、OAuth）仍在规划中。
+> 状态：**MCP-1 与 MCP-2 已实现**（v1.1 开发中，尚未发布）：本机 `ferrynest mcp`、21 个工具、权限档位、**一键授权弹窗**、**智能体配对新电脑**、审计、设置页。MCP-3/4（Hub 远程 MCP、OAuth）仍在规划中。
 
 ## 0. 一键授权（体验核心）
 
 用户**不需要事先打开任何设置**：
 
-1. 智能体第一次调用 FoldFerry，或者想执行更高权限的操作时，FoldFerry 会把窗口带到最前面，弹出对话框：“智能体请求查看同步状态 / 管理同步：新建同步空间「x」……”，并附上能做和不能做的说明。
+1. 智能体第一次调用 FerryNest，或者想执行更高权限的操作时，FerryNest 会把窗口带到最前面，弹出对话框：“智能体请求查看同步状态 / 管理同步：新建同步空间「x」……”，并附上能做和不能做的说明。
 2. 用户点「允许」：权限立即生效，这次调用直接继续，智能体不需要重试。点「拒绝」，或者 2 分钟内没有回应：智能体会收到明确的说明，不会反复请求。
 3. **配对新电脑**：智能体调用 `join_with_link`（连接链接可以由另一台电脑上的智能体用 `create_connection_link` 生成），新电脑上弹出对话框，显示服务器名称、地址和账号，并带有“同时允许智能体管理同步”的勾选项（默认勾选）。点一次「允许」，就同时完成配对和授权。
-4. 批准只能在 FoldFerry 界面里完成：批准接口不在智能体控制端点的白名单上，所以智能体无法批准自己的请求。
+4. 批准只能在 FerryNest 界面里完成：批准接口不在智能体控制端点的白名单上，所以智能体无法批准自己的请求。
 >
 > 实际实现与本文设计的差异：控制端点允许“扫描”（只重新读取磁盘）在只读档位使用，这样 `wait_for_sync` 在只读权限下也能立即发现本地改动；新增了 `invite_device` 工具；资源与提示词模板推迟到 MCP-4。
 
@@ -22,7 +22,7 @@
 - 误删或改坏了文件，希望智能体能**从历史版本中找回**；
 - 关机或出门前，想确认“所有东西都同步完了吗？”
 
-今天智能体只能读写本地磁盘，不知道同步状态，也无法管理同步。把 FoldFerry 通过 [MCP（Model Context Protocol）](https://modelcontextprotocol.io) 暴露出来以后，任何支持 MCP 的智能体都能用自然语言操作同步：
+今天智能体只能读写本地磁盘，不知道同步状态，也无法管理同步。把 FerryNest 通过 [MCP（Model Context Protocol）](https://modelcontextprotocol.io) 暴露出来以后，任何支持 MCP 的智能体都能用自然语言操作同步：
 
 > “把 ~/code/agent-x 同步到我的工作站，同步完告诉我。”
 > “昨天下午 3 点的 config.yaml 是什么样？恢复它。”
@@ -35,7 +35,7 @@
 | | A. 本机 MCP（首发） | B. Hub 远程 MCP（第二步） |
 |---|---|---|
 | 运行位置 | 用户电脑，客户端内置 | 自部署的 Hub，`/mcp` 端点 |
-| 传输方式 | stdio（`foldferry mcp`） | Streamable HTTP |
+| 传输方式 | stdio（`ferrynest mcp`） | Streamable HTTP |
 | 适用对象 | Claude Code / Claude Desktop / Cursor 等本地智能体 | 云端智能体、团队自动化、Claude.ai 自定义连接器 |
 | 能力范围 | 本机状态、本地路径、历史版本、冲突、建空间、等待同步完成 | 账号级元数据：设备在线情况、各设备同步进度、空间与成员管理、连接链接 |
 | 能否接触文件内容 | 不提供读写文件的工具（智能体本身就能读写本机磁盘） | 不能，Hub 从不接触文件 |
@@ -49,17 +49,17 @@
 智能体（Claude Code 等）
    │  stdio / JSON-RPC
    ▼
-foldferry mcp            ← 同一个客户端二进制的子命令，轻量、无状态
+ferrynest mcp            ← 同一个客户端二进制的子命令，轻量、无状态
    │  HTTP + 控制令牌
    ▼
-正在运行的 FoldFerry 客户端（Agent）
+正在运行的 FerryNest 客户端（Agent）
    │  REST
    ▼
 Syncthing 引擎
 ```
 
 - 客户端运行时，在 `127.0.0.1` 的随机端口上开放**控制端点**，并把地址和令牌写入 `<配置目录>/control.json`（权限 0600）。桌面版目前没有任何本地端口，这是唯一需要新增的部分。
-- `foldferry mcp` 读取 `control.json`，把 MCP 工具调用翻译成本地 API 调用。客户端没有运行时，返回明确的提示（“请先打开 FoldFerry”），并提供 `start_foldferry` 工具。
+- `ferrynest mcp` 读取 `control.json`，把 MCP 工具调用翻译成本地 API 调用。客户端没有运行时，返回明确的提示（“请先打开 FerryNest”），并提供 `start_ferrynest` 工具。
 - 实现使用官方 Go SDK（`github.com/modelcontextprotocol/go-sdk`），与现有代码同为 Go 单语言栈。
 
 ### 3.2 工具清单
@@ -110,14 +110,14 @@ Syncthing 引擎
 
 ### 3.3 资源与提示词
 
-- 资源：`foldferry://status`（总体状态，可订阅变化）、`foldferry://spaces/{id}`、`foldferry://spaces/{id}/activity`。
+- 资源：`ferrynest://status`（总体状态，可订阅变化）、`ferrynest://spaces/{id}`、`ferrynest://spaces/{id}/activity`。
 - 提示词模板：`sync-project`（“把这个项目同步到我的其它电脑”）、`check-before-shutdown`（“确认所有改动都已同步”）、`recover-file`（“找回文件的旧版本”）。
 
 ### 3.4 安全
 
 1. **默认关闭，按需弹窗授权**：权限不够时不会直接报错，而是弹窗请用户允许（见第 0 节）。也可以在「设置 → 智能体（MCP）」中预先设置“只读 / 可管理”。
 2. 控制令牌只存在于用户自己可读的文件中，端点只监听回环地址，并校验 Host 头。
-3. 路径校验与界面操作完全一致；`create_space` 不能用于系统目录、用户主目录或 FoldFerry 自身的数据目录。
+3. 路径校验与界面操作完全一致；`create_space` 不能用于系统目录、用户主目录或 FerryNest 自身的数据目录。
 4. 每次管理类调用都写入文件动态，标记为“由智能体执行”，界面中可以看到；同时发送桌面通知（可关闭）。
 5. 没有任何工具会删除文件。可能覆盖内容的操作（恢复版本、处理冲突）都会先把当前文件存入历史版本，可以撤销。
 6. 限流：管理类工具每分钟最多 30 次，防止智能体陷入死循环。
@@ -128,12 +128,12 @@ Syncthing 引擎
 
 ```bash
 # Claude Code
-claude mcp add foldferry -- foldferry mcp
+claude mcp add ferrynest -- ferrynest mcp
 ```
 
 ```jsonc
 // Claude Desktop：claude_desktop_config.json
-{ "mcpServers": { "foldferry": { "command": "/Applications/FoldFerry.app/Contents/MacOS/FoldFerry", "args": ["mcp"] } } }
+{ "mcpServers": { "ferrynest": { "command": "/Applications/FerryNest.app/Contents/MacOS/FerryNest", "args": ["mcp"] } } }
 ```
 
 ## 4. Hub 远程 MCP 设计（第二步）
@@ -148,7 +148,7 @@ claude mcp add foldferry -- foldferry mcp
 
 | 阶段 | 内容 | 周期 | 验收 |
 |---|---|---|---|
-| MCP-1 ✅ | 控制端点 + `control.json`；`foldferry mcp` stdio 服务；8 个只读工具 + `wait_for_sync` | 1 周 | `wait_for_sync` 已加入 E2E（直连与中继均通过） |
+| MCP-1 ✅ | 控制端点 + `control.json`；`ferrynest mcp` stdio 服务；8 个只读工具 + `wait_for_sync` | 1 周 | `wait_for_sync` 已加入 E2E（直连与中继均通过） |
 | MCP-2 ✅ | 管理类工具、权限档位、审计记录、桌面通知、设置页开关与“一键复制配置” | 1 周 | E2E：智能体建空间 → 等待同步 → 对端收到文件 → 动态中有记录 |
 | MCP-3 | Hub `/mcp` + 个人访问令牌 | 1 周 | 远程智能体查询所有设备的同步进度 |
 | MCP-4 | OAuth 2.1、资源订阅、提示词模板、发布到 MCP Registry | 1–2 周 | 可以作为 Claude.ai 自定义连接器添加 |
@@ -157,7 +157,7 @@ claude mcp add foldferry -- foldferry mcp
 
 - 单元测试：每个工具的参数校验、权限档位、路径安全校验。
 - 契约测试：用 MCP Go SDK 的内存客户端调用全部工具，对照 JSON Schema 校验输出。
-- E2E：在现有的双客户端 E2E 中新增一个步骤，通过 `foldferry mcp` 建空间，并用 `wait_for_sync` 确认对端已经收到文件。
+- E2E：在现有的双客户端 E2E 中新增一个步骤，通过 `ferrynest mcp` 建空间，并用 `wait_for_sync` 确认对端已经收到文件。
 - 智能体实测：在 Claude Code 中走查 10 个典型指令，统计一次就成功的比例（目标 ≥ 90%）。
 
 ## 7. 实现说明（MCP-1/2）
@@ -165,7 +165,7 @@ claude mcp add foldferry -- foldferry mcp
 | 组件 | 位置 |
 |---|---|
 | 控制端点：权限档位、白名单、每分钟 30 次写操作限流、审计 | `internal/control` |
-| MCP 服务器：20 个工具、自动启动 FoldFerry | `internal/mcpserver`，入口 `cmd/foldferry/mcp.go` |
+| MCP 服务器：20 个工具、自动启动 FerryNest | `internal/mcpserver`，入口 `cmd/ferrynest/mcp.go` |
 | 接入配置生成（`GET /api/mcp`） | `internal/api` |
 | 设置页“智能体（MCP）”、动态中的“智能体操作” | `ui/src/views/Settings.vue`、`Activity.vue` |
 | 测试 | `internal/control/control_test.go`（权限与限流）、`internal/mcpserver/mcpserver_test.go`（工具行为）、`scripts/mcpcheck` + `scripts/e2e.sh`（真实引擎端到端） |

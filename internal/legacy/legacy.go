@@ -1,5 +1,5 @@
 // Package legacy reads an existing (stand-alone) Syncthing installation so
-// its folders can be migrated into FoldFerry, and pauses those folders in
+// its folders can be migrated into FerryNest, and pauses those folders in
 // the old installation so two engines never work on the same files.
 package legacy
 
@@ -66,7 +66,7 @@ func (c *Config) DeviceName(id string) string {
 
 // Candidates lists directories where a Syncthing config may live.
 func Candidates() []string {
-	if v := os.Getenv("FOLDFERRY_LEGACY_SYNCTHING"); v != "" {
+	if v := os.Getenv("FERRYNEST_LEGACY_SYNCTHING"); v != "" {
 		return []string{v}
 	}
 	home, _ := os.UserHomeDir()
@@ -92,7 +92,7 @@ func Candidates() []string {
 }
 
 // Find returns the first Syncthing configuration found, skipping exclude
-// (FoldFerry's own private engine directory).
+// (FerryNest's own private engine directory).
 func Find(exclude string) (*Config, error) {
 	for _, dir := range Candidates() {
 		if exclude != "" && filepath.Clean(dir) == filepath.Clean(exclude) {
@@ -255,8 +255,8 @@ func (c *Config) editPaused(id string, paused bool) error {
 	if bytes.Equal(nb, block) {
 		return nil
 	}
-	if _, err := os.Stat(p + ".foldferry-backup"); os.IsNotExist(err) {
-		if err := os.WriteFile(p+".foldferry-backup", b, 0o600); err != nil {
+	if _, err := os.Stat(p + ".ferrynest-backup"); os.IsNotExist(err) {
+		if err := os.WriteFile(p+".ferrynest-backup", b, 0o600); err != nil {
 			return err
 		}
 	}

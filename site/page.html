@@ -1,6 +1,6 @@
-<title>FoldFerry 摆渡</title>
+<title>FerryNest 同舟</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<meta name="description" content="FoldFerry 摆渡：像网盘一样简单的私有多端文件夹同步。文件只在你的电脑之间点对点传输。">
+<meta name="description" content="FerryNest 同舟：像网盘一样简单的私有多端文件夹同步。文件只在你的电脑之间点对点传输。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -143,9 +143,9 @@ html[lang="en"] [data-l="en"] { display: revert; }
 
 <div class="wrap">
   <header class="bar">
-    <a class="brand" href="#top" aria-label="FoldFerry">
+    <a class="brand" href="#top" aria-label="FerryNest">
       <span class="mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f2b705" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15c2 1.6 4 1.6 6 0s4-1.6 6 0 4 1.6 6 0"/><path d="M6 11V8h12v3"/><path d="M12 8V4"/></svg></span>
-      <span>FoldFerry <span data-l="zh">摆渡</span></span>
+      <span>FerryNest <span data-l="zh">同舟</span></span>
     </a>
     <nav>
       <a class="hide-sm" href="#how"><span data-l="zh">怎么用</span><span data-l="en">How it works</span></a>
@@ -163,7 +163,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
     <div>
       <span class="label"><span data-l="zh">私有 · 点对点 · 开源</span><span data-l="en">Private · peer to peer · open source</span></span>
       <h1 style="margin-top:14px">
-        <span data-l="zh">把文件夹<em>摆渡</em>到<br>你的每一台电脑</span>
+        <span data-l="zh">让你的每一台电脑<br><em>同舟</em>共享文件夹</span>
         <span data-l="en">Ferry your folders to <em>every</em> computer you own</span>
       </h1>
       <p class="lead">
@@ -236,10 +236,10 @@ html[lang="en"] [data-l="en"] { display: revert; }
   <div class="wrap">
     <span class="label"><span data-l="zh">为什么不直接用 Syncthing</span><span data-l="en">Why not plain Syncthing</span></span>
     <h2 style="margin-top:10px"><span data-l="zh">同一个可靠的引擎，省掉所有配置</span><span data-l="en">The same trusted engine, minus the setup</span></h2>
-    <p class="lead" style="margin-top:14px"><span data-l="zh">FoldFerry 用未经修改的 Syncthing 传输文件，我们只负责把它变简单。已经在用 Syncthing？可以一键原地迁移，文件不移动、不重新下载。</span><span data-l="en">FoldFerry runs an unmodified Syncthing for the actual syncing; we only make it simple. Already using Syncthing? Migrate in place with one click: no files move, nothing downloads again.</span></p>
+    <p class="lead" style="margin-top:14px"><span data-l="zh">FerryNest 用未经修改的 Syncthing 传输文件，我们只负责把它变简单。已经在用 Syncthing？可以一键原地迁移，文件不移动、不重新下载。</span><span data-l="en">FerryNest runs an unmodified Syncthing for the actual syncing; we only make it simple. Already using Syncthing? Migrate in place with one click: no files move, nothing downloads again.</span></p>
     <div class="tablewrap">
       <table>
-        <thead><tr><th></th><th>Syncthing</th><th>FoldFerry</th></tr></thead>
+        <thead><tr><th></th><th>Syncthing</th><th>FerryNest</th></tr></thead>
         <tbody>
           <tr><td><span data-l="zh">添加电脑</span><span data-l="en">Add a computer</span></td><td class="them"><span data-l="zh">两边互相复制 56 位设备 ID 并接受</span><span data-l="en">Copy a 56-character device ID both ways, accept on each side</span></td><td class="us"><span data-l="zh">打开一个链接，点“连接”</span><span data-l="en">Open one link, click Connect</span></td></tr>
           <tr><td><span data-l="zh">添加文件夹</span><span data-l="en">Add a folder</span></td><td class="them"><span data-l="zh">每台电脑逐一接受、选路径</span><span data-l="en">Accept and pick a path on every computer</span></td><td class="us"><span data-l="zh">一台电脑拖入，其它电脑自动出现</span><span data-l="en">Drop it in once, it appears everywhere</span></td></tr>
@@ -259,7 +259,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
     <div class="features">
       <div class="feature"><span class="tag">AI · MCP</span><h3><span data-l="zh">AI 智能体可以直接用</span><span data-l="en">Works with AI agents</span></h3>
         <p><span data-l="zh">在 Claude Code 里说“把这个项目同步到工作站，同步完告诉我”。需要权限时弹窗问你，点一下允许。</span><span data-l="en">Tell Claude Code “sync this project to my workstation and tell me when it's there”. It asks you once, in a dialog, before it can act.</span></p>
-        <p class="mono" style="font-size:13px">claude mcp add foldferry -- foldferry mcp</p></div>
+        <p class="mono" style="font-size:13px">claude mcp add ferrynest -- ferrynest mcp</p></div>
       <div class="feature"><span class="tag">Migrate</span><h3><span data-l="zh">从 Syncthing 原地迁移</span><span data-l="en">In-place Syncthing migration</span></h3>
         <p><span data-l="zh">自动发现已有的 Syncthing 文件夹，原地接管并暂停旧的，多台电脑之间自动认出是同一个文件夹。</span><span data-l="en">Finds your Syncthing folders, takes them over in place and pauses the old ones. Other computers recognize the same folder.</span></p></div>
       <div class="feature"><span class="tag">History</span><h3><span data-l="zh">删错了也能找回</span><span data-l="en">Mistakes are recoverable</span></h3>
@@ -283,7 +283,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
         <div class="row"><span class="label" style="color:inherit;opacity:.7">Linux · systemd</span><button id="copy-install" type="button" onclick="copyCmd('install', this)"><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
         <pre id="install"><span class="c">$</span> curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo bash</pre>
         <div class="row" style="margin-top:18px"><span class="label" style="color:inherit;opacity:.7">Docker</span><button id="copy-docker" type="button" onclick="copyCmd('docker', this)"><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
-        <pre id="docker"><span class="c">$</span> docker run -d --name foldferry-hub --network host -v foldferry:/data ghcr.io/bizenits/foldferry-hub</pre>
+        <pre id="docker"><span class="c">$</span> docker run -d --name ferrynest-hub --network host -v ferrynest:/data ghcr.io/bizenits/ferrynest-hub</pre>
       </div>
       <div>
         <p class="lead" style="font-size:17px"><span data-l="zh">服务器只负责账号、配对和牵线搭桥，从不保存你的文件。1 核 CPU、256 MB 内存就够。云服务器请放行以下端口：</span><span data-l="en">The hub handles accounts, pairing and introductions. It never stores your files. 1 CPU and 256 MB of RAM are enough. Open these ports on a cloud server:</span></p>
@@ -332,7 +332,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
       <details id="q2"><summary><span data-l="zh">必须自己准备服务器吗？</span><span data-l="en">Do I need my own server?</span></summary>
         <p><span data-l="zh">需要一台能长期运行的机器：一台便宜的 VPS、家里的 NAS 或树莓派都可以，一条命令装好。</span><span data-l="en">You need one always-on machine: a cheap VPS, a home NAS or a Raspberry Pi. One command installs it.</span></p></details>
       <details id="q3"><summary><span data-l="zh">和 Syncthing 是什么关系？</span><span data-l="en">How does this relate to Syncthing?</span></summary>
-        <p><span data-l="zh">FoldFerry 内置未经修改的 Syncthing 作为同步引擎（MPL-2.0），并感谢它的社区。我们做的是账号、配对、网盘式界面和私有网络服务。</span><span data-l="en">FoldFerry ships an unmodified Syncthing as its engine (MPL-2.0), with thanks to its community. We add accounts, pairing, a cloud-drive style app and your own network services.</span></p></details>
+        <p><span data-l="zh">FerryNest 内置未经修改的 Syncthing 作为同步引擎（MPL-2.0），并感谢它的社区。我们做的是账号、配对、网盘式界面和私有网络服务。</span><span data-l="en">FerryNest ships an unmodified Syncthing as its engine (MPL-2.0), with thanks to its community. We add accounts, pairing, a cloud-drive style app and your own network services.</span></p></details>
       <details id="q4"><summary><span data-l="zh">有手机版吗？</span><span data-l="en">Is there a phone app?</span></summary>
         <p><span data-l="zh">目前支持 macOS、Windows、Linux 三端，手机版在规划中。</span><span data-l="en">macOS, Windows and Linux today. Phones are on the roadmap.</span></p></details>
     </div>
@@ -341,7 +341,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
 
 <div class="wrap">
   <footer>
-    <span>FoldFerry <span data-l="zh">摆渡</span> · v1.2.0</span>
+    <span>FerryNest <span data-l="zh">同舟</span> · v1.2.0</span>
     <span><span data-l="zh">同步引擎 Syncthing 遵循 MPL-2.0 随附。</span><span data-l="en">Includes Syncthing under MPL-2.0.</span> <a href="https://github.com/Bizenits/opensync">GitHub</a></span>
   </footer>
 </div>

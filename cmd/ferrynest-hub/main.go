@@ -1,4 +1,4 @@
-// Command foldferry-hub is the self-hosted FoldFerry server: accounts,
+// Command ferrynest-hub is the self-hosted FerryNest server: accounts,
 // device orchestration, Syncthing-compatible discovery, relay and STUN in
 // one small binary.
 package main
@@ -42,20 +42,20 @@ func port(addr string) int {
 
 func main() {
 	compat.Env()
-	dataDir := flag.String("data", env("FOLDFERRY_DATA", "./data"), "data directory")
-	httpAddr := flag.String("http", env("FOLDFERRY_HTTP", ":8080"), "web/API listen address")
-	discoAddr := flag.String("disco", env("FOLDFERRY_DISCO", ":8443"), "discovery listen address")
-	relayAddr := flag.String("relay", env("FOLDFERRY_RELAY", ":22067"), "relay listen address")
-	stunAddr := flag.String("stun", env("FOLDFERRY_STUN", ":3478"), "STUN listen address (port+1 is used too)")
-	publicHost := flag.String("public-host", env("FOLDFERRY_PUBLIC_HOST", ""), "host name/IP clients use to reach this hub (default: auto)")
-	publicURL := flag.String("public-url", env("FOLDFERRY_PUBLIC_URL", ""), "public URL, e.g. https://sync.example.com (default: auto)")
-	domain := flag.String("domain", env("FOLDFERRY_DOMAIN", ""), "domain for automatic HTTPS certificates (needs ports 80/443)")
-	dlDir := flag.String("downloads", env("FOLDFERRY_DOWNLOADS", ""), "client installer directory (default <data>/downloads)")
-	dlBase := flag.String("download-base", env("FOLDFERRY_DOWNLOAD_BASE", ""), "download URL used when installers are not stored locally")
+	dataDir := flag.String("data", env("FERRYNEST_DATA", "./data"), "data directory")
+	httpAddr := flag.String("http", env("FERRYNEST_HTTP", ":8080"), "web/API listen address")
+	discoAddr := flag.String("disco", env("FERRYNEST_DISCO", ":8443"), "discovery listen address")
+	relayAddr := flag.String("relay", env("FERRYNEST_RELAY", ":22067"), "relay listen address")
+	stunAddr := flag.String("stun", env("FERRYNEST_STUN", ":3478"), "STUN listen address (port+1 is used too)")
+	publicHost := flag.String("public-host", env("FERRYNEST_PUBLIC_HOST", ""), "host name/IP clients use to reach this hub (default: auto)")
+	publicURL := flag.String("public-url", env("FERRYNEST_PUBLIC_URL", ""), "public URL, e.g. https://sync.example.com (default: auto)")
+	domain := flag.String("domain", env("FERRYNEST_DOMAIN", ""), "domain for automatic HTTPS certificates (needs ports 80/443)")
+	dlDir := flag.String("downloads", env("FERRYNEST_DOWNLOADS", ""), "client installer directory (default <data>/downloads)")
+	dlBase := flag.String("download-base", env("FERRYNEST_DOWNLOAD_BASE", ""), "download URL used when installers are not stored locally")
 	version := flag.Bool("version", false, "print version")
 	flag.Parse()
 	if *version {
-		fmt.Println("foldferry-hub", hub.Version)
+		fmt.Println("ferrynest-hub", hub.Version)
 		return
 	}
 	log.SetFlags(log.LstdFlags)
@@ -177,7 +177,7 @@ func printBanner(s *hub.Store, domain, httpAddr, hubID string) {
 		}
 		url = fmt.Sprintf("http://%s:%d", ip, port(httpAddr))
 	}
-	log.Printf("FoldFerry Hub %s started", hub.Version)
+	log.Printf("FerryNest Hub %s started", hub.Version)
 	log.Printf("Hub ID: %s", hubID)
 	if s.NeedsSetup() {
 		log.Printf("👉 First run: open %s in a browser to create the admin account", url)

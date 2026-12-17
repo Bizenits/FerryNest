@@ -13,7 +13,7 @@ import (
 // Headless autostart (Linux servers/NAS): a systemd user unit is the most
 // reliable option; desktop builds use the Wails autostart manager instead.
 func systemdUnitPath() string {
-	return filepath.Join(HomeDir(), ".config", "systemd", "user", "foldferry.service")
+	return filepath.Join(HomeDir(), ".config", "systemd", "user", "ferrynest.service")
 }
 
 func HeadlessAutostartEnabled() bool {
@@ -25,7 +25,7 @@ func HeadlessAutostartEnabled() bool {
 }
 
 // SetHeadlessAutostart writes or removes the systemd user unit. The user
-// still has to run `systemctl --user enable --now foldferry` once, which the
+// still has to run `systemctl --user enable --now ferrynest` once, which the
 // UI shows.
 func SetHeadlessAutostart(on bool) error {
 	if runtime.GOOS != "linux" {
@@ -40,7 +40,7 @@ func SetHeadlessAutostart(on bool) error {
 		return err
 	}
 	unit := fmt.Sprintf(`[Unit]
-Description=FoldFerry folder sync
+Description=FerryNest folder sync
 After=network-online.target
 
 [Service]

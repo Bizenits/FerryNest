@@ -52,6 +52,16 @@ type DeviceStatus struct {
 	Connections map[string]string      `json:"connections,omitempty"`
 	UpRate      int64                  `json:"upRate"`
 	DownRate    int64                  `json:"downRate"`
+	// Endpoints are the addresses this computer can be reached on directly
+	// (LAN and VPN/overlay interfaces), so peers can measure every path.
+	Endpoints []Endpoint `json:"endpoints,omitempty"`
+}
+
+// Endpoint is one direct network path to a device.
+type Endpoint struct {
+	Kind  string `json:"kind"`  // lan | vpn
+	Label string `json:"label"` // e.g. "Wi-Fi", "Tailscale"
+	Addr  string `json:"addr"`  // ip:port of the sync engine
 }
 
 type SpaceStatus struct {
@@ -144,6 +154,7 @@ type data struct {
 	Tokens    []*Token          `json:"tokens"`
 	JoinCodes []*JoinCode       `json:"joinCodes"`
 	Invites   []*Invite         `json:"invites"`
+	PairCodes []*PairCode       `json:"pairCodes"`
 }
 
 // Store is a small JSON-file backed database. All access goes through
@@ -183,8 +194,8 @@ func OpenStore(path string) (*Store, error) {
 	if st.Registration == "" {
 		st.Registration = RegInvite
 	}
-	if st.HubName == "" {
-		st.HubName = "FoldFerry"
+	if st.HubName == "" || st.HubName == "FoldFerry" || st.HubName == "OpenSync" { // default name of earlier versions
+		st.HubName = "FerryNest"
 	}
 	if st.RelayToken == "" {
 		st.RelayToken = RandomString(24)

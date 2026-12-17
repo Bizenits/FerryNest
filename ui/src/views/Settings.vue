@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { api } from '../api'
-import { store, act, copyText } from '../store'
+import { store, act, copyText, go } from '../store'
 import { t, languages } from '../i18n'
 import Icon from '../components/Icon.vue'
 
@@ -13,7 +13,7 @@ const down = ref(s.value.settings.maxRecvKbps)
 const adv = ref<any>(null)
 const mcp = ref<any>(null)
 const mcpLevels = computed(() => [
-  { v: 'off', t: t('关闭'), d: t('智能体无法访问 FoldFerry；需要时会弹窗请你允许') },
+  { v: 'off', t: t('关闭'), d: t('智能体无法访问 FerryNest；需要时会弹窗请你允许') },
   { v: 'read', t: t('只读'), d: t('查看同步状态、等待同步完成、查看历史版本') },
   { v: 'manage', t: t('可管理'), d: t('另外可以新建空间、暂停、恢复历史版本、处理冲突') },
 ])
@@ -43,7 +43,7 @@ async function showAdvanced() { adv.value = await api('GET', '/advanced') }
       </select></div>
     <div class="line"><div class="grow"><b>{{ t('电脑名称') }}</b><div class="small muted">{{ t('在其它电脑上显示的名字') }}</div></div>
       <input class="input w" v-model="deviceName" /><button class="btn" :disabled="deviceName === s.me.name" @click="set({ deviceName }, t('已重命名'))">{{ t('保存') }}</button></div>
-    <div class="line"><div class="grow"><b>{{ t('开机自动启动') }}</b><div class="small muted">{{ s.app.mode === 'headless' ? t('写入 systemd 用户服务（需执行一次 systemctl --user enable --now foldferry）') : t('登录系统后在后台自动同步') }}</div></div>
+    <div class="line"><div class="grow"><b>{{ t('开机自动启动') }}</b><div class="small muted">{{ s.app.mode === 'headless' ? t('写入 systemd 用户服务（需执行一次 systemctl --user enable --now ferrynest）') : t('登录系统后在后台自动同步') }}</div></div>
       <button class="switch" :class="{ on: s.settings.autostart }" @click="set({ autostart: !s.settings.autostart })" /></div>
     <div v-if="s.app.mode === 'gui'" class="line"><div class="grow"><b>{{ t('关闭窗口时保持后台同步') }}</b><div class="small muted">{{ s.app.os === 'darwin' ? t('可以从菜单栏图标重新打开') : t('可以从系统托盘图标重新打开') }}</div></div>
       <button class="switch" :class="{ on: s.settings.closeToTray }" @click="set({ closeToTray: !s.settings.closeToTray })" /></div>
@@ -82,21 +82,22 @@ async function showAdvanced() { adv.value = await api('GET', '/advanced') }
   <div class="card sec">
     <h2>{{ t('账号与服务器') }}</h2>
     <div class="line"><div class="grow"><b>{{ s.account.username }}</b><span v-if="s.account.isAdmin" class="badge blue" style="margin-left:6px">{{ t('管理员') }}</span>
-      <div class="small muted mono">{{ s.account.hubName }} · {{ s.account.hubUrl }}</div></div>
+      <div class="small muted mono">{{ s.account.hubName }} · {{ s.lan.host ? t('本机是局域网主机') : s.account.hubUrl }}</div></div>
       <span class="badge" :class="s.hubOnline ? 'ok' : 'warn'">{{ s.hubOnline ? t('已连接') : t('连接中断') }}</span>
-      <button class="btn" @click="act(() => api('POST', '/open', { url: s.account.hubUrl }))"><Icon name="open" /> {{ t('服务器网页') }}</button></div>
+      <button v-if="s.account.isAdmin" class="btn" @click="go('admin')"><Icon name="server" /> {{ t('服务器管理') }}</button>
+      <button v-else-if="!s.lan.host" class="btn" @click="act(() => api('POST', '/open', { url: s.account.hubUrl }))"><Icon name="open" /> {{ t('服务器网页') }}</button></div>
     <div class="line"><div class="grow"><b>{{ t('断开这台电脑') }}</b><div class="small muted">{{ t('从账号中移除并停止同步，本地文件保留') }}</div></div>
       <button class="btn danger" @click="logout">{{ t('断开') }}</button></div>
   </div>
 
   <div class="card sec">
     <h2>{{ t('关于') }}</h2>
-    <div class="line"><div class="grow">{{ t('FoldFerry {v} · 同步引擎 Syncthing {e} · {p}', { v: s.app.version, e: s.app.engineVersion, p: s.app.platform }) }}</div>
+    <div class="line"><div class="grow">{{ t('FerryNest {v} · 同步引擎 Syncthing {e} · {p}', { v: s.app.version, e: s.app.engineVersion, p: s.app.platform }) }}</div>
       <button class="btn ghost" @click="showAdvanced">{{ t('高级信息') }}</button></div>
     <div v-if="adv" class="adv">
       <div class="small">{{ t('设备 ID：') }}<span class="mono selectable">{{ adv.deviceId }}</span> <a @click="copyText(adv.deviceId)">{{ t('复制') }}</a></div>
       <div class="small">{{ t('配置目录：{dir} · 监听端口 {port}', { dir: adv.configDir, port: adv.listenPort }) }}</div>
-      <div class="small" v-if="adv.url">{{ t('引擎原生界面：') }}<a @click="act(() => api('POST', '/open', { url: adv.url }))">{{ adv.url }}</a> {{ t('（用户名 foldferry，密码 {pw}）。仅供排查问题，修改可能会被 FoldFerry 覆盖。', { pw: adv.password }) }}</div>
+      <div class="small" v-if="adv.url">{{ t('引擎原生界面：') }}<a @click="act(() => api('POST', '/open', { url: adv.url }))">{{ adv.url }}</a> {{ t('（用户名 ferrynest，密码 {pw}）。仅供排查问题，修改可能会被 FerryNest 覆盖。', { pw: adv.password }) }}</div>
       <pre class="logs mono selectable">{{ (adv.logs || []).join('\n') }}</pre>
     </div>
   </div>

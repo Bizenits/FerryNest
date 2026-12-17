@@ -15,6 +15,7 @@ import (
 
 	"github.com/opensync/opensync/internal/devid"
 	"github.com/opensync/opensync/internal/i18n"
+	"github.com/opensync/opensync/internal/netpath"
 )
 
 // Version is set by the build.
@@ -29,6 +30,7 @@ type Config struct {
 	StunPort     int
 	DownloadsDir string
 	DownloadBase string // fallback URL for client downloads
+	LAN          bool   // embedded hub running inside a desktop client
 }
 
 // Server wires store + protocols + HTTP API.
@@ -149,6 +151,10 @@ func (s *Server) Handler(web http.Handler) http.Handler {
 	api("GET /api/v1/invites/{code}", s.hInviteInfo)
 	api("GET /api/v1/links/{code}", s.hLinkInfo)
 	api("GET /api/v1/downloads", s.hDownloads)
+	api("POST /api/v1/pair/start", s.hPairStart)
+	api("POST /api/v1/pair/finish", s.hPairFinish)
+	authed("POST /api/v1/pair/codes", s.hNewPairCode)
+	authed("GET /api/v1/pair/codes/{code}", s.hPairCodeStatus)
 	authed("POST /api/v1/auth/logout", s.hLogout)
 	authed("GET /api/v1/me", s.hMe)
 	authed("POST /api/v1/links", s.hNewLink)
@@ -298,7 +304,7 @@ func (s *Server) hInfo(w http.ResponseWriter, r *http.Request) (any, error) {
 	var out map[string]any
 	s.Store.Read(func(d *data) {
 		out = map[string]any{
-			"product": "opensync-hub", "name": d.Settings.HubName, "version": Version,
+			"product": "opensync-hub", "name": d.Settings.HubName, "version": Version, "lan": s.Cfg.LAN,
 			"needsSetup": len(d.Users) == 0, "registration": d.Settings.Registration,
 			"hubId": s.HubID.String(),
 		}
@@ -560,7 +566,40 @@ func (s *Server) baseURL(r *http.Request) string {
 	if fh := r.Header.Get("X-Forwarded-Host"); fh != "" {
 		host = fh
 	}
+	if s.Cfg.LAN {
+		// The LAN host's own client talks to 127.0.0.1; links are for the
+		// other computers.
+		if h, p, err := net.SplitHostPort(host); err == nil {
+			if ip := net.ParseIP(h); ip != nil && ip.IsLoopback() {
+				if lan := primaryLANIP(); lan != "" {
+					host = net.JoinHostPort(lan, p)
+				}
+			}
+		}
+	}
 	return scheme + "://" + host
+}
+
+// linkSuffix pins a LAN hub's certificate in the links it hands out.
+func (s *Server) linkSuffix() string {
+	if s.Cfg.LAN {
+		return "?id=" + s.HubID.String()
+	}
+	return ""
+}
+
+func primaryLANIP() string {
+	for _, ifc := range netpath.Interfaces() {
+		if ifc.Kind != netpath.KindLAN {
+			continue
+		}
+		for _, a := range ifc.Addrs {
+			if !strings.Contains(a, ":") {
+				return a
+			}
+		}
+	}
+	return ""
 }
 
 func (s *Server) hNewLink(w http.ResponseWriter, r *http.Request, a *ctxAuth) (any, error) {
@@ -577,18 +616,51 @@ func (s *Server) hNewLink(w http.ResponseWriter, r *http.Request, a *ctxAuth) (a
 		d.JoinCodes = append(out, jc)
 		return nil, nil
 	})
-	return map[string]any{"code": jc.Code, "url": s.baseURL(r) + "/j/" + jc.Code, "expiresAt": jc.ExpiresAt}, err
+	return map[string]any{"code": jc.Code, "url": s.baseURL(r) + "/j/" + jc.Code + s.linkSuffix(), "expiresAt": jc.ExpiresAt}, err
 }
 
 func (s *Server) networkView(r *http.Request, d *data) NetworkView {
 	host := s.publicHost(r)
 	id := s.HubID.String()
-	return NetworkView{
-		Discovery:   []string{fmt.Sprintf("https://%s/v2/?id=%s", net.JoinHostPort(host, strconv.Itoa(s.Cfg.DiscoPort)), id)},
-		Relays:      []string{fmt.Sprintf("relay://%s/?id=%s&token=%s", net.JoinHostPort(host, strconv.Itoa(s.Cfg.RelayPort)), id, d.Settings.RelayToken)},
-		Stun:        []string{net.JoinHostPort(host, strconv.Itoa(s.Cfg.StunPort))},
-		AllowPublic: d.Settings.AllowPublic,
+	nv := NetworkView{Discovery: []string{}, Relays: []string{}, Stun: []string{}, AllowPublic: d.Settings.AllowPublic}
+	if s.Cfg.DiscoPort > 0 {
+		nv.Discovery = append(nv.Discovery, fmt.Sprintf("https://%s/v2/?id=%s", net.JoinHostPort(host, strconv.Itoa(s.Cfg.DiscoPort)), id))
 	}
+	if s.Cfg.RelayPort > 0 {
+		nv.Relays = append(nv.Relays, fmt.Sprintf("relay://%s/?id=%s&token=%s", net.JoinHostPort(host, strconv.Itoa(s.Cfg.RelayPort)), id, d.Settings.RelayToken))
+	}
+	if s.Cfg.StunPort > 0 {
+		nv.Stun = append(nv.Stun, net.JoinHostPort(host, strconv.Itoa(s.Cfg.StunPort)))
+	}
+	return nv
+}
+
+// LocalLogin signs a device in without a password. It is only reachable
+// in-process, by the computer that runs an embedded LAN hub: the first call
+// creates the owner account.
+func (s *Server) LocalLogin(username string, dev *DeviceInfo) (*LoginResponse, error) {
+	var res *LoginResponse
+	err := s.Store.Write(func(d *data) ([]string, error) {
+		var u *User
+		for _, x := range d.Users {
+			if x.IsAdmin {
+				u = x
+				break
+			}
+		}
+		if u == nil {
+			name := strings.TrimSpace(username)
+			if len([]rune(name)) < 2 || strings.ContainsAny(name, " /\\:@") {
+				name = "owner"
+			}
+			u = &User{ID: newID(), Username: name, PasswordHash: "!", IsAdmin: true, CreatedAt: time.Now()}
+			d.Users = append(d.Users, u)
+		}
+		var err error
+		res, err = s.loginResult(d, u, dev)
+		return []string{u.ID}, err
+	})
+	return res, err
 }
 
 func (s *Server) buildState(r *http.Request, d *data, a *ctxAuth) *StateView {
@@ -987,7 +1059,7 @@ func (s *Server) hAdminOverview(w http.ResponseWriter, r *http.Request, a *ctxAu
 		var invites []map[string]any
 		for _, i := range d.Invites {
 			if i.UsedBy == "" && time.Now().Before(i.ExpiresAt) {
-				invites = append(invites, map[string]any{"code": i.Code, "note": i.Note, "url": s.baseURL(r) + "/i/" + i.Code, "expiresAt": i.ExpiresAt})
+				invites = append(invites, map[string]any{"code": i.Code, "note": i.Note, "url": s.baseURL(r) + "/i/" + i.Code + s.linkSuffix(), "expiresAt": i.ExpiresAt})
 			}
 		}
 		online := 0
@@ -1021,7 +1093,7 @@ func (s *Server) hAdminInvite(w http.ResponseWriter, r *http.Request, a *ctxAuth
 		d.Invites = append(d.Invites, inv)
 		return nil, nil
 	})
-	return map[string]any{"code": inv.Code, "url": s.baseURL(r) + "/i/" + inv.Code, "expiresAt": inv.ExpiresAt}, err
+	return map[string]any{"code": inv.Code, "url": s.baseURL(r) + "/i/" + inv.Code + s.linkSuffix(), "expiresAt": inv.ExpiresAt}, err
 }
 
 func (s *Server) hAdminSettings(w http.ResponseWriter, r *http.Request, a *ctxAuth) (any, error) {
@@ -1157,4 +1229,16 @@ func setSessionCookie(w http.ResponseWriter, r *http.Request, res *LoginResponse
 	}
 	http.SetCookie(w, &http.Cookie{Name: "os_session", Value: res.Token, Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil, MaxAge: 30 * 24 * 3600})
+}
+
+// SetName renames the hub (used by the embedded LAN hub).
+func (s *Server) SetName(name string) error {
+	return s.Store.Write(func(d *data) ([]string, error) {
+		d.Settings.HubName = name
+		var all []string
+		for _, u := range d.Users {
+			all = append(all, u.ID)
+		}
+		return all, nil
+	})
 }

@@ -1,4 +1,4 @@
-// Command foldferry is the FoldFerry desktop client. It runs as a desktop app
+// Command ferrynest is the FerryNest desktop client. It runs as a desktop app
 // (window + tray) when built with the "desktop" tag, or headless with a
 // local web UI (servers, NAS, or builds without the desktop shell).
 package main
@@ -15,6 +15,7 @@ import (
 
 	"github.com/opensync/opensync/internal/agent"
 	"github.com/opensync/opensync/internal/compat"
+	"github.com/opensync/opensync/internal/hubclient"
 	"github.com/opensync/opensync/internal/platform"
 )
 
@@ -28,18 +29,18 @@ func main() {
 	}
 	headless := flag.Bool("headless", false, "run without a window (manage in the browser)")
 	port := flag.Int("port", 8385, "local port of the web UI in headless mode")
-	dir := flag.String("config-dir", "", "configuration directory (default: <user config dir>/FoldFerry)")
+	dir := flag.String("config-dir", "", "configuration directory (default: <user config dir>/FerryNest)")
 	join := flag.String("join", "", "join with this connection link on start (unattended setups)")
 	showVersion := flag.Bool("version", false, "print version")
 	hidden := flag.Bool("hidden", false, "start without showing the window (used at login)")
 	flag.Parse()
 	if *showVersion {
-		fmt.Println("foldferry", version)
+		fmt.Println("ferrynest", version)
 		return
 	}
 	link := *join
 	for _, a := range os.Args[1:] {
-		if l := strings.ToLower(a); strings.HasPrefix(l, "foldferry://") || strings.HasPrefix(l, "opensync://") {
+		if l := strings.ToLower(a); hubclient.IsAppLink(l) {
 			link = a
 		}
 	}
@@ -57,7 +58,7 @@ func main() {
 
 func setupLogging(dir string) {
 	_ = os.MkdirAll(dir, 0o700)
-	f, err := os.OpenFile(dir+string(os.PathSeparator)+"foldferry.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(dir+string(os.PathSeparator)+"ferrynest.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err == nil {
 		if st, _ := f.Stat(); st != nil && st.Size() > 5<<20 {
 			_ = f.Truncate(0)

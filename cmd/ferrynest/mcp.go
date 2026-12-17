@@ -11,12 +11,12 @@ import (
 	"github.com/opensync/opensync/internal/platform"
 )
 
-// runMCP implements `foldferry mcp`: an MCP server on stdio for AI agents.
+// runMCP implements `ferrynest mcp`: an MCP server on stdio for AI agents.
 // stdout carries the protocol, so all logging goes to stderr.
 func runMCP(args []string) {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
-	dir := fs.String("config-dir", "", "configuration directory (default: <user config dir>/FoldFerry)")
-	noStart := fs.Bool("no-autostart", false, "do not start FoldFerry automatically when it is not running")
+	dir := fs.String("config-dir", "", "configuration directory (default: <user config dir>/FerryNest)")
+	noStart := fs.Bool("no-autostart", false, "do not start FerryNest automatically when it is not running")
 	_ = fs.Parse(args)
 	if *dir == "" {
 		*dir = platform.ConfigDir()
@@ -29,12 +29,12 @@ func runMCP(args []string) {
 	ctx, cancel := signalContext()
 	defer cancel()
 	if err := mcpserver.Run(ctx, b); err != nil && ctx.Err() == nil {
-		fmt.Fprintln(os.Stderr, "foldferry mcp:", err)
+		fmt.Fprintln(os.Stderr, "ferrynest mcp:", err)
 		os.Exit(1)
 	}
 }
 
-// launchBackground starts the FoldFerry app detached from this process.
+// launchBackground starts the FerryNest app detached from this process.
 func launchBackground(dir string) error {
 	exe, err := os.Executable()
 	if err != nil {

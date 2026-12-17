@@ -6,10 +6,10 @@ import Icon from '../components/Icon.vue'
 import { t } from '../i18n'
 
 const items = ref<any[]>([])
-let t: number | undefined
+let timer: number | undefined
 async function load() { try { items.value = await api('GET', '/activity') } catch {} }
-onMounted(() => { load(); t = window.setInterval(load, 3000) })
-onUnmounted(() => clearInterval(t))
+onMounted(() => { load(); timer = window.setInterval(load, 3000) })
+onUnmounted(() => clearInterval(timer))
 const label = (a: any) => t(a.dir === 'agent' ? '智能体操作' : a.action === 'delete' ? (a.dir === 'up' ? '本机删除' : '已删除') : a.dir === 'up' ? '本机修改，已发送' : '已从其它电脑接收')
 </script>
 <template>

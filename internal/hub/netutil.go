@@ -56,7 +56,7 @@ func (s *Server) rememberHost(r *http.Request) {
 
 // PublicIP is used by STUN for the CHANGED-ADDRESS attribute.
 func (s *Server) PublicIP() net.IP {
-	if v := os.Getenv("FOLDFERRY_PUBLIC_IP"); v != "" {
+	if v := os.Getenv("FERRYNEST_PUBLIC_IP"); v != "" {
 		return net.ParseIP(v)
 	}
 	c := &s.publicIPs

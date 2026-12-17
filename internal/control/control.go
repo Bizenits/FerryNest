@@ -1,4 +1,4 @@
-// Package control exposes the client's local API to the `foldferry mcp`
+// Package control exposes the client's local API to the `ferrynest mcp`
 // bridge on a loopback port. Access is gated by the user's AI agent
 // permission level (off / read / manage) and every change made through it
 // is recorded in the activity feed.
@@ -150,7 +150,7 @@ func (s *Server) Handler(token string) http.Handler {
 			_ = json.NewEncoder(w).Encode(map[string]string{"level": level, "version": s.Version, "lang": s.A.Lang()})
 			return
 		}
-		act := parseAction(r.Header.Get("X-FoldFerry-Action"))
+		act := parseAction(r.Header.Get("X-FerryNest-Action"))
 		if r.Method == "POST" && r.URL.Path == "/api/agent/join" {
 			s.join(w, r)
 			return
@@ -163,11 +163,11 @@ func (s *Server) Handler(token string) http.Handler {
 			need = agent.MCPManage
 		}
 		if !ok {
-			deny(w, http.StatusForbidden, "Agents are not allowed to do this. Deleting spaces, removing devices, signing out and changing settings can only be done by the user in the FoldFerry app.")
+			deny(w, http.StatusForbidden, "Agents are not allowed to do this. Deleting spaces, removing devices, signing out and changing settings can only be done by the user in the FerryNest app.")
 			return
 		}
 		if rank(level) < rank(need) {
-			// Ask the user right away instead of failing: one click in FoldFerry.
+			// Ask the user right away instead of failing: one click in FerryNest.
 			key, args := act.K, act.A
 			if need == agent.MCPRead || key == "" {
 				key, args = "read", nil

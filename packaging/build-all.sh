@@ -18,19 +18,19 @@ for t in $TARGETS; do
   case $os in
     windows)
       # embed icon + version info if go-winres is available
-      if command -v go-winres >/dev/null 2>&1; then (cd cmd/foldferry && go-winres simply --icon ../../packaging/windows/icon.ico --product-name FoldFerry --file-description "FoldFerry" --product-version "$VERSION" --file-version "$VERSION" >/dev/null); fi
-      CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -tags desktop,production -trimpath -ldflags "$LDFLAGS -H windowsgui" -o "$stage/FoldFerry.exe" ./cmd/foldferry
-      rm -f cmd/foldferry/rsrc_windows_*.syso
+      if command -v go-winres >/dev/null 2>&1; then (cd cmd/ferrynest && go-winres simply --icon ../../packaging/windows/icon.ico --product-name FerryNest --file-description "FerryNest" --product-version "$VERSION" --file-version "$VERSION" >/dev/null); fi
+      CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -tags desktop,production -trimpath -ldflags "$LDFLAGS -H windowsgui" -o "$stage/FerryNest.exe" ./cmd/ferrynest
+      rm -f cmd/ferrynest/rsrc_windows_*.syso
       cp build/engine/$os-$arch/syncthing.exe build/engine/$os-$arch/SYNCTHING-LICENSE.txt "$stage/"
-      (cd "$stage" && zip -qr "../../release/FoldFerry-$VERSION-windows-$arch-portable.zip" .)
+      (cd "$stage" && zip -qr "../../release/FerryNest-$VERSION-windows-$arch-portable.zip" .)
       if command -v makensis >/dev/null 2>&1; then
-        makensis -V2 -DVERSION="$VERSION" -DARCH="$arch" -DSTAGE="$(pwd)/$stage" -DOUTFILE="$(pwd)/$OUT/FoldFerry-$VERSION-windows-$arch-setup.exe" packaging/windows/installer.nsi
+        makensis -V2 -DVERSION="$VERSION" -DARCH="$arch" -DSTAGE="$(pwd)/$stage" -DOUTFILE="$(pwd)/$OUT/FerryNest-$VERSION-windows-$arch-setup.exe" packaging/windows/installer.nsi
       fi ;;
     darwin)
-      CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -tags desktop,purego,production -trimpath -ldflags "$LDFLAGS" -o "$stage/foldferry" ./cmd/foldferry
-      packaging/macos/build-app.sh "$stage" "$VERSION" "build/engine/$os-$arch" "$OUT/FoldFerry-$VERSION-mac-$arch" ;;
+      CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -tags desktop,purego,production -trimpath -ldflags "$LDFLAGS" -o "$stage/ferrynest" ./cmd/ferrynest
+      packaging/macos/build-app.sh "$stage" "$VERSION" "build/engine/$os-$arch" "$OUT/FerryNest-$VERSION-mac-$arch" ;;
     linux)
-      CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags desktop,purego,production -trimpath -ldflags "$LDFLAGS" -o "$stage/foldferry" ./cmd/foldferry
+      CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags desktop,purego,production -trimpath -ldflags "$LDFLAGS" -o "$stage/ferrynest" ./cmd/ferrynest
       packaging/linux/build-linux.sh "$stage" "$VERSION" "$arch" "build/engine/$os-$arch" "$OUT" ;;
   esac
 done
@@ -38,7 +38,7 @@ done
 echo "==> 服务端"
 for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do
   os=${t%/*}; arch=${t#*/}; ext=""; [ $os = windows ] && ext=.exe
-  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$OUT/foldferry-hub-$os-$arch$ext" ./cmd/foldferry-hub
+  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$OUT/ferrynest-hub-$os-$arch$ext" ./cmd/ferrynest-hub
 done
 cp deploy/install-hub.sh "$OUT/"
 (cd "$OUT" && (sha256sum * 2>/dev/null || shasum -a 256 *) | grep -v SHA256SUMS > SHA256SUMS)

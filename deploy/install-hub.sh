@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FoldFerry Hub one-command installer (Linux, systemd)
+# FerryNest Hub one-command installer (Linux, systemd)
 #
 #   curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo bash
 #   curl -fsSL .../install-hub.sh | sudo DOMAIN=sync.example.com bash     # with automatic HTTPS
@@ -8,7 +8,7 @@
 # installers so the hub's download page works out of the box, and prints
 # the URL to open.
 set -euo pipefail
-REPO=${FOLDFERRY_REPO:-Bizenits/opensync}
+REPO=${FERRYNEST_REPO:-Bizenits/opensync}
 VERSION=${VERSION:-latest}
 DOMAIN=${DOMAIN:-}
 SKIP_CLIENTS=${SKIP_CLIENTS:-}
@@ -22,44 +22,44 @@ esac
 if [ "$VERSION" = latest ]; then BASE=https://github.com/$REPO/releases/latest/download
 else BASE=https://github.com/$REPO/releases/download/v$VERSION; fi
 
-echo "▶ 下载 FoldFerry Hub ($ARCH)…"
+echo "▶ 下载 FerryNest Hub ($ARCH)…"
 tmp=$(mktemp -d)
-curl -fsSL "$BASE/foldferry-hub-linux-$ARCH" -o "$tmp/foldferry-hub"
-curl -fsSL "$BASE/SHA256SUMS" -o "$tmp/SHA256SUMS" && (cd "$tmp" && grep " foldferry-hub-linux-$ARCH\$" SHA256SUMS | sed "s/foldferry-hub-linux-$ARCH/foldferry-hub/" | sha256sum -c -)
-install -m 0755 "$tmp/foldferry-hub" /usr/local/bin/foldferry-hub
+curl -fsSL "$BASE/ferrynest-hub-linux-$ARCH" -o "$tmp/ferrynest-hub"
+curl -fsSL "$BASE/SHA256SUMS" -o "$tmp/SHA256SUMS" && (cd "$tmp" && grep " ferrynest-hub-linux-$ARCH\$" SHA256SUMS | sed "s/ferrynest-hub-linux-$ARCH/ferrynest-hub/" | sha256sum -c -)
+install -m 0755 "$tmp/ferrynest-hub" /usr/local/bin/ferrynest-hub
 
-id foldferry >/dev/null 2>&1 || useradd --system --home /var/lib/foldferry-hub --shell /usr/sbin/nologin foldferry
-mkdir -p /var/lib/foldferry-hub/downloads
-chown -R foldferry:foldferry /var/lib/foldferry-hub
+id ferrynest >/dev/null 2>&1 || useradd --system --home /var/lib/ferrynest-hub --shell /usr/sbin/nologin ferrynest
+mkdir -p /var/lib/ferrynest-hub/downloads
+chown -R ferrynest:ferrynest /var/lib/ferrynest-hub
 
 {
-  echo "FOLDFERRY_DOWNLOAD_BASE=https://github.com/$REPO/releases/latest"
-  [ -n "$DOMAIN" ] && echo "FOLDFERRY_DOMAIN=$DOMAIN"
-} > /etc/foldferry-hub.env
+  echo "FERRYNEST_DOWNLOAD_BASE=https://github.com/$REPO/releases/latest"
+  [ -n "$DOMAIN" ] && echo "FERRYNEST_DOMAIN=$DOMAIN"
+} > /etc/ferrynest-hub.env
 
 if [ -z "$SKIP_CLIENTS" ]; then
   echo "▶ 下载客户端安装包（供 Hub 网页一键下载）…"
-  for f in $(grep -oE '(FoldFerry-[^ ]+(setup\.exe|mac-arm64\.dmg|mac-amd64\.dmg|linux-amd64\.tar\.gz|linux-arm64\.tar\.gz)|foldferry_[^ ]+\.deb)' "$tmp/SHA256SUMS" 2>/dev/null); do
-    curl -fsSL "$BASE/$f" -o "/var/lib/foldferry-hub/downloads/$f" || true
+  for f in $(grep -oE '(FerryNest-[^ ]+(setup\.exe|mac-arm64\.dmg|mac-amd64\.dmg|linux-amd64\.tar\.gz|linux-arm64\.tar\.gz)|ferrynest_[^ ]+\.deb)' "$tmp/SHA256SUMS" 2>/dev/null); do
+    curl -fsSL "$BASE/$f" -o "/var/lib/ferrynest-hub/downloads/$f" || true
   done
-  chown -R foldferry:foldferry /var/lib/foldferry-hub/downloads
+  chown -R ferrynest:ferrynest /var/lib/ferrynest-hub/downloads
 fi
 
-curl -fsSL "https://raw.githubusercontent.com/$REPO/main/deploy/foldferry-hub.service" -o /etc/systemd/system/foldferry-hub.service 2>/dev/null || cat > /etc/systemd/system/foldferry-hub.service <<'UNIT'
+curl -fsSL "https://raw.githubusercontent.com/$REPO/main/deploy/ferrynest-hub.service" -o /etc/systemd/system/ferrynest-hub.service 2>/dev/null || cat > /etc/systemd/system/ferrynest-hub.service <<'UNIT'
 [Unit]
-Description=FoldFerry Hub
+Description=FerryNest Hub
 After=network-online.target
 [Service]
-User=foldferry
-EnvironmentFile=-/etc/foldferry-hub.env
-ExecStart=/usr/local/bin/foldferry-hub --data /var/lib/foldferry-hub
+User=ferrynest
+EnvironmentFile=-/etc/ferrynest-hub.env
+ExecStart=/usr/local/bin/ferrynest-hub --data /var/lib/ferrynest-hub
 Restart=on-failure
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 [Install]
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now foldferry-hub
+systemctl enable --now ferrynest-hub
 
 # open firewall ports when a known firewall is active
 if command -v ufw >/dev/null && ufw status | grep -q active; then
@@ -75,6 +75,6 @@ rm -rf "$tmp"
 IP=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 URL=${DOMAIN:+https://$DOMAIN}; URL=${URL:-http://$IP:8080}
 echo
-echo "✅ FoldFerry Hub 已启动"
+echo "✅ FerryNest Hub 已启动"
 echo "👉 在浏览器打开 $URL 创建管理员账号，然后按页面提示添加电脑。"
 echo "   云服务器请在安全组放行：TCP 8080, 8443, 22067；UDP 3478-3479${DOMAIN:+；TCP 80, 443}"

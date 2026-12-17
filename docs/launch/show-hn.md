@@ -1,6 +1,6 @@
-# Show HN: FoldFerry – self-hosted folder sync with Syncthing's engine and no setup
+# Show HN: FerryNest – self-hosted folder sync with Syncthing's engine and no setup
 
-FoldFerry wraps an unmodified Syncthing in a cloud-drive style app plus a small self-hosted hub.
+FerryNest wraps an unmodified Syncthing in a cloud-drive style app plus a small self-hosted hub.
 
 The hub (one Go binary) handles accounts and pairing and reimplements Syncthing's global discovery, relay and a STUN server, restricted to devices registered on it. Clients run Syncthing as a supervised child process and reconcile the hub's desired state (devices, folders, ignore rules) through Syncthing's REST API, so upstream upgrades are a binary swap.
 

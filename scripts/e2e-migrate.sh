@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # End-to-end test of "migrate from Syncthing": two computers that already
-# share a folder with stand-alone Syncthing switch to FoldFerry in place.
+# share a folder with stand-alone Syncthing switch to FerryNest in place.
 #   A: old Syncthing running   B: old Syncthing not running
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BIN=$ROOT/build
-ST=${FOLDFERRY_ENGINE:-$BIN/engine/syncthing}
-export FOLDFERRY_ENGINE=$ST FOLDFERRY_DEV_NO_LOCAL=1
+ST=${FERRYNEST_ENGINE:-$BIN/engine/syncthing}
+export FERRYNEST_ENGINE=$ST FERRYNEST_DEV_NO_LOCAL=1
 T=${E2E_DIR:-$(mktemp -d)}
 echo "工作目录: $T"
 pids=()
@@ -41,12 +41,12 @@ done
 STNOUPGRADE=1 "$ST" serve --home="$T/legacy-A" --no-browser --no-restart >"$T/legacy-A.log" 2>&1 & pids+=($!)
 wait_for "旧 Syncthing（A）运行中" 30 curl -sf http://127.0.0.1:28400/rest/noauth/health
 
-# --- FoldFerry
-"$BIN/foldferry-hub" --data "$T/hub" --http 127.0.0.1:28080 --disco 127.0.0.1:28443 --relay 127.0.0.1:32067 --stun 127.0.0.1:33478 >"$T/hub.log" 2>&1 & pids+=($!)
-start() { mkdir -p "$T/$1-home"; HOME="$T/$1-home" FOLDFERRY_LISTEN_PORT=$3 FOLDFERRY_LEGACY_SYNCTHING="$T/legacy-$1" "$BIN/foldferry" --headless --config-dir "$T/$1" --port "$2" >"$T/$1.log" 2>&1 & pids+=($!); }
+# --- FerryNest
+"$BIN/ferrynest-hub" --data "$T/hub" --http 127.0.0.1:28080 --disco 127.0.0.1:28443 --relay 127.0.0.1:32067 --stun 127.0.0.1:33478 >"$T/hub.log" 2>&1 & pids+=($!)
+start() { mkdir -p "$T/$1-home"; HOME="$T/$1-home" FERRYNEST_LISTEN_PORT=$3 FERRYNEST_LEGACY_SYNCTHING="$T/legacy-$1" "$BIN/ferrynest" --headless --config-dir "$T/$1" --port "$2" >"$T/$1.log" 2>&1 & pids+=($!); }
 start A 28385 32000; start B 28386 32001; sleep 1
-api() { local port=28385; [ "$1" = B ] && port=28386; curl -sS -X "$2" -b "foldferry=$(cat "$T/$1/headless-token")" -H 'Content-Type: application/json' ${4:+-d "$4"} "http://127.0.0.1:$port$3"; }
-wait_for "客户端就绪" 60 sh -c "curl -s -b foldferry=\$(cat $T/A/headless-token) http://127.0.0.1:28385/api/state | grep -q '\"running\":true' && curl -s -b foldferry=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"running\":true'"
+api() { local port=28385; [ "$1" = B ] && port=28386; curl -sS -X "$2" -b "ferrynest=$(cat "$T/$1/headless-token")" -H 'Content-Type: application/json' ${4:+-d "$4"} "http://127.0.0.1:$port$3"; }
+wait_for "客户端就绪" 60 sh -c "curl -s -b ferrynest=\$(cat $T/A/headless-token) http://127.0.0.1:28385/api/state | grep -q '\"running\":true' && curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"running\":true'"
 api A POST /api/connect '{"link":"127.0.0.1:28080"}' >/dev/null
 api A POST /api/connect/account '{"step":"setup","hubUrl":"http://127.0.0.1:28080","username":"ceo","password":"secret123"}' | grep -q '"ok":true' || fail "初始化"
 link=$(api A POST /api/link | sed -E 's/.*"url":"([^"]+)".*/\1/')
@@ -64,7 +64,7 @@ pass "A 的旧 Syncthing（运行中）已通过接口暂停该文件夹"
 
 # --- B must not download a second copy, then takes over in place
 sleep 12
-[ -e "$T/B-home/FoldFerry/Photos" ] && fail "B 不应在默认位置重复下载一份"
+[ -e "$T/B-home/FerryNest/Photos" ] && fail "B 不应在默认位置重复下载一份"
 pass "B 没有重复下载（等待接管本机已有文件夹）"
 api B GET /api/state | grep -q '"legacyPath":"'"$PB"'"' || fail "B 应标记出本机已有该文件夹"
 r=$(api B GET /api/legacy); echo "$r" | grep -q '"spaceName":"Photos"' || fail "B 应识别出账号中的已有空间: $r"

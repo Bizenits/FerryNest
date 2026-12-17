@@ -1,8 +1,8 @@
-// mcpcheck drives the real `foldferry mcp` server like an AI agent would.
+// mcpcheck drives the real `ferrynest mcp` server like an AI agent would.
 // Used by scripts/e2e.sh:
 //
-//	mcpcheck flow <foldferry-binary> <config-dir> <new-project-dir>
-//	mcpcheck join <foldferry-binary> <config-dir> <connection-link>
+//	mcpcheck flow <ferrynest-binary> <config-dir> <new-project-dir>
+//	mcpcheck join <ferrynest-binary> <config-dir> <connection-link>
 package main
 
 import (

@@ -49,3 +49,14 @@ export function basename(p: string): string { return p.split(/[\\/]/).filter(Boo
 export function shortPath(p: string): string {
   return p.replace(/^\/(Users|home)\/[^/]+/, '~').replace(/^[A-Z]:\\Users\\[^\\]+/i, '~')
 }
+export function duration(sec: number): string {
+  if (sec < 0) return ''
+  if (sec < 60) return t('不到 1 分钟')
+  if (sec < 3600) return t('约 {n} 分钟', { n: Math.ceil(sec / 60) })
+  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60)
+  return m ? t('约 {h} 小时 {m} 分钟', { h, m }) : t('约 {h} 小时', { h })
+}
+export function kindLabel(kind: string): string {
+  return t(({ lan: '局域网', vpn: '虚拟组网', wan: '公网', proxy: '代理', virtual: '虚拟网卡' } as Record<string, string>)[kind] || kind)
+}
+export function ms(v: number): string { return v < 10 ? v.toFixed(1) + ' ms' : Math.round(v) + ' ms' }

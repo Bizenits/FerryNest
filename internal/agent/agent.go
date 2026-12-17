@@ -1,4 +1,4 @@
-// Package agent is the FoldFerry client core: it supervises the Syncthing
+// Package agent is the FerryNest client core: it supervises the Syncthing
 // engine, follows the desired state published by the hub and translates it
 // into engine configuration, and aggregates status for the UI.
 package agent
@@ -23,6 +23,7 @@ import (
 	"github.com/opensync/opensync/internal/hub"
 	"github.com/opensync/opensync/internal/hubclient"
 	"github.com/opensync/opensync/internal/i18n"
+	"github.com/opensync/opensync/internal/netpath"
 	"github.com/opensync/opensync/internal/platform"
 	"github.com/opensync/opensync/internal/stclient"
 )
@@ -95,6 +96,33 @@ type Agent struct {
 	appliedNet     string
 	appliedIgnores map[string]string
 
+	// LAN host mode
+	lan        *hub.Embedded
+	lanErr     string
+	lastRefind time.Time
+
+	// network paths
+	ifaces    []netpath.Interface
+	ifaceFP   string
+	paths     map[string][]netpath.Result // peer device ID → measured paths
+	pathKick  chan struct{}
+	netErrors []string
+
+	// live statistics
+	peerRate   map[string][2]int64 // device ID → up, down bytes/s
+	peerBytes  map[string][2]int64
+	folderRate map[string]float64 // folder → download rate (bytes/s, smoothed)
+	lastNeed   map[string]needSample
+	history    []RatePoint
+	hubRTT     time.Duration
+	disk       map[string][2]uint64 // folder → free, total
+	conflicts  map[string]int
+	remoteNeed map[string]map[string]int64 // folder → device → bytes the peer still needs
+
+	// relocations in progress / failed
+	moving   map[string]string // folder → "moving" | error text
+	recreate map[string]bool   // re-add folder from scratch at its new path
+
 	kick       chan struct{}
 	statusKick chan struct{}
 }
@@ -110,6 +138,10 @@ func New(version, dir string, shell Shell) (*Agent, error) {
 		peers: map[string]hub.DeviceView{}, joining: map[string]bool{},
 		folderStatus: map[string]stclient.FolderStatus{}, folderErrors: map[string][]stclient.FolderError{},
 		completion: map[string]map[string]float64{}, appliedIgnores: map[string]string{},
+		paths: map[string][]netpath.Result{}, pathKick: make(chan struct{}, 1),
+		peerRate: map[string][2]int64{}, peerBytes: map[string][2]int64{}, folderRate: map[string]float64{},
+		lastNeed: map[string]needSample{}, disk: map[string][2]uint64{}, conflicts: map[string]int{},
+		remoteNeed: map[string]map[string]int64{}, moving: map[string]string{}, recreate: map[string]bool{},
 		kick: make(chan struct{}, 1), statusKick: make(chan struct{}, 1)}
 	cfg, err := loadConfig(a.cfgPath)
 	if err != nil {
@@ -126,7 +158,7 @@ func New(version, dir string, shell Shell) (*Agent, error) {
 		cfg.GUIPassword = randHex(8)
 		changed = true
 	}
-	if p := os.Getenv("FOLDFERRY_LISTEN_PORT"); p != "" {
+	if p := os.Getenv("FERRYNEST_LISTEN_PORT"); p != "" {
 		cfg.ListenPort, _ = strconv.Atoi(p)
 	} else if cfg.ListenPort == 0 {
 		cfg.ListenPort = pickListenPort()
@@ -202,7 +234,14 @@ func (a *Agent) Start(ctx context.Context) error {
 	go a.reconcileLoop(ctx)
 	go a.statusLoop(ctx)
 	go a.eventLoop(ctx)
+	go a.pathLoop(ctx)
+	go a.slowStatusLoop(ctx)
 	a.mu.Lock()
+	if a.cfg.LANHost {
+		if err := a.startLANHostLocked(); err != nil {
+			log.Printf("LAN host: %v", err)
+		}
+	}
 	if a.cfg.LoggedIn() {
 		a.startHubLocked()
 	}
@@ -231,7 +270,7 @@ func (a *Agent) engineWatcher(ctx context.Context) {
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
 		s, err := st.Status(c)
 		v, _ := st.Version(c)
-		_ = st.PatchGUI(c, stclient.Obj{"user": "foldferry", "password": a.cfg.GUIPassword})
+		_ = st.PatchGUI(c, stclient.Obj{"user": "ferrynest", "password": a.cfg.GUIPassword})
 		cancel()
 		if err != nil {
 			log.Printf("engine status: %v", err)
@@ -274,7 +313,7 @@ func (a *Agent) waitMyID(ctx context.Context) (string, error) {
 func (a *Agent) hubClient() *hubclient.Client {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	c := hubclient.New(a.cfg.HubURL, a.cfg.Token)
+	c := hubclient.NewPinned(a.cfg.HubURL, a.cfg.Token, a.cfg.HubPin)
 	c.Lang = a.langLocked()
 	return c
 }
@@ -313,6 +352,10 @@ func (a *Agent) hubLoop(ctx context.Context) {
 			a.mu.Lock()
 			a.hubOnline, a.hubErr = false, err.Error()
 			a.mu.Unlock()
+			if a.refindHub() {
+				backoff = 2 * time.Second
+				continue
+			}
 			select {
 			case <-ctx.Done():
 				return
@@ -345,6 +388,23 @@ func (a *Agent) applyState(st *hub.StateView) {
 			a.peers[d.ID] = d
 		}
 	}
+	if a.cfg.SetupPending && st.Me != nil {
+		// nothing to choose (first computer, or every space already here)
+		offered := 0
+		for _, sp := range st.Spaces {
+			if _, here := a.cfg.Spaces[sp.FolderID]; here {
+				continue
+			}
+			for _, m := range sp.Members {
+				if m.DeviceID == st.Me.ID {
+					offered++
+				}
+			}
+		}
+		if offered == 0 {
+			a.cfg.SetupPending = false
+		}
+	}
 	a.save()
 	a.mu.Unlock()
 	a.Kick()
@@ -371,7 +431,7 @@ func (a *Agent) handleRevoked() {
 	a.save()
 	a.mu.Unlock()
 	a.Kick()
-	a.shell.Notify("FoldFerry", a.T("此电脑已从账号中移除，同步已停止（本地文件保留）。"))
+	a.shell.Notify("FerryNest", a.T("此电脑已从账号中移除，同步已停止（本地文件保留）。"))
 }
 
 func (a *Agent) heartbeatLoop(ctx context.Context) {
@@ -389,7 +449,13 @@ func (a *Agent) heartbeatLoop(ctx context.Context) {
 
 func (a *Agent) sendHeartbeat(ctx context.Context) {
 	st := a.deviceStatus()
+	start := time.Now()
 	devs, err := a.hubClient().Heartbeat(ctx, st, platform.Name(), a.Version)
+	if err == nil {
+		a.mu.Lock()
+		a.hubRTT = time.Since(start)
+		a.mu.Unlock()
+	}
 	if err != nil {
 		if hubclient.IsUnauthorized(err) && ctx.Err() == nil {
 			a.handleRevoked()
@@ -437,7 +503,22 @@ func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
 			if dt > 0 {
 				a.downRate = max(0, int64(float64(conns.Total.InBytesTotal-a.lastIn)/dt))
 				a.upRate = max(0, int64(float64(conns.Total.OutBytesTotal-a.lastOut)/dt))
+				rates := map[string][2]int64{}
+				for id, cn := range conns.Connections {
+					if prev, ok := a.peerBytes[id]; ok && cn.Connected {
+						rates[id] = [2]int64{max(0, int64(float64(cn.OutBytesTotal-prev[0])/dt)), max(0, int64(float64(cn.InBytesTotal-prev[1])/dt))}
+					}
+				}
+				a.peerRate = rates
+				a.history = append(a.history, RatePoint{T: now.Unix(), Up: a.upRate, Down: a.downRate})
+				if len(a.history) > historyLen {
+					a.history = a.history[len(a.history)-historyLen:]
+				}
 			}
+		}
+		a.peerBytes = map[string][2]int64{}
+		for id, cn := range conns.Connections {
+			a.peerBytes[id] = [2]int64{cn.OutBytesTotal, cn.InBytesTotal}
 		}
 		a.lastIn, a.lastOut, a.lastRateAt = conns.Total.InBytesTotal, conns.Total.OutBytesTotal, now
 		a.conns = conns
@@ -450,6 +531,7 @@ func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
 	statuses := map[string]stclient.FolderStatus{}
 	errs := map[string][]stclient.FolderError{}
 	comp := map[string]map[string]float64{}
+	need := map[string]map[string]int64{}
 	for _, f := range folders {
 		id := fmt.Sprint(f["id"])
 		fs, err := st.FolderStatus(c, id)
@@ -464,6 +546,7 @@ func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
 		}
 		if withCompletion {
 			comp[id] = map[string]float64{}
+			need[id] = map[string]int64{}
 			devs, _ := f["devices"].([]any)
 			for _, d := range devs {
 				dm, _ := d.(map[string]any)
@@ -471,6 +554,7 @@ func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
 				if cn, ok := conns.Connections[did]; ok && cn.Connected {
 					if cp, err := st.Completion(c, id, did); err == nil {
 						comp[id][did] = cp.Completion
+						need[id][did] = cp.NeedBytes
 					}
 				}
 			}
@@ -481,7 +565,9 @@ func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
 	a.folderErrors = errs
 	if withCompletion {
 		a.completion = comp
+		a.remoteNeed = need
 	}
+	a.updateFolderRatesLocked(statuses)
 	a.mu.Unlock()
 	a.publishStatus()
 }
@@ -520,7 +606,7 @@ func overallText(lang string, o Overall) string {
 	case "starting":
 		return i18n.T(lang, "正在启动…")
 	}
-	return "FoldFerry"
+	return "FerryNest"
 }
 
 func humanBytes(n int64) string {
@@ -552,6 +638,7 @@ func (a *Agent) deviceStatus() hub.DeviceStatus {
 			ds.Connections[id] = connKind(c)
 		}
 	}
+	ds.Endpoints = a.endpointsLocked()
 	return ds
 }
 
@@ -692,7 +779,7 @@ func (a *Agent) SetPendingDrop(paths []string) {
 	a.mu.Unlock()
 }
 
-// SetPendingLink is called when the app is opened via foldferry:// link.
+// SetPendingLink is called when the app is opened via ferrynest:// link.
 func (a *Agent) SetPendingLink(link string) {
 	a.mu.Lock()
 	a.pendingLink = link
@@ -704,5 +791,9 @@ func (a *Agent) Shutdown() {
 	a.mu.Lock()
 	a.stopHubLocked()
 	a.save()
+	if a.lan != nil {
+		a.lan.Close()
+		a.lan = nil
+	}
 	a.mu.Unlock()
 }

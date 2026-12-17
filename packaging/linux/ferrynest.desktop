@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=FoldFerry
+Name=FerryNest
 GenericName=Folder Sync
 Comment=多设备文件夹自动同步
-Exec=/opt/foldferry/foldferry %u
-Icon=foldferry
+Exec=/opt/ferrynest/ferrynest %u
+Icon=ferrynest
 Terminal=false
 Categories=Network;FileTransfer;Utility;
-MimeType=x-scheme-handler/foldferry;
-StartupWMClass=FoldFerry
+MimeType=x-scheme-handler/ferrynest;
+StartupWMClass=FerryNest

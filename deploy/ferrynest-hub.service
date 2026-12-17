@@ -1,20 +1,20 @@
 [Unit]
-Description=FoldFerry Hub
+Description=FerryNest Hub
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=foldferry
-Group=foldferry
-EnvironmentFile=-/etc/foldferry-hub.env
-ExecStart=/usr/local/bin/foldferry-hub --data /var/lib/foldferry-hub
+User=ferrynest
+Group=ferrynest
+EnvironmentFile=-/etc/ferrynest-hub.env
+ExecStart=/usr/local/bin/ferrynest-hub --data /var/lib/ferrynest-hub
 Restart=on-failure
 RestartSec=3
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/foldferry-hub
+ReadWritePaths=/var/lib/ferrynest-hub
 PrivateTmp=true
 
 [Install]

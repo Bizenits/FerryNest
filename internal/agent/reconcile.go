@@ -63,7 +63,7 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 
 func devFlag(name string) bool { return os.Getenv(name) != "" }
 
-func (a *Agent) networkOptions(n *hub.NetworkView) stclient.Obj {
+func (a *Agent) networkOptions(n *hub.NetworkView, localNets []string) stclient.Obj {
 	a.mu.Lock()
 	port, send, recv := a.cfg.ListenPort, a.cfg.MaxSendKbps, a.cfg.MaxRecvKbps
 	a.mu.Unlock()
@@ -80,7 +80,7 @@ func (a *Agent) networkOptions(n *hub.NetworkView) stclient.Obj {
 			disco = append(disco, "default")
 			stun = append(stun, "default")
 		}
-		if devFlag("FOLDFERRY_DEV_RELAY_ONLY") { // testing: force traffic through the hub relay
+		if devFlag("FERRYNEST_DEV_RELAY_ONLY") { // testing: force traffic through the hub relay
 			listen = append([]string{}, n.Relays...)
 		}
 	}
@@ -88,9 +88,9 @@ func (a *Agent) networkOptions(n *hub.NetworkView) stclient.Obj {
 		"listenAddresses":       listen,
 		"globalAnnounceServers": disco,
 		"globalAnnounceEnabled": len(disco) > 0,
-		"localAnnounceEnabled":  !devFlag("FOLDFERRY_DEV_NO_LOCAL") && !devFlag("FOLDFERRY_DEV_RELAY_ONLY"),
+		"localAnnounceEnabled":  !devFlag("FERRYNEST_DEV_NO_LOCAL") && !devFlag("FERRYNEST_DEV_RELAY_ONLY"),
 		"relaysEnabled":         relays,
-		"natEnabled":            !devFlag("FOLDFERRY_DEV_RELAY_ONLY"),
+		"natEnabled":            !devFlag("FERRYNEST_DEV_RELAY_ONLY"),
 		"stunServers":           stun,
 		"maxSendKbps":           send,
 		"maxRecvKbps":           recv,
@@ -99,6 +99,7 @@ func (a *Agent) networkOptions(n *hub.NetworkView) stclient.Obj {
 		"autoUpgradeIntervalH":  0,
 		"startBrowser":          false,
 		"announceLANAddresses":  true,
+		"alwaysLocalNets":       localNets,
 	}
 	return o
 }
@@ -111,6 +112,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 	a.mu.Lock()
 	myID := a.myID
 	state := a.hubState
+	setupPending := a.cfg.SetupPending
 	loggedIn := a.cfg.LoggedIn() && !a.revoked
 	spaces := map[string]LocalSpace{}
 	for k, v := range a.cfg.Spaces {
@@ -133,7 +135,25 @@ func (a *Agent) reconcile(ctx context.Context) error {
 	if loggedIn && state != nil {
 		net = &state.Network
 	}
-	opts := a.networkOptions(net)
+	// best path per peer (see paths.go)
+	peerAddrs := map[string][]string{}
+	localNets := []string{}
+	if loggedIn && state != nil {
+		a.mu.Lock()
+		for _, d := range state.Devices {
+			if d.DeviceID == myID {
+				continue
+			}
+			addrs, local := a.peerAddressesLocked(d.DeviceID, d.ID)
+			peerAddrs[d.DeviceID] = addrs
+			if local != "" {
+				localNets = append(localNets, local)
+			}
+		}
+		a.mu.Unlock()
+		sort.Strings(localNets)
+	}
+	opts := a.networkOptions(net, localNets)
 	key, _ := json.Marshal(opts)
 	a.mu.Lock()
 	applied := a.appliedNet
@@ -181,7 +201,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 				if a.hasLegacyFolder(sp.SourceID) {
 					continue
 				}
-				if me.Status == hub.MemberJoined || state.Me.AutoJoin {
+				if me.Status == hub.MemberJoined || (state.Me.AutoJoin && !setupPending) {
 					a.startAutoJoin(sp, me.Mode)
 				}
 				continue
@@ -235,6 +255,10 @@ func (a *Agent) reconcile(ctx context.Context) error {
 		}
 	}
 	for id, name := range desiredDevices {
+		want := peerAddrs[id]
+		if len(want) == 0 {
+			want = []string{"dynamic"}
+		}
 		d, ok := have[id]
 		if !ok {
 			def, err := st.DefaultDevice(ctx)
@@ -243,14 +267,14 @@ func (a *Agent) reconcile(ctx context.Context) error {
 			}
 			d = def
 			d["deviceID"] = id
-			d["addresses"] = []string{"dynamic"}
 			d["autoAcceptFolders"] = false
 			d["introducer"] = false
 			d["paused"] = false
-		} else if fmt.Sprint(d["name"]) == name {
+		} else if fmt.Sprint(d["name"]) == name && sameStrings(d["addresses"], want) {
 			continue
 		}
 		d["name"] = name
+		d["addresses"] = want
 		if err := st.PutDevice(ctx, d); err != nil {
 			return errors.New(a.Tf("添加设备：%v", err))
 		}
@@ -275,6 +299,25 @@ func (a *Agent) reconcile(ctx context.Context) error {
 		}
 	}
 	for id, spec := range desiredFolders {
+		a.mu.Lock()
+		fresh := a.recreate[id]
+		a.mu.Unlock()
+		if _, exists := haveF[id]; exists && fresh {
+			// Switched to another existing folder: start a new index so
+			// files missing there are downloaded, never deleted elsewhere.
+			if err := st.DeleteFolder(ctx, id); err != nil {
+				return errors.New(a.Tf("移除文件夹：%v", err))
+			}
+			delete(haveF, id)
+			a.mu.Lock()
+			delete(a.appliedIgnores, id)
+			a.mu.Unlock()
+		}
+		if fresh {
+			a.mu.Lock()
+			delete(a.recreate, id)
+			a.mu.Unlock()
+		}
 		if err := os.MkdirAll(spec.Path, 0o755); err != nil {
 			return errors.New(a.Tf("无法创建文件夹 %s：%v", spec.Path, err))
 		}
@@ -321,9 +364,22 @@ func (a *Agent) reconcile(ctx context.Context) error {
 	return nil
 }
 
+func sameStrings(v any, want []string) bool {
+	have, _ := v.([]any)
+	if len(have) != len(want) {
+		return false
+	}
+	for i := range have {
+		if fmt.Sprint(have[i]) != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func writeIgnoreFile(dir string, lines []string) error {
 	p := filepath.Join(dir, ".stignore")
-	content := "// Managed by FoldFerry (由 FoldFerry 管理): edit ignore rules in the FoldFerry app.\n" + strings.Join(lines, "\n") + "\n"
+	content := "// Managed by FerryNest (由 FerryNest 管理): edit ignore rules in the FerryNest app.\n" + strings.Join(lines, "\n") + "\n"
 	if b, err := os.ReadFile(p); err == nil && string(b) == content {
 		return nil
 	}
@@ -435,7 +491,7 @@ func (a *Agent) startMarkJoined(spaceID, mode string) {
 }
 
 // chooseDefaultPath returns <root>/<name>, avoiding non-empty folders that
-// are not already FoldFerry/Syncthing folders.
+// are not already FerryNest/Syncthing folders.
 func chooseDefaultPath(root, name string) string {
 	safe := strings.Map(func(r rune) rune {
 		if strings.ContainsRune(`/\:*?"<>|`, r) {

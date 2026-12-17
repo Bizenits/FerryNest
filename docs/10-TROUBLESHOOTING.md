@@ -4,16 +4,16 @@
 
 | 系统 | 配置目录 |
 |---|---|
-| macOS | `~/Library/Application Support/FoldFerry/` |
-| Windows | `%APPDATA%\FoldFerry\` |
-| Linux | `~/.config/FoldFerry/` |
+| macOS | `~/Library/Application Support/FerryNest/` |
+| Windows | `%APPDATA%\FerryNest\` |
+| Linux | `~/.config/FerryNest/` |
 
-`foldferry.log` 是客户端日志，`engine/` 目录下是同步引擎的数据。
+`ferrynest.log` 是客户端日志，`engine/` 目录下是同步引擎的数据。
 
 ## 连接
 
 **粘贴链接后提示“无法连接到服务器”**
-- 在这台电脑的浏览器里打开该链接，看能否访问。打不开说明是网络或防火墙问题，不是 FoldFerry 的问题。
+- 在这台电脑的浏览器里打开该链接，看能否访问。打不开说明是网络或防火墙问题，不是 FerryNest 的问题。
 - 云服务器请检查安全组是否放行了 8080（或 443）端口。
 
 **提示“连接链接无效或已过期”**
@@ -25,7 +25,7 @@
 ## 同步
 
 **其它电脑显示“在线，正在建立连接…”很久**
-1. 两台电脑都在线吗？对方需要运行着 FoldFerry。
+1. 两台电脑都在线吗？对方需要运行着 FerryNest。
 2. 确认服务器的 8443（发现）和 22067（中继）端口可以访问。只要中继端口可用，再严格的网络环境都能连上。
 3. 刚重启过 Hub 时，最多需要 1 分钟恢复连接。
 
@@ -55,20 +55,20 @@
 - 点「更多信息 → 仍要运行」。正式版会进行代码签名。
 
 **Linux 双击没有窗口，而是打开了浏览器**
-- 系统缺少 GTK4 / WebKitGTK 6.0 运行库，FoldFerry 自动切换到了无界面模式。安装运行库即可：`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`。
+- 系统缺少 GTK4 / WebKitGTK 6.0 运行库，FerryNest 自动切换到了无界面模式。安装运行库即可：`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`。
 
 **提示“同步引擎异常”**
 - 客户端会自动重试。如果一直失败，打开「高级信息」查看引擎日志。最常见的原因是同步端口（默认 22000）被占用。
-- 如果曾经强制结束过 FoldFerry，残留的引擎进程会在下次启动时被自动清理。
+- 如果曾经强制结束过 FerryNest，残留的引擎进程会在下次启动时被自动清理。
 
 ## Hub
 
 **查看 Hub 日志**
-- systemd 安装：`journalctl -u foldferry-hub -f`
-- Docker：`docker logs -f foldferry-hub`
+- systemd 安装：`journalctl -u ferrynest-hub -f`
+- Docker：`docker logs -f ferrynest-hub`
 
 **忘记管理员密码**
-- v1.0 还没有找回或重置流程。已登录的设备和网页会话不受影响，可以继续使用。命令行重置工具 `foldferry-hub reset-password` 已列入 v1.1 计划。
+- v1.0 还没有找回或重置流程。已登录的设备和网页会话不受影响，可以继续使用。命令行重置工具 `ferrynest-hub reset-password` 已列入 v1.1 计划。
 
 **更换服务器或域名**
 - 迁移时连同 `hub-cert.pem` 和 `hub-key.pem` 一起复制。更换域名后，客户端需要用新地址重新连接一次。

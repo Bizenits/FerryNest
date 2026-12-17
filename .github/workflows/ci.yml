@@ -18,12 +18,13 @@ jobs:
       - run: go test ./...
       - name: Cross-compile desktop app (all platforms, CGO-free)
         run: |
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags desktop,production -o /dev/null ./cmd/foldferry
-          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -tags desktop,purego,production -o /dev/null ./cmd/foldferry
-          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -tags desktop,purego,production -o /dev/null ./cmd/foldferry
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -tags desktop,production -o /dev/null ./cmd/ferrynest
+          CGO_ENABLED=0 GOOS=darwin  GOARCH=arm64 go build -tags desktop,purego,production -o /dev/null ./cmd/ferrynest
+          CGO_ENABLED=0 GOOS=linux   GOARCH=amd64 go build -tags desktop,purego,production -o /dev/null ./cmd/ferrynest
       - name: End-to-end (direct + relay) with the real Syncthing engine
         run: |
           make engine hub client
           scripts/e2e.sh
           RELAY=1 scripts/e2e.sh
           scripts/e2e-migrate.sh
+          scripts/e2e-lan.sh

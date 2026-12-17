@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Assemble FoldFerry.app (and a .dmg when run on macOS).
-#   build-app.sh <stage-with-foldferry-binary> <version> <engine-dir> <output-prefix>
+# Assemble FerryNest.app (and a .dmg when run on macOS).
+#   build-app.sh <stage-with-ferrynest-binary> <version> <engine-dir> <output-prefix>
 set -euo pipefail
 STAGE=$1 VERSION=$2 ENGINE=$3 OUTP=$4
 mkdir -p "$(dirname "$OUTP")"
 OUTP=$(cd "$(dirname "$OUTP")" && pwd)/$(basename "$OUTP")   # absolute: we cd around below
 HERE=$(cd "$(dirname "$0")" && pwd)
-APP=$STAGE/FoldFerry.app
+APP=$STAGE/FerryNest.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$STAGE/foldferry" "$APP/Contents/MacOS/FoldFerry"
+cp "$STAGE/ferrynest" "$APP/Contents/MacOS/FerryNest"
 cp "$ENGINE/syncthing" "$APP/Contents/Resources/syncthing"
 cp "$ENGINE/SYNCTHING-LICENSE.txt" "$APP/Contents/Resources/"
 sed "s/__VERSION__/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
@@ -27,11 +27,11 @@ if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
   codesign --force --options runtime --timestamp --sign "$MAC_SIGN_IDENTITY" "$APP/Contents/Resources/syncthing"
   codesign --force --options runtime --timestamp --entitlements "$HERE/entitlements.plist" --sign "$MAC_SIGN_IDENTITY" "$APP"
 fi
-(cd "$STAGE" && zip -qry "$OUTP.zip" FoldFerry.app)
+(cd "$STAGE" && zip -qry "$OUTP.zip" FerryNest.app)
 if command -v hdiutil >/dev/null 2>&1; then
   dmgsrc=$STAGE/dmg; rm -rf "$dmgsrc"; mkdir -p "$dmgsrc"
   cp -R "$APP" "$dmgsrc/"; ln -s /Applications "$dmgsrc/Applications"
-  hdiutil create -volname "FoldFerry" -srcfolder "$dmgsrc" -ov -format UDZO "$OUTP.dmg" >/dev/null
+  hdiutil create -volname "FerryNest" -srcfolder "$dmgsrc" -ov -format UDZO "$OUTP.dmg" >/dev/null
   if [ -n "${MAC_SIGN_IDENTITY:-}" ] && [ -n "${MAC_NOTARY_PROFILE:-}" ]; then
     xcrun notarytool submit "$OUTP.dmg" --keychain-profile "$MAC_NOTARY_PROFILE" --wait
     xcrun stapler staple "$OUTP.dmg"

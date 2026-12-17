@@ -17,7 +17,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 
 export interface Member {
   deviceRowId: string; name: string; isMe: boolean; online: boolean; connected: boolean
-  status: 'joined' | 'invited'; mode: string; completion: number; state: string
+  status: 'joined' | 'invited'; mode: string; completion: number; needBytes: number; state: string
 }
 export interface Space {
   id: string; folderId: string; name: string; membership: 'joined' | 'invited' | 'none'; mode: string
@@ -25,11 +25,16 @@ export interface Space {
   needBytes: number; needFiles: number; localChanged: number; errors: { path: string; error: string }[]
   engineError?: string; ignore: { templates: string[]; custom: string }; versioningDays: number
   members: Member[]; createdAt: string; joining: boolean; legacyPath?: string
+  rate: number; eta: number; diskFree: number; diskTotal: number; conflicts: number; moving: boolean; moveError?: string
 }
+export interface PathInfo { kind: string; label: string; addr: string; ok: boolean; rttMs: number; error?: string; best: boolean; active: boolean }
 export interface Device {
   id: string; deviceId: string; name: string; platform: string; isMe: boolean; online: boolean; lastSeen: string
   connected: boolean; connection: string; address: string; version: string; autoJoin: boolean; spaces: number
+  spaceIds: string[]; invited: string[]; upRate: number; downRate: number; paths: PathInfo[]; pathLabel?: string; latencyMs: number
 }
+export interface HealthItem { id: string; level: 'ok' | 'info' | 'warn' | 'error'; title: string; detail?: string; route?: string }
+export interface NetInterface { name: string; kind: string; label: string; addrs: string[] }
 export interface AppState {
   app: { version: string; engineVersion: string; mode: 'gui' | 'headless'; platform: string; os: string; lang: string }
   connected: boolean; revoked: boolean
@@ -38,10 +43,14 @@ export interface AppState {
   hubOnline: boolean; hubError?: string
   engine: { running: boolean; error?: string }
   configError?: string
-  overall: { state: string; text: string; upRate: number; downRate: number; needBytes: number }
+  overall: { state: string; text: string; upRate: number; downRate: number; needBytes: number; eta: number; issues: number; history: { t: number; up: number; down: number }[] }
   spaces: Space[]; devices: Device[]; pendingDrop?: string[]; pendingLink?: string
   settings: { syncRoot: string; maxSendKbps: number; maxRecvKbps: number; notifications: boolean; autostart: boolean; closeToTray: boolean; listenPort: number; mcp: 'off' | 'read' | 'manage'; language: string }
   approvals: Approval[]
+  health: HealthItem[]
+  network: { interfaces: NetInterface[]; hubLatencyMs: number; listenPort: number }
+  lan: { host: boolean; hubId?: string; port?: number; addresses?: string[]; error?: string }
+  setupPending: boolean
 }
 export interface Template { id: string; name: string; description: string; patterns: string[] }
 export interface Approval {

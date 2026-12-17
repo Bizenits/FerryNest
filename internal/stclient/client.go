@@ -278,3 +278,33 @@ func (c *Client) Revert(ctx context.Context, folder string) error {
 func (c *Client) Override(ctx context.Context, folder string) error {
 	return c.Do(ctx, "POST", "/rest/db/override?folder="+url.QueryEscape(folder), nil, nil)
 }
+
+// NetStatus is the part of /rest/system/status describing listeners and
+// discovery.
+type NetStatus struct {
+	ConnectionServiceStatus map[string]struct {
+		Error *string `json:"error"`
+	} `json:"connectionServiceStatus"`
+	DiscoveryErrors map[string]string `json:"discoveryErrors"`
+}
+
+func (c *Client) NetStatus(ctx context.Context) (NetStatus, error) {
+	var s NetStatus
+	return s, c.Do(ctx, "GET", "/rest/system/status", nil, &s)
+}
+
+// DiscoveryCache returns the addresses the engine learned for each device
+// from discovery (device ID → addresses).
+func (c *Client) DiscoveryCache(ctx context.Context) (map[string][]string, error) {
+	var raw map[string]struct {
+		Addresses []string `json:"addresses"`
+	}
+	if err := c.Do(ctx, "GET", "/rest/system/discovery", nil, &raw); err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for k, v := range raw {
+		out[k] = v.Addresses
+	}
+	return out, nil
+}

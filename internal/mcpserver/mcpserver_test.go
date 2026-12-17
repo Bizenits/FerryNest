@@ -18,7 +18,7 @@ import (
 	"github.com/opensync/opensync/internal/control"
 )
 
-// fakeClient stands in for the running FoldFerry client's control endpoint.
+// fakeClient stands in for the running FerryNest client's control endpoint.
 type fakeClient struct {
 	mu        sync.Mutex
 	state     agent.AppState
@@ -35,7 +35,7 @@ func (f *fakeClient) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
-	if a := r.Header.Get("X-FoldFerry-Action"); a != "" {
+	if a := r.Header.Get("X-FerryNest-Action"); a != "" {
 		f.actions = append(f.actions, a)
 	}
 	switch {

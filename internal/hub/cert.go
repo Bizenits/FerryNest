@@ -29,7 +29,7 @@ func LoadOrCreateCert(certFile, keyFile string) (tls.Certificate, devid.ID, erro
 	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 62))
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "syncthing", Organization: []string{"FoldFerry Hub"}},
+		Subject:               pkix.Name{CommonName: "syncthing", Organization: []string{"FerryNest Hub"}},
 		NotBefore:             time.Now().Add(-24 * time.Hour),
 		NotAfter:              time.Date(2049, 12, 31, 23, 59, 59, 0, time.UTC),
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,

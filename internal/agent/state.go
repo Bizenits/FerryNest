@@ -7,16 +7,20 @@ import (
 
 	"github.com/opensync/opensync/internal/hub"
 	"github.com/opensync/opensync/internal/i18n"
+	"github.com/opensync/opensync/internal/netpath"
 	"github.com/opensync/opensync/internal/platform"
 	"github.com/opensync/opensync/internal/stclient"
 )
 
 type Overall struct {
-	State     string `json:"state"` // setup | synced | syncing | paused | error | offline | revoked | starting
-	Text      string `json:"text"`
-	UpRate    int64  `json:"upRate"`
-	DownRate  int64  `json:"downRate"`
-	NeedBytes int64  `json:"needBytes"`
+	State     string      `json:"state"` // setup | synced | syncing | paused | error | offline | revoked | starting
+	Text      string      `json:"text"`
+	UpRate    int64       `json:"upRate"`
+	DownRate  int64       `json:"downRate"`
+	NeedBytes int64       `json:"needBytes"`
+	ETA       int         `json:"eta"` // seconds, -1 unknown
+	History   []RatePoint `json:"history"`
+	Issues    int         `json:"issues"` // health items at warn/error
 }
 
 type MemberView struct {
@@ -28,6 +32,7 @@ type MemberView struct {
 	Status      string  `json:"status"` // joined | invited
 	Mode        string  `json:"mode"`
 	Completion  float64 `json:"completion"` // -1 unknown
+	NeedBytes   int64   `json:"needBytes"`  // what this device still has to receive
 	State       string  `json:"state"`
 }
 
@@ -54,22 +59,36 @@ type SpaceView struct {
 	CreatedAt      time.Time              `json:"createdAt"`
 	Joining        bool                   `json:"joining"`
 	LegacyPath     string                 `json:"legacyPath,omitempty"` // same folder in the old Syncthing here
+	Rate           int64                  `json:"rate"`                 // download speed into this computer
+	ETA            int                    `json:"eta"`                  // seconds, -1 unknown
+	DiskFree       uint64                 `json:"diskFree"`
+	DiskTotal      uint64                 `json:"diskTotal"`
+	Conflicts      int                    `json:"conflicts"`
+	Moving         bool                   `json:"moving"`
+	MoveError      string                 `json:"moveError,omitempty"`
 }
 
 type DeviceItem struct {
-	ID         string    `json:"id"`
-	DeviceID   string    `json:"deviceId"`
-	Name       string    `json:"name"`
-	Platform   string    `json:"platform"`
-	IsMe       bool      `json:"isMe"`
-	Online     bool      `json:"online"`
-	LastSeen   time.Time `json:"lastSeen"`
-	Connected  bool      `json:"connected"`
-	Connection string    `json:"connection"` // lan | wan | relay
-	Address    string    `json:"address"`
-	Version    string    `json:"version"`
-	AutoJoin   bool      `json:"autoJoin"`
-	Spaces     int       `json:"spaces"`
+	ID         string     `json:"id"`
+	DeviceID   string     `json:"deviceId"`
+	Name       string     `json:"name"`
+	Platform   string     `json:"platform"`
+	IsMe       bool       `json:"isMe"`
+	Online     bool       `json:"online"`
+	LastSeen   time.Time  `json:"lastSeen"`
+	Connected  bool       `json:"connected"`
+	Connection string     `json:"connection"` // lan | wan | relay
+	Address    string     `json:"address"`
+	Version    string     `json:"version"`
+	AutoJoin   bool       `json:"autoJoin"`
+	Spaces     int        `json:"spaces"`
+	SpaceIDs   []string   `json:"spaceIds"` // spaces this device syncs (joined)
+	Invited    []string   `json:"invited"`  // spaces offered to it, not yet joined
+	UpRate     int64      `json:"upRate"`   // this computer → device
+	DownRate   int64      `json:"downRate"` // device → this computer
+	Paths      []PathView `json:"paths"`
+	PathLabel  string     `json:"pathLabel,omitempty"` // e.g. "Wi-Fi", "Tailscale"
+	LatencyMs  float64    `json:"latencyMs"`
 }
 
 type AppState struct {
@@ -106,6 +125,18 @@ type AppState struct {
 	PendingLink string       `json:"pendingLink,omitempty"`
 	Approvals   []Approval   `json:"approvals"`
 	Settings    SettingsView `json:"settings"`
+
+	Health       []HealthItem `json:"health"`
+	Network      NetworkInfo  `json:"network"`
+	LAN          LANView      `json:"lan"`
+	SetupPending bool         `json:"setupPending"`
+}
+
+// NetworkInfo describes this computer's network for the overview.
+type NetworkInfo struct {
+	Interfaces   []netpath.Interface `json:"interfaces"`
+	HubLatencyMs int64               `json:"hubLatencyMs"`
+	ListenPort   int                 `json:"listenPort"`
 }
 
 type EngineState struct {
@@ -201,6 +232,8 @@ func (a *Agent) State() AppState {
 			rowToST[d.ID] = d.DeviceID
 		}
 		joinedCount := map[string]int{}
+		joinedIDs := map[string][]string{}
+		invitedIDs := map[string][]string{}
 		for _, sp := range st.Spaces {
 			v := SpaceView{ID: sp.ID, FolderID: sp.FolderID, Name: sp.Name, Membership: "none", Ignore: sp.Ignore,
 				VersioningDays: sp.VersioningDays, CreatedAt: sp.CreatedAt, Members: []MemberView{}, Errors: []stclient.FolderError{}}
@@ -209,6 +242,9 @@ func (a *Agent) State() AppState {
 			for _, m := range sp.Members {
 				if m.Status == hub.MemberJoined {
 					joinedCount[m.DeviceID]++
+					joinedIDs[m.DeviceID] = append(joinedIDs[m.DeviceID], sp.ID)
+				} else {
+					invitedIDs[m.DeviceID] = append(invitedIDs[m.DeviceID], sp.ID)
 				}
 				mv := MemberView{DeviceRowID: m.DeviceID, Status: m.Status, Mode: m.Mode, Completion: -1}
 				dv := a.peerView(st, m.DeviceID)
@@ -223,6 +259,7 @@ func (a *Agent) State() AppState {
 					}
 					if cp, ok := a.completion[sp.FolderID][rowToST[m.DeviceID]]; ok {
 						mv.Completion = cp
+						mv.NeedBytes = a.remoteNeed[sp.FolderID][rowToST[m.DeviceID]]
 					}
 				}
 				if ss, ok := dv.Status.Spaces[sp.FolderID]; ok {
@@ -242,6 +279,20 @@ func (a *Agent) State() AppState {
 				v.EngineError = fs.Error
 				if e := a.folderErrors[sp.FolderID]; e != nil {
 					v.Errors = e
+				}
+				v.Rate = int64(a.folderRate[sp.FolderID])
+				v.ETA = eta(fs.NeedBytes, a.folderRate[sp.FolderID])
+				if d, ok := a.disk[sp.FolderID]; ok {
+					v.DiskFree, v.DiskTotal = d[0], d[1]
+				}
+				v.Conflicts = a.conflicts[sp.FolderID]
+				if m, ok := a.moving[sp.FolderID]; ok {
+					if m == "moving" {
+						v.Moving = true
+						v.State = "moving"
+					} else {
+						v.MoveError = m
+					}
 				}
 			} else if v.Membership == "joined" || v.Joining {
 				v.State = "starting"
@@ -269,12 +320,28 @@ func (a *Agent) State() AppState {
 			dv := a.peerView(st, d.ID)
 			item := DeviceItem{ID: d.ID, DeviceID: d.DeviceID, Name: dv.Name, Platform: dv.Platform,
 				Online: dv.Online, LastSeen: dv.LastSeen, Version: dv.ClientVersion, AutoJoin: dv.AutoJoin,
-				Spaces: joinedCount[d.ID]}
+				Spaces: joinedCount[d.ID], SpaceIDs: joinedIDs[d.ID], Invited: invitedIDs[d.ID], Paths: []PathView{}}
+			if item.SpaceIDs == nil {
+				item.SpaceIDs = []string{}
+			}
+			if item.Invited == nil {
+				item.Invited = []string{}
+			}
 			if st.Me != nil && d.ID == st.Me.ID {
 				item.IsMe, item.Online, item.Connected = true, true, true
 			} else if c, ok := a.conns.Connections[d.DeviceID]; ok && c.Connected {
 				item.Connected, item.Connection, item.Address = true, connKind(c), c.Address
 				item.Online = true
+				r := a.peerRate[d.DeviceID]
+				item.UpRate, item.DownRate = r[0], r[1]
+			}
+			if !item.IsMe {
+				item.Paths = a.pathViewsLocked(d.DeviceID)
+				for _, p := range item.Paths {
+					if p.Active || (p.Best && item.PathLabel == "") {
+						item.PathLabel, item.LatencyMs = p.Label, p.RTTms
+					}
+				}
 			}
 			s.Devices = append(s.Devices, item)
 		}
@@ -287,7 +354,7 @@ func (a *Agent) State() AppState {
 	}
 
 	// overall
-	o := Overall{UpRate: a.upRate, DownRate: a.downRate}
+	o := Overall{UpRate: a.upRate, DownRate: a.downRate, History: append([]RatePoint{}, a.history...)}
 	switch {
 	case a.revoked:
 		o.State = "revoked"
@@ -326,8 +393,31 @@ func (a *Agent) State() AppState {
 			}
 		}
 	}
+	if o.NeedBytes > 0 {
+		rate := 0.0
+		for _, sp := range s.Spaces {
+			rate += float64(sp.Rate)
+		}
+		o.ETA = eta(o.NeedBytes, rate)
+	}
 	o.Text = overallText(a.langLocked(), o)
 	s.Overall = o
+	s.SetupPending = a.cfg.SetupPending && s.Connected
+	s.LAN = a.lanView()
+	s.Network = NetworkInfo{Interfaces: a.ifaces, HubLatencyMs: a.hubRTT.Milliseconds(), ListenPort: a.cfg.ListenPort}
+	if s.Network.Interfaces == nil {
+		s.Network.Interfaces = []netpath.Interface{}
+	}
+	if s.Connected {
+		s.Health = a.healthLocked(&s, running, engErr)
+		for _, h := range s.Health {
+			if h.Level == "warn" || h.Level == "error" {
+				s.Overall.Issues++
+			}
+		}
+	} else {
+		s.Health = []HealthItem{}
+	}
 	return s
 }
 
