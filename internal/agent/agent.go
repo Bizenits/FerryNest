@@ -119,6 +119,8 @@ type Agent struct {
 	conflicts  map[string]int
 	remoteNeed map[string]map[string]int64 // folder → device → bytes the peer still needs
 
+	mac platform.MacStatus // macOS signature / quarantine state
+
 	// relocations in progress / failed
 	moving   map[string]string // folder → "moving" | error text
 	recreate map[string]bool   // re-add folder from scratch at its new path
@@ -235,6 +237,12 @@ func (a *Agent) Start(ctx context.Context) error {
 	go a.statusLoop(ctx)
 	go a.eventLoop(ctx)
 	go a.pathLoop(ctx)
+	go func() {
+		st := platform.CheckMacApp()
+		a.mu.Lock()
+		a.mac = st
+		a.mu.Unlock()
+	}()
 	go a.slowStatusLoop(ctx)
 	a.mu.Lock()
 	if a.cfg.LANHost {

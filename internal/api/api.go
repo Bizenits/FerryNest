@@ -95,6 +95,7 @@ func (s *Server) Handler() http.Handler {
 		defer cancel()
 		return ok(s.A.StopLANHost(c))
 	})
+	h("POST /api/mac/repair", func(r *http.Request) (any, error) { return ok(s.A.RepairMacApp()) })
 	h("POST /api/pair", func(r *http.Request) (any, error) {
 		var req struct{ HubURL, HubPin, Code string }
 		if err := read(r, &req); err != nil {

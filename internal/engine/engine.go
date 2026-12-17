@@ -36,13 +36,23 @@ type Engine struct {
 	// Started is signalled (non-blocking) every time the engine becomes ready.
 	Started chan struct{}
 	done    chan struct{}
+	wake    chan struct{}
 }
 
 // Done is closed when Run has returned and the engine process is gone.
 func (e *Engine) Done() <-chan struct{} { return e.done }
 
+// Retry restarts a failed engine right away instead of waiting for the
+// backoff (after the user repaired something).
+func (e *Engine) Retry() {
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
 func New(binary, home, apiKey string) *Engine {
-	return &Engine{Binary: binary, Home: home, APIKey: apiKey, Started: make(chan struct{}, 1), done: make(chan struct{})}
+	return &Engine{Binary: binary, Home: home, APIKey: apiKey, Started: make(chan struct{}, 1), done: make(chan struct{}), wake: make(chan struct{}, 1)}
 }
 
 // FindBinary locates the Syncthing executable shipped with FerryNest.
@@ -155,6 +165,8 @@ func (e *Engine) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-time.After(backoff):
+		case <-e.wake:
+			backoff = time.Second
 		}
 		if backoff < 30*time.Second {
 			backoff *= 2

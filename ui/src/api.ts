@@ -36,7 +36,7 @@ export interface Device {
 export interface HealthItem { id: string; level: 'ok' | 'info' | 'warn' | 'error'; title: string; detail?: string; route?: string }
 export interface NetInterface { name: string; kind: string; label: string; addrs: string[] }
 export interface AppState {
-  app: { version: string; engineVersion: string; mode: 'gui' | 'headless'; platform: string; os: string; lang: string }
+  app: { version: string; engineVersion: string; mode: 'gui' | 'headless'; platform: string; os: string; lang: string; mac?: { applicable: boolean; quarantined: boolean; signatureOk: boolean; detail?: string } }
   connected: boolean; revoked: boolean
   account: { hubUrl: string; hubName: string; username: string; isAdmin: boolean }
   me: { rowId: string; deviceId: string; name: string; autoJoin: boolean }

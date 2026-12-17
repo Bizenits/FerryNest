@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { store, startPolling, go, readHash, loadTemplates } from './store'
+import { store, startPolling, go, readHash, loadTemplates, act } from './store'
+import { api } from './api'
 import { t, lang } from './i18n'
 import { rate, duration } from './util'
 import Icon from './components/Icon.vue'
@@ -108,7 +109,10 @@ function onDragOver(e: DragEvent) {
     </aside>
 
     <main class="main">
-      <div v-if="s.engine.error && !s.engine.running" class="banner err"><Icon name="alert" /> {{ t('同步引擎异常：{err}（正在自动重试）', { err: s.engine.error }) }}</div>
+      <div v-if="s.engine.error && !s.engine.running" class="banner err"><Icon name="alert" /> <span class="grow">{{ t('同步引擎异常：{err}（正在自动重试）', { err: s.engine.error }) }}</span>
+        <button v-if="s.app.mac?.applicable" class="btn sm" @click="act(() => api('POST', '/mac/repair'), t('修复完成，同步引擎已重新启动'))">{{ t('一键修复') }}</button></div>
+      <div v-else-if="s.app.mac?.applicable && !s.app.mac.signatureOk" class="banner warn"><Icon name="alert" /> <span class="grow">{{ t('macOS 可能会阻止 FerryNest 的组件运行（应用是下载或拷贝来的）。') }}</span>
+        <button class="btn sm" @click="act(() => api('POST', '/mac/repair'), t('修复完成，同步引擎已重新启动'))">{{ t('一键修复') }}</button></div>
       <div v-else-if="s.configError" class="banner warn"><Icon name="alert" /> {{ s.configError }}</div>
       <Spaces v-if="store.route.name === 'spaces'" @create="openCreate" />
       <SpaceDetail v-else-if="store.route.name === 'space'" :id="store.route.id" />

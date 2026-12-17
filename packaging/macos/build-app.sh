@@ -22,15 +22,24 @@ if command -v iconutil >/dev/null 2>&1 && command -v sips >/dev/null 2>&1; then
 else
   cp "$HERE/../appicon.png" "$APP/Contents/Resources/AppIcon.png"
 fi
-# Code signing & notarization (set MAC_SIGN_IDENTITY to enable)
+# Code signing & notarization (set MAC_SIGN_IDENTITY to enable).
+# Without a Developer ID the bundle is still signed ad-hoc: an unsigned
+# bundle is reported as "damaged" by Gatekeeper after download, an ad-hoc
+# signed one only needs right-click → Open (or the in-app one-click repair).
 if [ -n "${MAC_SIGN_IDENTITY:-}" ]; then
   codesign --force --options runtime --timestamp --sign "$MAC_SIGN_IDENTITY" "$APP/Contents/Resources/syncthing"
   codesign --force --options runtime --timestamp --entitlements "$HERE/entitlements.plist" --sign "$MAC_SIGN_IDENTITY" "$APP"
+elif command -v codesign >/dev/null 2>&1; then
+  codesign --verify "$APP/Contents/Resources/syncthing" 2>/dev/null || codesign --force --sign - "$APP/Contents/Resources/syncthing"
+  codesign --force --sign - "$APP"
+  codesign --verify --deep --strict "$APP"
 fi
-(cd "$STAGE" && zip -qry "$OUTP.zip" FerryNest.app)
+cp "$HERE/repair.command" "$STAGE/打不开时运行 Repair.command"; chmod +x "$STAGE/打不开时运行 Repair.command"
+(cd "$STAGE" && zip -qry "$OUTP.zip" FerryNest.app "打不开时运行 Repair.command")
 if command -v hdiutil >/dev/null 2>&1; then
   dmgsrc=$STAGE/dmg; rm -rf "$dmgsrc"; mkdir -p "$dmgsrc"
   cp -R "$APP" "$dmgsrc/"; ln -s /Applications "$dmgsrc/Applications"
+  cp "$HERE/repair.command" "$dmgsrc/打不开时运行 Repair.command"; chmod +x "$dmgsrc/打不开时运行 Repair.command"
   hdiutil create -volname "FerryNest" -srcfolder "$dmgsrc" -ov -format UDZO "$OUTP.dmg" >/dev/null
   if [ -n "${MAC_SIGN_IDENTITY:-}" ] && [ -n "${MAC_NOTARY_PROFILE:-}" ]; then
     xcrun notarytool submit "$OUTP.dmg" --keychain-profile "$MAC_NOTARY_PROFILE" --wait

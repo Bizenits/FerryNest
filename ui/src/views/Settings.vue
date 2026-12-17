@@ -29,11 +29,26 @@ async function logout() {
   await act(() => api('POST', '/logout'), t('已断开'))
 }
 async function showAdvanced() { adv.value = await api('GET', '/advanced') }
+const repairing = ref(false)
+async function repairMac() {
+  repairing.value = true
+  await act(() => api('POST', '/mac/repair'), t('修复完成，同步引擎已重新启动'))
+  repairing.value = false
+}
+const mac = computed(() => s.value.app.mac)
 </script>
 
 <template>
   <h1>{{ t('设置') }}</h1>
   <p class="muted sub">{{ t('大多数情况下保持默认即可') }}</p>
+
+  <div v-if="mac?.applicable" class="card sec">
+    <h2>{{ t('macOS 应用修复') }}</h2>
+    <div class="line"><div class="grow"><b>{{ mac.signatureOk ? t('应用签名正常') : t('应用签名对这台 Mac 无效') }}</b>
+      <div class="small muted">{{ t('从其它电脑拷贝或从网上下载的 FerryNest，可能被 macOS 提示“已损坏”或悄悄阻止同步引擎运行。一键修复会去掉下载隔离标记，并在这台 Mac 上重新签名。') }}</div>
+      <div v-if="mac.detail" class="small mono faint">{{ mac.detail }}</div></div>
+      <button class="btn" :class="{ primary: !mac.signatureOk }" :disabled="repairing" @click="repairMac"><Icon name="vpn" /> {{ repairing ? t('正在修复…') : t('一键修复（重新签名）') }}</button></div>
+  </div>
 
   <div class="card sec">
     <h2>{{ t('这台电脑') }}</h2>

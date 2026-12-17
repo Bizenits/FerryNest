@@ -792,3 +792,27 @@ func isManagedIgnoreFile(s string) bool {
 	}
 	return false
 }
+
+// RepairMacApp re-signs the app on this Mac and removes the quarantine
+// mark, then restarts the sync engine (see platform.RepairMacApp).
+func (a *Agent) RepairMacApp() error {
+	err := platform.RepairMacApp()
+	st := platform.CheckMacApp()
+	a.mu.Lock()
+	a.mac = st
+	a.mu.Unlock()
+	switch {
+	case err == nil:
+		if a.eng != nil {
+			a.eng.Retry()
+		}
+		return nil
+	case errors.Is(err, platform.ErrNotMacApp):
+		return uerr("只有从「应用程序」中的 FerryNest.app 运行时才能修复")
+	case err.Error() == "dmg":
+		return uerr("请先把 FerryNest 拖到「应用程序」文件夹，再从那里打开")
+	case err.Error() == "cancelled":
+		return uerr("已取消：修复需要输入电脑的登录密码")
+	}
+	return uerr("修复失败：%v", err)
+}

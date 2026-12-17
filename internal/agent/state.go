@@ -93,12 +93,13 @@ type DeviceItem struct {
 
 type AppState struct {
 	App struct {
-		Version       string `json:"version"`
-		EngineVersion string `json:"engineVersion"`
-		Mode          string `json:"mode"`
-		Platform      string `json:"platform"`
-		OS            string `json:"os"`
-		Lang          string `json:"lang"`
+		Version       string             `json:"version"`
+		EngineVersion string             `json:"engineVersion"`
+		Mode          string             `json:"mode"`
+		Platform      string             `json:"platform"`
+		OS            string             `json:"os"`
+		Lang          string             `json:"lang"`
+		Mac           platform.MacStatus `json:"mac"`
 	} `json:"app"`
 	Connected bool `json:"connected"`
 	Revoked   bool `json:"revoked"`
@@ -206,6 +207,7 @@ func (a *Agent) State() AppState {
 	s.App.Platform = platform.Name()
 	s.App.OS = runtime.GOOS
 	s.App.Lang = a.langLocked()
+	s.App.Mac = a.mac
 	s.Connected = a.cfg.LoggedIn() && !a.revoked
 	s.Revoked = a.revoked
 	s.Account.HubURL, s.Account.HubName, s.Account.Username, s.Account.IsAdmin = a.cfg.HubURL, a.cfg.HubName, a.cfg.Username, a.cfg.IsAdmin

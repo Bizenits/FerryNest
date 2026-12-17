@@ -183,9 +183,17 @@ func (a *Agent) healthLocked(s *AppState, running bool, engErr string) []HealthI
 	if running {
 		add("engine", "ok", T("同步引擎运行正常"), "Syncthing "+a.engineVersion, "")
 	} else if engErr != "" {
-		add("engine", "error", T("同步引擎异常"), engErr+T("（正在自动重试）"), "settings")
+		d := engErr + T("（正在自动重试）")
+		if a.mac.Applicable {
+			d += T("。如果是从其它电脑拷贝或刚下载的，请在「设置」中点「一键修复」")
+		}
+		add("engine", "error", T("同步引擎异常"), d, "settings")
 	} else {
 		add("engine", "info", T("同步引擎正在启动"), "", "")
+	}
+
+	if a.mac.Needed() {
+		add("mac", "warn", T("macOS 可能会阻止 FerryNest 的组件运行"), T("这个应用是下载或从其它电脑拷贝来的，签名对这台 Mac 无效。在「设置」中点「一键修复」即可"), "settings")
 	}
 
 	// server
