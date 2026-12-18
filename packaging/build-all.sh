@@ -2,6 +2,7 @@
 # Build every release artifact into build/release/.
 #   VERSION=1.0.0 packaging/build-all.sh            # everything
 #   TARGETS="linux/amd64 windows/amd64" packaging/build-all.sh
+#   TARGETS="darwin/arm64" SKIP_HUB=1 packaging/build-all.sh   # clients only
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=${VERSION:-1.0.0}
@@ -35,12 +36,14 @@ for t in $TARGETS; do
   esac
 done
 
-echo "==> 服务端"
-for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do
-  os=${t%/*}; arch=${t#*/}; ext=""; [ $os = windows ] && ext=.exe
-  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$OUT/ferrynest-hub-$os-$arch$ext" ./cmd/ferrynest-hub
-done
-cp deploy/install-hub.sh "$OUT/"
+if [ "${SKIP_HUB:-}" != 1 ]; then  # SKIP_HUB=1: clients only (split CI builds)
+  echo "==> 服务端"
+  for t in linux/amd64 linux/arm64 darwin/arm64 darwin/amd64 windows/amd64; do
+    os=${t%/*}; arch=${t#*/}; ext=""; [ $os = windows ] && ext=.exe
+    CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LDFLAGS" -o "$OUT/ferrynest-hub-$os-$arch$ext" ./cmd/ferrynest-hub
+  done
+  cp deploy/install-hub.sh "$OUT/"
+fi
 (cd "$OUT" && (sha256sum * 2>/dev/null || shasum -a 256 *) | grep -v SHA256SUMS > SHA256SUMS)
 echo "✓ 产物在 $OUT/"
 ls -la "$OUT"
