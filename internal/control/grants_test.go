@@ -103,9 +103,9 @@ func (e *env) do(r req) *httptest.ResponseRecorder {
 
 // answer resolves the next approval with fn's choice; the returned func
 // stops waiting and reports the dialog that was shown, if any.
-func answer(t *testing.T, a *agent.Agent, fn func(agent.Approval) (bool, string, string)) func() (agent.Approval, bool) {
+func answer(t *testing.T, a *agent.Agent, fn func(*agent.Approval) (bool, string, string)) func() (*agent.Approval, bool) {
 	stop := make(chan struct{})
-	seen := make(chan agent.Approval, 1)
+	seen := make(chan *agent.Approval, 1)
 	go func() {
 		defer close(seen)
 		for {
@@ -115,22 +115,23 @@ func answer(t *testing.T, a *agent.Agent, fn func(agent.Approval) (bool, string,
 			default:
 			}
 			if aps := a.State().Approvals; len(aps) > 0 {
-				ok, level, scope := fn(aps[0])
-				_ = a.ResolveApprovalChoice(aps[0].ID, ok, false, level, scope)
-				seen <- aps[0]
+				ap := &aps[0]
+				ok, level, scope := fn(ap)
+				_ = a.ResolveApprovalChoice(ap.ID, ok, false, level, scope)
+				seen <- ap
 				return
 			}
 			time.Sleep(2 * time.Millisecond)
 		}
 	}()
-	return func() (agent.Approval, bool) {
+	return func() (*agent.Approval, bool) {
 		close(stop)
 		ap, ok := <-seen
 		return ap, ok
 	}
 }
 
-func decline(agent.Approval) (bool, string, string) { return false, "", "" }
+func decline(*agent.Approval) (bool, string, string) { return false, "", "" }
 
 func grantOf(t *testing.T, a *agent.Agent, name string) agent.AgentClientView {
 	for _, c := range a.AgentClients().Clients {
@@ -326,7 +327,7 @@ func TestApprovalGrantsSpaceAndNewSpace(t *testing.T) {
 	agent.ApprovalTimeout = 2 * time.Second
 	e := newEnv(t, "")
 	// off → asks about the space S2 (from the path); allow read for it
-	asked := answer(t, e.a, func(ap agent.Approval) (bool, string, string) { return true, agent.MCPRead, agent.ScopeSpace })
+	asked := answer(t, e.a, func(ap *agent.Approval) (bool, string, string) { return true, agent.MCPRead, agent.ScopeSpace })
 	if w := e.do(req{method: "GET", path: "/api/spaces/S2/versions", name: "claude-code"}); w.Code != 200 {
 		t.Fatalf("approved: %d %s", w.Code, w.Body)
 	}
@@ -350,7 +351,7 @@ func TestApprovalGrantsSpaceAndNewSpace(t *testing.T) {
 		t.Fatalf("hint must name the space: %+v", ap)
 	}
 	// creating a space: one-time approval for the new space only
-	asked = answer(t, e.a, func(ap agent.Approval) (bool, string, string) { return true, agent.MCPManage, agent.ScopeNew })
+	asked = answer(t, e.a, func(ap *agent.Approval) (bool, string, string) { return true, agent.MCPManage, agent.ScopeNew })
 	if w := e.do(req{method: "POST", path: "/api/spaces", name: "claude-code"}); w.Code != 200 {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
@@ -369,7 +370,7 @@ func TestApprovalGrantsSpaceAndNewSpace(t *testing.T) {
 		t.Fatalf("create not audited on the new space: %+v", e.a.Activity("", 5))
 	}
 	// "all spaces" removes the limit
-	asked = answer(t, e.a, func(ap agent.Approval) (bool, string, string) { return true, agent.MCPRead, agent.ScopeAll })
+	asked = answer(t, e.a, func(ap *agent.Approval) (bool, string, string) { return true, agent.MCPRead, agent.ScopeAll })
 	if w := e.do(req{method: "GET", path: "/api/spaces/S1/versions", name: "claude-code"}); w.Code != 200 {
 		t.Fatalf("all: %d", w.Code)
 	}
@@ -389,7 +390,7 @@ func TestApprovalGrantsSpaceAndNewSpace(t *testing.T) {
 func TestIntentAsksForManageOnce(t *testing.T) {
 	agent.ApprovalTimeout = 2 * time.Second
 	e := newEnv(t, "")
-	asked := answer(t, e.a, func(ap agent.Approval) (bool, string, string) { return true, "", "" })
+	asked := answer(t, e.a, func(ap *agent.Approval) (bool, string, string) { return true, "", "" })
 	if w := e.do(req{method: "GET", path: "/api/state", name: "cursor", hint: "docs", intent: "manage"}); w.Code != 200 {
 		t.Fatalf("%d", w.Code)
 	}

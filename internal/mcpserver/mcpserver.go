@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -43,11 +44,20 @@ type Bridge struct {
 	// running (nil disables auto start).
 	Launch func() error
 
+	// Token is the optional agent token (--token / FERRYNEST_AGENT_TOKEN)
+	// from Settings → AI agents; it identifies this agent to FerryNest.
+	Token string
+
 	HTTP *http.Client
+	mu   sync.Mutex // guards HTTP (lazy) and info: tool calls and resource pollers run concurrently
 	info *control.Info
+	id   identityState // the MCP client's name (identity.go)
+	subs subs          // resource subscriptions (resources.go)
 }
 
 func (b *Bridge) client() *http.Client {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	if b.HTTP == nil {
 		// long enough for the user to answer an approval dialog
 		b.HTTP = &http.Client{Timeout: 150 * time.Second}
@@ -76,15 +86,9 @@ func (b *Bridge) connect(ctx context.Context) (*control.Info, error) {
 		}
 		return info, nil
 	}
-	if b.info != nil {
-		if info, err := try(); err == nil {
-			b.info = info
-			return info, nil
-		}
-	}
 	info, err := try()
 	if err == nil {
-		b.info = info
+		b.setInfo(info)
 		return info, nil
 	}
 	if b.Launch == nil {
@@ -101,11 +105,17 @@ func (b *Bridge) connect(ctx context.Context) (*control.Info, error) {
 		case <-time.After(500 * time.Millisecond):
 		}
 		if info, err = try(); err == nil {
-			b.info = info
+			b.setInfo(info)
 			return info, nil
 		}
 	}
 	return nil, errors.New("Started FerryNest but it was not ready within 30 seconds. Ask the user to open FerryNest.")
+}
+
+func (b *Bridge) setInfo(i *control.Info) {
+	b.mu.Lock()
+	b.info = i
+	b.mu.Unlock()
 }
 
 // call performs a request against the control endpoint. action is a human
@@ -131,9 +141,10 @@ func (b *Bridge) call(ctx context.Context, method, path string, in, out any, act
 	if action != "" {
 		req.Header.Set("X-FerryNest-Action", url.PathEscape(action))
 	}
+	b.decorate(ctx, req)
 	resp, err := b.client().Do(req)
 	if err != nil {
-		b.info = nil
+		b.setInfo(nil)
 		return errNotRunning
 	}
 	defer resp.Body.Close()
@@ -324,6 +335,7 @@ type WaitOut struct {
 	LocalState     string      `json:"localState"`
 	Devices        []MemberOut `json:"devices"`
 	WaitingFor     []string    `json:"waitingFor"`
+	StillSyncing   bool        `json:"stillSyncing,omitempty" jsonschema:"the wait timed out while sync is still going on: call wait_for_sync again"`
 	Message        string      `json:"message"`
 }
 
@@ -372,7 +384,7 @@ type WaitIn struct {
 	Space          string `json:"space,omitempty" jsonschema:"space name/id; or give path instead"`
 	Path           string `json:"path,omitempty" jsonschema:"a local file or folder inside a space"`
 	Device         string `json:"device,omitempty" jsonschema:"only wait for this computer (default: every computer that syncs the space)"`
-	TimeoutSeconds int    `json:"timeoutSeconds,omitempty" jsonschema:"default 300, max 1800"`
+	TimeoutSeconds int    `json:"timeoutSeconds,omitempty" jsonschema:"default 120, max 1800"`
 }
 
 type CreateIn struct {
@@ -455,7 +467,8 @@ func rw(title string, destructive, idempotent bool) *mcp.ToolAnnotations {
 // NewServer builds the MCP server with all tools registered.
 func NewServer(b *Bridge) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "ferrynest", Title: "FerryNest", Version: b.Version},
-		&mcp.ServerOptions{Instructions: instructions})
+		b.serverOptions())
+	b.extend(s) // identity, resources, prompts, changes_since (extend.go)
 
 	// ---------------- read ----------------
 	mcp.AddTool(s, &mcp.Tool{Name: "sync_status", Annotations: ro("Sync status"),
@@ -631,9 +644,9 @@ func NewServer(b *Bridge) *mcp.Server {
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "wait_for_sync", Annotations: ro("Wait for sync"),
-		Description: "Make FerryNest pick up local changes now, then wait until this computer and the other computers (or one given computer) have the latest version of the space. Use after writing files that must reach another machine."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in WaitIn) (*mcp.CallToolResult, WaitOut, error) {
-			out, err := b.waitForSync(ctx, in)
+		Description: "Make FerryNest pick up local changes now, then wait until this computer and the other computers (or one given computer) have the latest version of the space. Use after writing files that must reach another machine. Waits up to 2 minutes by default; if it returns synced=false with stillSyncing=true, call it again. Sends progress notifications when the request has a progress token."},
+		func(ctx context.Context, req *mcp.CallToolRequest, in WaitIn) (*mcp.CallToolResult, WaitOut, error) {
+			out, err := b.waitForSync(ctx, in, progressReporter(ctx, req))
 			return nil, out, err
 		})
 
@@ -941,7 +954,8 @@ func spaceForPath(st *agent.AppState, p string) (*agent.SpaceView, string) {
 }
 
 // waitForSync scans, then polls until local and target peers are complete.
-func (b *Bridge) waitForSync(ctx context.Context, in WaitIn) (WaitOut, error) {
+// report (may be nil) receives progress (0–100) after every poll.
+func (b *Bridge) waitForSync(ctx context.Context, in WaitIn, report func(pct float64, msg string)) (WaitOut, error) {
 	st, err := b.state(ctx)
 	if err != nil {
 		return WaitOut{}, err
@@ -963,7 +977,7 @@ func (b *Bridge) waitForSync(ctx context.Context, in WaitIn) (WaitOut, error) {
 	}
 	timeout := time.Duration(in.TimeoutSeconds) * time.Second
 	if timeout <= 0 {
-		timeout = 5 * time.Minute
+		timeout = defaultWait
 	}
 	if timeout > 30*time.Minute {
 		timeout = 30 * time.Minute
@@ -1008,6 +1022,9 @@ func (b *Bridge) waitForSync(ctx context.Context, in WaitIn) (WaitOut, error) {
 		if in.Device != "" && targets == 0 {
 			return out, fmt.Errorf("computer %q does not sync this space", in.Device)
 		}
+		if report != nil {
+			report(waitProgress(cur, out.Devices), waitMessage(out))
+		}
 		if len(out.WaitingFor) == 0 && time.Since(scanned) >= settleDelay {
 			out.Synced = true
 			switch {
@@ -1019,7 +1036,12 @@ func (b *Bridge) waitForSync(ctx context.Context, in WaitIn) (WaitOut, error) {
 			return out, nil
 		}
 		if time.Since(start) >= timeout {
-			out.Message = "Timed out, still waiting for: " + strings.Join(out.WaitingFor, ", ")
+			out.StillSyncing = true
+			if len(out.WaitingFor) == 0 {
+				out.WaitingFor = []string{"a final check"}
+			}
+			out.Message = fmt.Sprintf("Still syncing after %ds, waiting for: %s. This is not an error: call wait_for_sync again to keep waiting.",
+				out.ElapsedSeconds, strings.Join(out.WaitingFor, ", "))
 			return out, nil
 		}
 		select {
@@ -1035,9 +1057,11 @@ func (b *Bridge) waitForSync(ctx context.Context, in WaitIn) (WaitOut, error) {
 var (
 	settleDelay  = 7 * time.Second
 	pollInterval = 2 * time.Second
+	defaultWait  = 2 * time.Minute
 )
 
 // Run serves MCP over stdio until the client disconnects.
 func Run(ctx context.Context, b *Bridge) error {
+	defer b.stopSubscriptions()
 	return NewServer(b).Run(ctx, &mcp.StdioTransport{})
 }
