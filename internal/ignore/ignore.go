@@ -50,7 +50,7 @@ var Templates = []Template{
 	// Per-computer state of AI agents and workbenches: local permission
 	// overrides and session databases must not follow the project around.
 	{ID: "agent-local", Name: "智能体本机配置", Description: "AI 智能体的本机设置与会话数据（.claude/settings.local.json、.octop、.mindpool）",
-		Patterns: []string{".claude/settings.local.json", "(?d).octop", "(?d).mindpool"},
+		Patterns:   []string{".claude/settings.local.json", "(?d).octop", "(?d).mindpool"},
 		DirMarkers: []string{".claude", ".octop", ".mindpool"}},
 	// Credentials. Syncthing uses the FIRST matching line, so the negation
 	// must come before the pattern it overrides (".env.*").

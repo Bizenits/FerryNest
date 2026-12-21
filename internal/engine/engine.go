@@ -25,6 +25,9 @@ type Engine struct {
 	Binary string
 	Home   string
 	APIKey string
+	// ListenPort is used for the private listen addresses written before
+	// the first start (see PrivatizeConfig).
+	ListenPort int
 
 	mu       sync.Mutex
 	cmd      *exec.Cmd
@@ -178,15 +181,17 @@ func (e *Engine) runOnce(ctx context.Context) error {
 	if err := e.ensureIdentity(ctx); err != nil {
 		return err
 	}
+	// Never let the engine reach Syncthing's public servers on its own.
+	if err := PrivatizeConfig(filepath.Join(e.Home, "config.xml"), e.ListenPort); err != nil {
+		return errors.New(i18n.Tf(i18n.App(), "初始化引擎失败：%v：%s", err, "config.xml"))
+	}
 	port, err := freePort()
 	if err != nil {
 		return err
 	}
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	cmd := exec.Command(e.Binary, "serve",
-		"--home="+e.Home, "--no-browser", "--no-restart", "--no-upgrade",
-		"--gui-address=http://"+addr, "--gui-apikey="+e.APIKey, "--log-max-old-files=2")
-	cmd.Env = append(os.Environ(), "STNODEFAULTFOLDER=1", "STNOUPGRADE=1")
+	cmd := exec.Command(e.Binary, e.serveArgs(addr)...)
+	cmd.Env = append(os.Environ(), serveEnv()...)
 	hideWindow(cmd)
 	stdout, _ := cmd.StdoutPipe()
 	cmd.Stderr = cmd.Stdout
