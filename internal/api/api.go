@@ -322,6 +322,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	h("GET /api/advanced", func(r *http.Request) (any, error) { return s.A.Advanced(), nil })
 	h("GET /api/mcp", func(r *http.Request) (any, error) { return mcpSetup(s.A), nil })
+	s.agentRoutes(h) // Settings → AI agents (agents.go)
 	h("GET /api/legacy", func(r *http.Request) (any, error) {
 		c, cancel := ctx(r, 10*time.Second)
 		defer cancel()
@@ -343,13 +344,15 @@ func (s *Server) Handler() http.Handler {
 	// not on the agent control endpoint's allowlist.
 	h("POST /api/approvals/{id}", func(r *http.Request) (any, error) {
 		var req struct {
-			Approve     bool `json:"approve"`
-			GrantManage bool `json:"grantManage"`
+			Approve     bool   `json:"approve"`
+			GrantManage bool   `json:"grantManage"`
+			Level       string `json:"level"` // per-agent approvals: chosen level and scope
+			Scope       string `json:"scope"`
 		}
 		if err := read(r, &req); err != nil {
 			return nil, err
 		}
-		return ok(s.A.ResolveApproval(r.PathValue("id"), req.Approve, req.GrantManage))
+		return ok(s.A.ResolveApprovalChoice(r.PathValue("id"), req.Approve, req.GrantManage, req.Level, req.Scope))
 	})
 
 	sub, _ := fs.Sub(dist, "dist")
