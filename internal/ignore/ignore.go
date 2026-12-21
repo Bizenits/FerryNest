@@ -53,10 +53,11 @@ var Templates = []Template{
 		Patterns:   []string{".claude/settings.local.json", "(?d).octop", "(?d).mindpool"},
 		DirMarkers: []string{".claude", ".octop", ".mindpool"}},
 	// Credentials. Syncthing uses the FIRST matching line, so the negation
-	// must come before the pattern it overrides (".env.*").
+	// must come before the pattern it overrides (".env.*"). "*.key" is left
+	// out on purpose: Keynote presentations use that extension.
 	{ID: "secrets", Name: "密钥与凭据", Description: "不同步 .env、私钥和证书（.env.example 仍然同步）",
-		Patterns: []string{"!.env.example", ".env", ".env.*", "*.pem", "*.key", "id_rsa*", "id_ed25519*"},
-		Markers:  []string{".env", ".env.*", "*.pem", "*.key"}},
+		Patterns: []string{"!.env.example", ".env", ".env.*", "*.pem", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "id_ecdsa*"},
+		Markers:  []string{".env", ".env.*", "*.pem", "*.p12", "*.pfx"}},
 	// Large model files: optional, never selected automatically.
 	{ID: "ml-weights", Name: "模型权重文件", Description: "不同步大模型权重（.safetensors、.gguf、.ckpt、.onnx）",
 		Patterns: []string{"*.safetensors", "*.gguf", "*.ckpt", "*.onnx"}},

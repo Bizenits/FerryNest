@@ -341,3 +341,13 @@ func TestChangesSince(t *testing.T) {
 		t.Fatal("bad cursor must be an error")
 	}
 }
+
+func TestResourceReadCarriesSpaceHint(t *testing.T) {
+	f := &fakeClient{state: baseState()}
+	cs := connect(t, f)
+	var sp SpaceState
+	readJSON(t, cs, "ferrynest://spaces/agent-x", &sp)
+	if h := lastHeader(f, "/api/state"); h[control.HeaderSpaceHint] != "agent-x" {
+		t.Fatalf("space hint: %v", h)
+	}
+}

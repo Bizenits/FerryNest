@@ -1,6 +1,7 @@
 # MCP 接入规划：让 AI 智能体使用 FerryNest
 
-> 状态：**MCP-1 与 MCP-2 已实现**（v1.1 开发中，尚未发布）：本机 `ferrynest mcp`、21 个工具、权限档位、**一键授权弹窗**、**智能体配对新电脑**、审计、设置页。MCP-3/4（Hub 远程 MCP、OAuth）仍在规划中。
+> 状态：**MCP-1 与 MCP-2 已实现**：本机 `ferrynest mcp`、24 个工具、权限档位、**一键授权弹窗**、**智能体配对新电脑**、审计、设置页。
+> **按智能体授权与事件（feat/agents）已实现**：每个智能体有自己的权限和可见空间（见第 0.1 节）、可选的智能体令牌、资源 `ferrynest://status` / `ferrynest://spaces/{id}`（可订阅）、3 个提示词、`wait_for_sync` 进度通知、`changes_since`。MCP-3/4 的其余部分（Hub 远程 MCP、OAuth）仍在规划中。
 
 ## 0. 一键授权（体验核心）
 
@@ -12,6 +13,42 @@
 4. 批准只能在 FerryNest 界面里完成：批准接口不在智能体控制端点的白名单上，所以智能体无法批准自己的请求。
 >
 > 实际实现与本文设计的差异：控制端点允许“扫描”（只重新读取磁盘）在只读档位使用，这样 `wait_for_sync` 在只读权限下也能立即发现本地改动；新增了 `invite_device` 工具；资源与提示词模板推迟到 MCP-4。
+
+## 0.1 授权模型：每个智能体单独授权
+
+FerryNest 认识每一个连上来的智能体，并为它单独记录权限：
+
+| 字段 | 含义 |
+|---|---|
+| `name` | 显示名。令牌智能体由用户命名；其它智能体使用 MCP 握手时报告的 `clientInfo.name`（如 `claude-code`） |
+| `client` | 智能体报告的名称和版本 |
+| `level` | `off` / `read` / `manage`；空 = 跟随默认权限（原来的全局设置 `mcp`，升级后自动成为默认值，无需迁移） |
+| `spaces` | 可以看到和操作的空间（Syncthing 文件夹 ID）；空 = 所有空间（包括以后新建的） |
+| `tokenHash` | 智能体令牌的 SHA-256（只存哈希，令牌只在创建时显示一次） |
+| `createdAt` / `lastSeen` | 创建和最近使用时间 |
+
+**两种身份**
+
+- **令牌**（强身份）：在「设置 → 智能体 → 添加智能体」创建，`ferrynest mcp --token fna_…` 或环境变量 `FERRYNEST_AGENT_TOKEN` 传入。未登记或已撤销的令牌一律拒绝（HTTP 401），所以撤销立即生效。
+- **名称**（自报标签）：没有令牌时按 `clientInfo.name` 区分，第一次连接自动建档，使用默认权限。名称可以伪造，因此它只用于显示和分别记录授权，不是安全边界；需要隔离时请使用令牌。“撤销”一个按名称识别的智能体，会把它设为“关闭”而不是删除（删除后它会以默认权限重新出现）。
+- 没有名称也没有令牌（旧版 `ferrynest mcp`）：使用默认权限，可以访问所有空间，和以前一样。
+
+**检查规则**（控制端点，`internal/control`）
+
+1. 端点先按白名单分类（`control.go` 的 `readRules` / `manageRules`）：需要只读还是可管理。
+2. 再确定请求涉及哪个空间：路径 `/api/spaces/{id}/…` 里的空间；其它 GET 请求使用工具参数中的空间（`X-FerryNest-Space` 请求头，用于在受限智能体询问某个空间时直接弹窗，而不是悄悄返回过滤后的列表）。
+3. 影响所有空间的端点（新建空间、迁移 Syncthing、生成“添加电脑”链接，列在 `grants.go` 的 `wideRules`）需要“所有空间”授权，或用户在弹窗中批准。
+4. 返回多个空间数据的端点（`GET /api/state`、`GET /api/activity`，列在 `grants.go` 的 `responseFilters`）对受限智能体只返回它能看到的空间；`/state` 中的待批准请求也会被去掉。
+5. 权限或范围不够时弹窗（见下），用户允许后这次调用直接继续。
+
+**新增端点时只需要改一处**：在 `control.go` 的 `readRules` 或 `manageRules` 加一行；如果它影响所有空间，再加到 `wideRules`；如果它返回多个空间的数据，再在 `responseFilters` 加一个过滤函数。批准接口（`/api/approvals/…`）和智能体管理接口（`/api/agents…`）永远不能加入白名单。
+
+**授权弹窗**会写明是哪个智能体（如“「claude-code」请求管理同步”），并让用户选择：
+
+- 范围：**只限这个空间「x」**（默认）/ **所有空间**；新建空间时是 **只限它新建的这个空间**（默认）/ 所有空间。智能体原本能看所有空间时，默认保留“所有空间”，选单个空间会提示“会把它限制在这个空间”。
+- 权限：只读 / 可管理（默认是这次请求需要的档位）。
+
+每次修改都写入文件动态，记录是哪个智能体、哪个空间做的，并发送通知。
 
 ## 1. 为什么要做
 
@@ -78,13 +115,14 @@ Syncthing 引擎
 | `list_versions` | 某空间（可按路径前缀过滤）的历史版本 | “config.yaml 有哪些旧版本？” |
 | `list_conflicts` | 冲突文件及两边的版本信息 | 协助用户处理冲突 |
 | `locate_path` | 给一个本地路径，返回它属于哪个空间、在其它设备上是否已同步 | 智能体写完文件后自查 |
+| `changes_since` | 参数 `space`、可选 `cursor`、`limit`。返回其它电脑在游标之后改动的文件（从旧到新）和新游标；第一次调用不带游标，返回最近的改动。动态只保存在内存中（每个空间最近 100 条），游标早于动态范围或 FerryNest 重启过时返回 `mayHaveMissed: true` | “我上次之后，另一台电脑改了什么？” |
 
 **等待**（智能体工作流的关键能力）
 
 | 工具 | 说明 |
 |---|---|
 | `syncthing_folders` | 列出本机 Syncthing 中可迁移的文件夹（只读） |
-| `wait_for_sync` | 参数：`space`（或 `path`）、可选 `device`、`timeout`。触发扫描，然后阻塞，直到本机与目标设备都达到 100%，或者超时。返回最终状态与耗时。 |
+| `wait_for_sync` | 参数：`space`（或 `path`）、可选 `device`、`timeoutSeconds`（默认 120，最多 1800）。触发扫描，然后阻塞，直到本机与目标设备都达到 100%。超时不算错误：返回 `synced: false, stillSyncing: true` 和“仍在同步，请再次调用”。请求带 `progressToken` 时，每 2 秒发送 `notifications/progress`（0–100，只增不减，附正在等待的电脑）。 |
 
 **管理**（会修改状态，需要用户确认）
 
@@ -108,14 +146,28 @@ Syncthing 引擎
 
 **刻意不提供**：删除空间、移除设备、断开本机、修改账号与服务器设置、切换服务器。这些操作影响范围大，只能由用户在界面里亲手完成。
 
-### 3.3 资源与提示词
+### 3.3 资源与提示词（已实现）
 
-- 资源：`ferrynest://status`（总体状态，可订阅变化）、`ferrynest://spaces/{id}`、`ferrynest://spaces/{id}/activity`。
-- 提示词模板：`sync-project`（“把这个项目同步到我的其它电脑”）、`check-before-shutdown`（“确认所有改动都已同步”）、`recover-file`（“找回文件的旧版本”）。
+**资源**（JSON，`application/json`）
+
+| URI | 内容 |
+|---|---|
+| `ferrynest://status` | 总体状态、每个空间的进度、暂停状态、冲突数，以及冲突总数 |
+| `ferrynest://spaces/{id}` | 单个空间（`id` 可以是空间 ID、文件夹 ID 或名称）：本地路径、各电脑进度、失败文件、忽略规则、冲突数、最近 10 条从其它电脑收到的改动 |
+
+两个资源都支持 `resources/subscribe`。订阅期间 `ferrynest mcp` 每 2 秒查询一次，只在**有意义的变化**时发送 `notifications/resources/updated`：空间同步完成（到达 100%）或开始同步、出现/解决冲突、暂停或恢复、失败文件数量变化、收到其它电脑的改动、成员变化。单纯的进度跳动（41% → 42%）不会通知。订阅 `ferrynest://status` 会收到所有空间的变化，订阅单个空间只收到它自己的变化。受限智能体只能看到授权范围内的空间。
+
+**提示词**
+
+| 名称 | 参数 | 作用 |
+|---|---|---|
+| `sync-project` | `path`（可选，默认当前目录） | 确认项目已在同步（必要时 `create_space`，检查忽略规则不含密钥和本机智能体文件），然后 `wait_for_sync` |
+| `check-before-shutdown` | `space`（可选） | 对每个空间 `wait_for_sync` 和 `list_conflicts`，最后明确回答“现在可以关机吗” |
+| `recover-file` | `path`（必填）、`when`（可选） | `locate_path` → `list_versions` → 征得用户同意后 `restore_version` |
 
 ### 3.4 安全
 
-1. **默认关闭，按需弹窗授权**：权限不够时不会直接报错，而是弹窗请用户允许（见第 0 节）。也可以在「设置 → 智能体（MCP）」中预先设置“只读 / 可管理”。
+1. **默认关闭，按需弹窗授权**：权限不够时不会直接报错，而是弹窗请用户允许（见第 0 节）。也可以在「设置 → 智能体（MCP）」中预先设置默认档位，或为每个智能体单独设置权限和可见空间（见第 0.1 节）。
 2. 控制令牌只存在于用户自己可读的文件中，端点只监听回环地址，并校验 Host 头。
 3. 路径校验与界面操作完全一致；`create_space` 不能用于系统目录、用户主目录或 FerryNest 自身的数据目录。
 4. 每次管理类调用都写入文件动态，标记为“由智能体执行”，界面中可以看到；同时发送桌面通知（可关闭）。
@@ -124,11 +176,21 @@ Syncthing 引擎
 
 ### 3.5 用户如何接入（目标体验）
 
-设置页提供“一键复制接入配置”，并针对常见客户端给出现成命令：
+设置页提供“一键复制接入配置”。「设置 → 智能体 → 添加智能体」会生成令牌，并给出 Claude Code、Claude Desktop、Cursor、Codex 的现成配置（令牌只显示一次）：
 
 ```bash
-# Claude Code
+# Claude Code（不带令牌：按名称识别，使用默认权限）
 claude mcp add ferrynest -- ferrynest mcp
+# Claude Code（带令牌）
+claude mcp add ferrynest -e FERRYNEST_AGENT_TOKEN=fna_… -- ferrynest mcp
+```
+
+```toml
+# Codex：~/.codex/config.toml
+[mcp_servers.ferrynest]
+command = "/usr/local/bin/ferrynest"
+args = ["mcp"]
+env = { FERRYNEST_AGENT_TOKEN = "fna_…" }
 ```
 
 ```jsonc
@@ -151,7 +213,8 @@ claude mcp add ferrynest -- ferrynest mcp
 | MCP-1 ✅ | 控制端点 + `control.json`；`ferrynest mcp` stdio 服务；8 个只读工具 + `wait_for_sync` | 1 周 | `wait_for_sync` 已加入 E2E（直连与中继均通过） |
 | MCP-2 ✅ | 管理类工具、权限档位、审计记录、桌面通知、设置页开关与“一键复制配置” | 1 周 | E2E：智能体建空间 → 等待同步 → 对端收到文件 → 动态中有记录 |
 | MCP-3 | Hub `/mcp` + 个人访问令牌 | 1 周 | 远程智能体查询所有设备的同步进度 |
-| MCP-4 | OAuth 2.1、资源订阅、提示词模板、发布到 MCP Registry | 1–2 周 | 可以作为 Claude.ai 自定义连接器添加 |
+| 智能体 ✅ | 按智能体授权（令牌/名称、权限、空间范围）、资源订阅、提示词、进度通知、`changes_since` | — | 单元测试 + `scripts/mcpcheck` |
+| MCP-4 | OAuth 2.1、发布到 MCP Registry | 1–2 周 | 可以作为 Claude.ai 自定义连接器添加 |
 
 ## 6. 测试方案
 
@@ -165,12 +228,25 @@ claude mcp add ferrynest -- ferrynest mcp
 | 组件 | 位置 |
 |---|---|
 | 控制端点：权限档位、白名单、每分钟 30 次写操作限流、审计 | `internal/control` |
-| MCP 服务器：20 个工具、自动启动 FerryNest | `internal/mcpserver`，入口 `cmd/ferrynest/mcp.go` |
+| 按智能体授权：身份解析、空间范围、端点分类、响应过滤 | `internal/control/grants.go`、`internal/agent/agentclients.go` |
+| MCP 服务器：24 个工具、自动启动 FerryNest | `internal/mcpserver`，入口 `cmd/ferrynest/mcp.go` |
+| 身份请求头、资源与订阅、提示词、`changes_since` | `internal/mcpserver/identity.go`、`resources.go`、`prompts.go`、`changes.go` |
+| 设置页「智能体」列表、添加智能体、授权弹窗的范围选择 | `ui/src/components/AgentClients.vue`、`ApprovalDialog.vue` |
 | 接入配置生成（`GET /api/mcp`） | `internal/api` |
 | 设置页“智能体（MCP）”、动态中的“智能体操作” | `ui/src/views/Settings.vue`、`Activity.vue` |
-| 测试 | `internal/control/control_test.go`（权限与限流）、`internal/mcpserver/mcpserver_test.go`（工具行为）、`scripts/mcpcheck` + `scripts/e2e.sh`（真实引擎端到端） |
+| 测试 | `internal/control/control_test.go`（权限与限流）、`grants_test.go`（权限×范围×端点矩阵、过滤、令牌与名称、旧设置迁移、弹窗授权）、`internal/mcpserver/mcpserver_test.go` 和 `agents_test.go`（工具行为、身份请求头、资源与订阅、提示词、进度、`changes_since`）、`internal/api/agents_test.go`、`scripts/mcpcheck` + `scripts/e2e.sh`（真实引擎端到端） |
 
-始终拒绝的操作（任何档位）：删除空间、移除设备、断开本机、修改设置、连接或切换服务器、读取引擎凭据（`/api/advanced`）、打开本地程序。
+始终拒绝的操作（任何档位）：删除空间、移除设备、断开本机、修改设置、管理智能体（`/api/agents`）、回应授权请求、连接或切换服务器、读取引擎凭据（`/api/advanced`）、打开本地程序。
+
+### 请求头（`ferrynest mcp` → 控制端点）
+
+| 请求头 | 内容 |
+|---|---|
+| `X-FerryNest-Agent-Name` / `-Version` | MCP `clientInfo` 的名称和版本（URL 转义） |
+| `X-FerryNest-Agent-Token` | 智能体令牌（可选） |
+| `X-FerryNest-Space` | 这次工具调用涉及的空间（参数 `space` 或 `path`） |
+| `X-FerryNest-Intent` | `manage`：这个工具接下来会修改内容，第一次弹窗直接请求“可管理”，避免连续两次弹窗 |
+| `X-FerryNest-Action` | 修改操作的描述，写入文件动态和弹窗 |
 
 ### 语言
 

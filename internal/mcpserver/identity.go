@@ -79,6 +79,11 @@ func (b *Bridge) identify(next mcp.MethodHandler) mcp.MethodHandler {
 				ctx = context.WithValue(ctx, intentKey, agent.MCPManage)
 			}
 		}
+		if r, ok := req.(*mcp.ReadResourceRequest); ok && r.Params != nil {
+			if id, err := spaceRef(r.Params.URI); err == nil {
+				ctx = context.WithValue(ctx, hintKey, id) // a limited agent is asked about this space
+			}
+		}
 		return next(ctx, method, req)
 	}
 }

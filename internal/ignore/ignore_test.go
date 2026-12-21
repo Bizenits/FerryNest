@@ -73,6 +73,19 @@ func TestDetectAgentAndSecrets(t *testing.T) {
 	if got := Detect(keys); !reflect.DeepEqual(got, []string{"secrets"}) {
 		t.Fatalf("pem: got %v", got)
 	}
+	// Keynote presentations (*.key) are documents, not secrets
+	talks := t.TempDir()
+	if err := os.WriteFile(filepath.Join(talks, "talk.key"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := Detect(talks); len(got) != 0 {
+		t.Fatalf("keynote: got %v", got)
+	}
+	for _, p := range ByID("secrets").Patterns {
+		if p == "*.key" {
+			t.Fatal("*.key would hide Keynote presentations")
+		}
+	}
 }
 
 // Syncthing applies the first matching line, so a negation ("!x") only works
