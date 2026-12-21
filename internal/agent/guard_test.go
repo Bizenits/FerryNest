@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Bizenits/FerryNest/internal/guard"
+	"github.com/Bizenits/FerryNest/internal/hub"
 	"github.com/Bizenits/FerryNest/internal/stclient"
 )
 
@@ -137,5 +138,55 @@ func TestBrakeApprovalFlow(t *testing.T) {
 	}
 	if err := a.ResolveHold("os-1", "sync"); err == nil {
 		t.Fatal("nothing is held any more")
+	}
+}
+
+func TestAgentCheckpoints(t *testing.T) {
+	guard.MinInterval = 10 * time.Millisecond
+	defer func() { guard.MinInterval = 5 * time.Second }()
+	a, root, _ := guardAgent(t, MCPManage)
+	a.hubState = &hub.StateView{Spaces: []*hub.Space{{ID: "S1", FolderID: "os-1", Name: "x"}}}
+	guarded(a, root)
+	ctx := context.Background()
+	a.guardFor("os-1").Poll(ctx)
+
+	cp, err := a.CreateCheckpoint(ctx, "S1", "before", "claude")
+	if err != nil || cp.Origin != guard.OriginAgentPrefix+"claude" || !cp.Checkpoint {
+		t.Fatalf("create: %+v %v", cp, err)
+	}
+	os.WriteFile(filepath.Join(root, "a.txt"), []byte("overwritten by an agent"), 0o644)
+	os.WriteFile(filepath.Join(root, "new.txt"), []byte("n"), 0o644)
+	d, err := a.DiffCheckpoint(ctx, "S1", "before")
+	if err != nil || len(d.Modified) != 1 || len(d.Added) != 1 {
+		t.Fatalf("diff: %+v %v", d, err)
+	}
+	res, err := a.RestoreCheckpoint(ctx, "S1", "before", nil, false)
+	if err != nil || res.BeforeRestore == "" {
+		t.Fatalf("restore: %+v %v", res, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "a.txt")); string(b) != "a" {
+		t.Fatalf("content not restored: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(root, "new.txt")); err != nil {
+		t.Fatal("new files must stay unless removeNew")
+	}
+	list, _ := a.Checkpoints("S1", false)
+	if len(list) < 2 { // the checkpoint and the before-restore state
+		t.Fatalf("list: %+v", list)
+	}
+	// the overwritten content is in the space's history as a guard version
+	byPath := map[string]*VersionedFile{}
+	a.guardVersions("os-1", byPath)
+	if vf := byPath["a.txt"]; vf == nil || vf.Versions[0].Source != "guard" || vf.Versions[0].Generation == "" {
+		t.Fatalf("guard history: %+v", byPath)
+	}
+
+	// switched off: checkpoints are refused with an explanation
+	if err := a.UpdateGuard("S1", GuardSettings{Enabled: new(bool)}); err != nil {
+		t.Fatal(err)
+	}
+	guarded(a, root)
+	if _, err := a.CreateCheckpoint(ctx, "S1", "", ""); err == nil {
+		t.Fatal("no checkpoints while the guard is off")
 	}
 }
