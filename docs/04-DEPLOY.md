@@ -78,6 +78,12 @@ cd deploy && docker compose up -d
 | `FERRYNEST_PUBLIC_URL` | `--public-url` | 自动 | 生成连接链接用的网址（反向代理时设置） |
 | `FERRYNEST_PUBLIC_IP` | — | 自动 | 公网 IP（端口映射/NAT 后的服务器设置） |
 | `FERRYNEST_DOWNLOAD_BASE` | `--download-base` | 无 | 本地没有安装包时，下载按钮跳转的地址 |
+| `FERRYNEST_OIDC_ISSUER` | `--oidc-issuer` | 无 | 单位账号登录（SSO）：OpenID Connect 签发者地址（https），见下文 |
+| `FERRYNEST_OIDC_CLIENT_ID` | `--oidc-client-id` | 无 | SSO：在身份提供方注册的客户端 ID |
+| `FERRYNEST_OIDC_CLIENT_SECRET` | `--oidc-client-secret` | 无 | SSO：客户端密钥（建议用环境变量，不要写在命令行） |
+| `FERRYNEST_OIDC_ALLOWED_DOMAINS` | `--oidc-allowed-domains` | 不限 | SSO：允许登录的邮箱域名，逗号分隔，例如 `example.com,example.cn` |
+| `FERRYNEST_OIDC_AUTO_CREATE` | `--oidc-auto-create` | `false` | SSO：设为 `true` 时，首次用单位账号登录自动创建 Hub 账号 |
+| `FERRYNEST_OIDC_BUTTON` | `--oidc-button` | 用单位账号登录 | SSO：登录页按钮文字 |
 
 ## 放在反向代理后面（Nginx / Caddy）
 
@@ -91,9 +97,54 @@ server {
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_read_timeout 90s;   # 客户端使用 55 秒长轮询
+    proxy_buffering off;      # 远程 MCP（/mcp）使用流式响应
   }
 }
 ```
+
+反向代理时请设置 `FERRYNEST_PUBLIC_URL=https://sync.example.com`：OAuth 元数据、SSO 回调地址和连接链接都以它为准。
+
+## 单位账号登录（SSO）
+
+Hub 网页可以用单位的身份提供方登录（任何支持 OpenID Connect 的服务，例如 Microsoft Entra ID、Google Workspace、Okta、Keycloak、Authentik）。客户端软件不受影响，仍然通过连接链接或配对码加入。
+
+1. 在身份提供方创建一个 Web 应用（机密客户端），回调地址填 `https://<hub>/api/v1/auth/oidc/callback`，授权范围需要 `openid email profile`。
+2. 在 Hub 的配置中设置 `FERRYNEST_OIDC_ISSUER`、`FERRYNEST_OIDC_CLIENT_ID`、`FERRYNEST_OIDC_CLIENT_SECRET`，按需设置允许的邮箱域名和自动创建账号，重启 Hub。
+3. 登录页出现“用单位账号登录”按钮。Hub 使用授权码 + PKCE（S256）+ state + nonce，并从 userinfo 读取邮箱。
+
+账号对应规则：
+
+- 已绑定过的单位账号（按 `sub`）直接登录对应的 Hub 账号。
+- 已有 Hub 账号的人可以先用密码登录，在「账号 → 单位账号」中点“绑定单位账号”。
+- 只有身份提供方标记为**已验证**的邮箱才会用来匹配已有账号或检查允许的域名。
+- 开启自动创建时，新单位账号会得到一个以邮箱前缀命名的普通账号；关闭时，没有对应账号的人会看到“请联系管理员”。
+
+### 只允许单位账号登录
+
+管理员可以在「服务器管理 → 访问控制」中勾选“只允许用单位账号登录（关闭密码登录）”。为了防止把自己锁在外面，管理员必须先用单位账号登录过（已绑定）才能勾选。之后密码登录和密码注册都会被拒绝。
+
+**恢复方法**（身份提供方故障或配置错误时）：先停止 Hub，然后在服务器上执行（一键脚本安装的 Hub 以 `ferrynest` 用户运行，命令也用这个用户执行，以免数据文件属主变成 root）：
+
+```bash
+sudo systemctl stop ferrynest-hub
+# 重新打开密码登录
+sudo -u ferrynest /usr/local/bin/ferrynest-hub --data /var/lib/ferrynest-hub --enable-password-login
+# 如果也忘了密码：为某个用户生成新的随机密码并打印出来
+sudo -u ferrynest /usr/local/bin/ferrynest-hub --data /var/lib/ferrynest-hub --reset-password admin
+sudo systemctl start ferrynest-hub
+```
+
+命令执行完立即退出。Docker 部署：`docker stop ferrynest-hub && docker run --rm -v /opt/ferrynest:/data ghcr.io/bizenits/ferrynest-hub:latest --enable-password-login`，然后 `docker start ferrynest-hub`（数据目录按你的部署调整）。
+
+## 新电脑需要管理员批准
+
+管理员可以在「服务器管理 → 访问控制」中勾选“新电脑需要管理员批准”。开启后，**普通用户**新连接的电脑处于“等待批准”状态：
+
+- 不会收到任何空间，不会被加入其它电脑的信任列表，发现服务、中继和 STUN 也不为它服务；
+- 客户端显示“等待管理员批准”，批准后自动开始同步，无需任何操作；
+- 管理员在「服务器管理 → 等待批准的电脑」中批准或拒绝；拒绝等同于移除这台电脑（不会删除它上面的文件）。
+
+管理员自己的电脑不需要批准；开启前已经连接的电脑不受影响。
 
 ## 客户端安装包
 
@@ -122,5 +173,6 @@ ferrynest --headless --join https://sync.example.com/j/XXXXXXXX
 - 发现服务：只接受已注册设备的地址公告，也只返回已注册设备的地址。
 - 中继：需要口令，只为已注册设备服务。
 - 移除设备：立即吊销其令牌，其它设备自动解除信任，发现与中继同时拒绝该设备。
-- 密码使用 bcrypt 存储；设备令牌只保存哈希。
+- 密码使用 bcrypt 存储；设备令牌、访问令牌和 OAuth 令牌只保存哈希。
+- 远程 MCP（`/mcp`）只提供账号级信息（电脑、空间、同步进度），看不到文件名和文件内容，也没有删除类工具，详见 [09-MCP.md](09-MCP.md) §4。
 - **公网部署请使用域名 + HTTPS**（`DOMAIN=...` 或反向代理），否则登录密码会以明文传输。

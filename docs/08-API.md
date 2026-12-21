@@ -235,3 +235,64 @@ FerryNest 有两套 HTTP API：
 - 设备新增 `spaceIds`、`invited`、`upRate`、`downRate`、`paths`、`pathLabel`、`latencyMs`。
 
 这些新接口不对 AI 智能体开放（控制端点使用白名单）。
+
+## 四、Hub：访问令牌、远程 MCP、OAuth、单位账号登录与设备准入
+
+### 访问令牌与审计（需认证）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/tokens` | `{tokens:[{id, name, prefix, scope, createdAt, expiresAt?, lastUsed?}], apps:[{id, name, redirectHost, scope, createdAt, lastUsed?}]}`：自己的个人访问令牌和已授权的 OAuth 应用 |
+| POST | `/api/v1/tokens` | `{name, scope:"read"\|"manage", days:7\|30\|90\|0}`（0 = 永不过期），返回 `{token, info}`；`token`（`fnp_…`）只返回这一次，Hub 只保存 SHA-256 哈希；每人最多 50 个 |
+| DELETE | `/api/v1/tokens/{id}` | 吊销令牌 |
+| DELETE | `/api/v1/apps/{id}` | 撤销对某个应用的授权（连同它的访问令牌和刷新令牌） |
+| GET | `/api/v1/audit` | `{entries:[{time, actor, via:"pat"\|"oauth", tool, detail, error?}]}`：智能体通过 `/mcp` 执行的管理操作 |
+
+### 远程 MCP
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST/GET/DELETE | `/mcp` | MCP Streamable HTTP。`Authorization: Bearer <fnp_… 或 fna_…>`；网页登录令牌和设备令牌不能用。缺少或无效时返回 401 和 `WWW-Authenticate: Bearer resource_metadata="<hub>/.well-known/oauth-protected-resource/mcp"`。工具见 [09-MCP.md](09-MCP.md) §4 |
+
+### OAuth 2.1 授权服务器
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/.well-known/oauth-protected-resource`、`/.well-known/oauth-protected-resource/mcp` | RFC 9728：`resource` = `<hub>/mcp`，`authorization_servers` = `[<hub>]` |
+| GET | `/.well-known/oauth-authorization-server` | RFC 8414 元数据；只支持 `code` + PKCE `S256`、公共客户端（`token_endpoint_auth_method: none`） |
+| POST | `/oauth/register` | RFC 7591 动态注册：`{client_name, redirect_uris}`，回调地址必须是 https 或回环地址上的 http，不能带 `#` |
+| GET | `/oauth/authorize` | 校验参数后显示 Hub 网页的登录页和授权页；`scope` 为 `read` 或 `read manage` |
+| GET | `/api/v1/oauth/request?<authorize 参数>` | （网页会话）授权页用：`{clientName, redirectHost, scope, manageAllowed, username}` |
+| POST | `/api/v1/oauth/consent` | （网页会话，仅同源 JSON）`{query, approve, manage}`，返回 `{redirect}`（带 `code` 或 `error=access_denied`） |
+| POST | `/oauth/token` | `grant_type=authorization_code`（必须带 `code_verifier`）或 `refresh_token`；访问令牌（`fna_`）1 小时，刷新令牌（`fnr_`）30 天，每次刷新都轮换，旧刷新令牌再次出现时整个授权作废 |
+| POST | `/oauth/revoke` | RFC 7009：吊销访问令牌或刷新令牌（刷新令牌连同整个授权） |
+
+### 单位账号登录（OIDC）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/auth/methods` | 公开：`{password, sso, ssoButton}`，登录页据此显示按钮或隐藏密码表单 |
+| GET | `/api/v1/auth/oidc/start?next=/…` | 跳转到身份提供方（授权码 + PKCE S256 + state + nonce）；`link=1` 表示把单位账号绑定到当前登录的账号 |
+| GET | `/api/v1/auth/oidc/callback` | 身份提供方回调；成功后设置网页会话并跳转到 `next`，失败时跳转到 `/?sso_error=failed\|denied\|domain\|nouser` |
+
+密码登录被关闭时，`POST /api/v1/auth/login` 和 `POST /api/v1/auth/register` 返回 403。
+
+### 管理员
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET / PATCH | `/api/v1/admin/access` | `{requireApproval, disablePasswordLogin, ssoConfigured, ssoIssuer}`；只有配置了 SSO 且当前管理员已绑定单位账号时才能关闭密码登录 |
+| GET | `/api/v1/admin/devices/pending` | `{devices:[{id, name, platform, username, createdAt, lastSeen, online}]}` |
+| POST | `/api/v1/admin/devices/{id}/approve` | 批准：这台电脑收到该用户的所有空间邀请，开始同步 |
+| POST | `/api/v1/admin/devices/{id}/reject` | 拒绝：等同于移除这台电脑 |
+| GET | `/api/v1/admin/tokens` | 所有人的访问令牌和已授权应用：`{tokens:[{id, name, username, type:"pat"\|"app", prefix, scope, lastUsed?}]}` |
+| DELETE | `/api/v1/admin/tokens/{id}` | 吊销任意令牌或应用授权 |
+
+### 等待批准的电脑
+
+开启“新电脑需要管理员批准”后，普通用户新注册的电脑带 `pending: true`：
+
+- 它只能调用 `GET /api/v1/state`、`POST /api/v1/heartbeat`、`GET /api/v1/me`、`POST /api/v1/auth/logout`，其它接口返回 403。
+- `GET /api/v1/state` 返回 `pending: true`，`devices` 只有它自己，`spaces` 为空，`network` 中的发现、中继、STUN 列表为空；发现服务和中继也拒绝它。
+- 同账号其它电脑的 `state` 和心跳结果里看不到它，`PUT` 空间成员时返回 409。
+- 客户端本地 API：`GET /api/state` 的 `overall.state` 为 `pending`，`overall.text` 为“等待管理员批准”。
