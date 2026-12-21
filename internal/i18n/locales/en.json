@@ -98,6 +98,7 @@
   "新的同步空间": "New space",
   "无效的操作": "Invalid action",
   "无效的智能体权限": "Invalid agent permission",
+  "无效的智能体权限：%s": "Invalid agent access level: %s",
   "无效的注册策略": "Invalid registration policy",
   "无效的状态": "Invalid status",
   "无效的设备标识": "Invalid device ID",

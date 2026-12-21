@@ -1,0 +1,37 @@
+# FerryNest headless client + Syncthing engine – an "agent device" sidecar
+# for sandboxes, containers and CI. Joins with a scoped agent device link
+# and keeps the spaces of that link in /sync.
+#
+#   docker build -f deploy/Dockerfile.client -t ferrynest-client .
+#   docker run -d -v sync:/sync -v fn-config:/config ferrynest-client 'https://hub.example.com/j/XXXXXXXXXX'
+#
+# See docs/12-AGENT-DEVICES.md.
+FROM golang:1.26-alpine AS build
+RUN apk add --no-cache bash curl unzip
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+ARG VERSION=1.0.0
+ARG TARGETARCH
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/ferrynest ./cmd/ferrynest
+# the unmodified Syncthing engine, checked against the official checksums
+RUN arch=${TARGETARCH:-amd64} && scripts/fetch-engine.sh linux "$arch" \
+ && cp "build/engine/linux-$arch/syncthing" "build/engine/linux-$arch/SYNCTHING-LICENSE.txt" /out/
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates tzdata \
+ && adduser -D -u 1000 ferrynest \
+ && mkdir -p /sync /config /usr/local/lib/ferrynest \
+ && chown ferrynest:ferrynest /sync /config
+COPY --from=build /out/ /usr/local/lib/ferrynest/
+RUN ln -s /usr/local/lib/ferrynest/ferrynest /usr/local/bin/ferrynest
+USER ferrynest
+ENV HOME=/home/ferrynest FERRYNEST_HOME=/config FERRYNEST_LISTEN_PORT=22000
+VOLUME ["/sync", "/config"]
+# sync engine (direct connections; the hub relay works without it)
+EXPOSE 22000/tcp 22000/udp
+HEALTHCHECK --interval=30s --timeout=3s --start-period=60s CMD test -s /config/control.json || exit 1
+# The link is the argument (or FERRYNEST_JOIN_LINK). A restarted container
+# with the same /config volume keeps its device and does not use the link.
+ENTRYPOINT ["ferrynest", "join", "--root", "/sync"]

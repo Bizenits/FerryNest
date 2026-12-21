@@ -254,6 +254,7 @@ type JoinOptions struct {
 	Root             string // where spaces go (default: the sync root)
 	Name             string // device name
 	AllowFullAccount bool   // accept a normal "add computer" link
+	MCP              string // agent access level to set: read | manage ("" = unchanged)
 	Wait             time.Duration
 }
 
@@ -290,8 +291,10 @@ func (a *Agent) UnattendedJoin(ctx context.Context, link string, opts JoinOption
 	if l.Kind != "join" {
 		return nil, uerr("这不是“添加电脑”的连接链接。邀请链接需要创建账号，请让用户在 FerryNest 中打开它。")
 	}
-	if err := a.applyJoinOptions(opts); err != nil {
-		return nil, err
+	switch opts.MCP {
+	case "", MCPOff, MCPRead, MCPManage:
+	default:
+		return nil, uerr("无效的智能体权限：%s", opts.MCP)
 	}
 	a.mu.Lock()
 	connected := a.cfg.LoggedIn() && !a.revoked
@@ -303,6 +306,9 @@ func (a *Agent) UnattendedJoin(ctx context.Context, link string, opts JoinOption
 			return nil, uerr("这台电脑已经连接到另一个服务器。如需更换，请让用户先在 FerryNest 中断开。")
 		}
 		already = true // restarted container: the link may be used up, keep the existing device
+		if err := a.applyJoinOptions(opts); err != nil {
+			return nil, err
+		}
 	} else {
 		hc := hubclient.NewPinned(l.Hub, "", l.Pin)
 		var li struct {
@@ -313,6 +319,9 @@ func (a *Agent) UnattendedJoin(ctx context.Context, link string, opts JoinOption
 		}
 		if li.Agent == nil && !opts.AllowFullAccount {
 			return nil, ErrFullAccountLink
+		}
+		if err := a.applyJoinOptions(opts); err != nil {
+			return nil, err
 		}
 		res, err := a.Connect(ctx, link)
 		if err != nil {
@@ -341,6 +350,9 @@ func (a *Agent) applyJoinOptions(opts JoinOptions) error {
 	}
 	if n := strings.TrimSpace(opts.Name); n != "" {
 		a.cfg.DeviceName = n
+	}
+	if opts.MCP != "" {
+		a.cfg.MCP = opts.MCP // the operator's choice: nobody is there to click "Allow" in a container
 	}
 	a.save()
 	return nil

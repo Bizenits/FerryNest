@@ -89,6 +89,7 @@ func runJoin(args []string) {
 	fs := flag.NewFlagSet("join", flag.ExitOnError)
 	root := fs.String("root", "", "folder where the spaces are placed (default: the FerryNest folder)")
 	name := fs.String("name", "", "device name shown on the other computers (default: host name)")
+	mcpLevel := fs.String("mcp", "", "AI agent access on this machine: off, read or manage (default: unchanged)")
 	allowFull := fs.Bool("allow-full-account", false, "also accept a normal \"add computer\" link (access to the whole account)")
 	dir := fs.String("config-dir", "", "configuration directory (default: <user config dir>/FerryNest)")
 	port := fs.Int("port", 8385, "local port of the web UI")
@@ -96,7 +97,7 @@ func runJoin(args []string) {
 	asJSON := fs.Bool("json", false, "print the result as JSON")
 	wait := fs.Duration("wait", 90*time.Second, "how long to wait for the spaces to be set up before printing")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: ferrynest join <link> [--root DIR] [--name NAME] [--allow-full-account] [--exit] [--json]")
+		fmt.Fprintln(fs.Output(), "usage: ferrynest join <link> [--root DIR] [--name NAME] [--mcp read|manage] [--allow-full-account] [--exit] [--json]")
 		fs.PrintDefaults()
 	}
 	// flags may come before or after the link
@@ -117,7 +118,7 @@ func runJoin(args []string) {
 		*dir = platform.ConfigDir()
 	}
 	setupLogging(*dir)
-	setJoinHook(link, agent.JoinOptions{Root: *root, Name: *name, AllowFullAccount: *allowFull, Wait: *wait}, *asJSON, *exitAfter)
+	setJoinHook(link, agent.JoinOptions{Root: *root, Name: *name, AllowFullAccount: *allowFull, MCP: *mcpLevel, Wait: *wait}, *asJSON, *exitAfter)
 	runHeadless(*dir, *port, "")
 	os.Exit(joinExit)
 }

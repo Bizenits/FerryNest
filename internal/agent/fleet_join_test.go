@@ -61,15 +61,18 @@ func TestUnattendedJoinRefusesFullAccountLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := filepath.Join(t.TempDir(), "sync")
-	_, err = a.UnattendedJoin(context.Background(), link["url"].(string), JoinOptions{Root: root, Name: "runner"})
+	_, err = a.UnattendedJoin(context.Background(), link["url"].(string), JoinOptions{Root: root, Name: "runner", MCP: "manage"})
 	if !errors.Is(err, ErrFullAccountLink) {
 		t.Fatalf("a normal link must be refused without AllowFullAccount, got %v", err)
 	}
 	if a.cfg.LoggedIn() {
 		t.Fatal("refused join must not connect")
 	}
-	if a.cfg.SyncRoot != root || a.cfg.DeviceName != "runner" {
-		t.Fatalf("operator options: %q %q", a.cfg.SyncRoot, a.cfg.DeviceName)
+	if a.cfg.SyncRoot == root || a.cfg.DeviceName == "runner" || a.cfg.MCP == "manage" {
+		t.Fatalf("a refused join must not change settings: %q %q %q", a.cfg.SyncRoot, a.cfg.DeviceName, a.cfg.MCP)
+	}
+	if _, err := a.UnattendedJoin(context.Background(), link["url"].(string), JoinOptions{MCP: "root"}); err == nil {
+		t.Fatal("invalid agent access level must be refused")
 	}
 	if _, err := a.UnattendedJoin(context.Background(), ts.URL+"/i/ABCDEFGH", JoinOptions{}); err == nil || errors.Is(err, ErrFullAccountLink) {
 		t.Fatalf("invite links are not join links: %v", err)
