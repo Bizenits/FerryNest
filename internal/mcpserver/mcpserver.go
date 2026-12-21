@@ -226,6 +226,8 @@ type SpaceSummary struct {
 	Mode        string   `json:"mode,omitempty" jsonschema:"sendreceive (two-way), sendonly (upload only) or receiveonly (download only)"`
 	Errors      int      `json:"errors"`
 	SyncedOn    []string `json:"syncedOn" jsonschema:"computers that sync this space"`
+	// write lease / held incoming changes (tools_fleet.go)
+	Fleet *FleetOut `json:"fleet,omitempty"`
 }
 
 func summarize(sp *agent.SpaceView) SpaceSummary {
@@ -236,6 +238,7 @@ func summarize(sp *agent.SpaceView) SpaceSummary {
 			out.SyncedOn = append(out.SyncedOn, m.Name)
 		}
 	}
+	out.Fleet = fleetOf(sp)
 	return out
 }
 
@@ -838,6 +841,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, LinkOut{URL: fmt.Sprint(r["url"]), ExpiresAt: fmt.Sprint(r["expiresAt"])}, nil
 		})
 
+	registerFleetTools(s, b)
 	return s
 }
 

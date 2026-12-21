@@ -26,6 +26,15 @@ type fleetState struct {
 	timerAt time.Time
 }
 
+func init() {
+	// activity / approval texts of the fleet MCP tools (see agentactions.go)
+	agentActions["acquire_lease"] = struct{ done, ask string }{"智能体取得了「%s」的写入租约：%s", "取得「%s」的写入租约：%s"}
+	agentActions["release_lease"] = struct{ done, ask string }{"智能体释放了「%s」的写入租约", "释放「%s」的写入租约"}
+	agentActions["hold_incoming"] = struct{ done, ask string }{"智能体暂缓接收「%s」的远程改动", "暂缓接收「%s」的远程改动"}
+	agentActions["release_incoming"] = struct{ done, ask string }{"智能体恢复接收「%s」的远程改动", "恢复接收「%s」的远程改动"}
+	agentActions["create_agent_link"] = struct{ done, ask string }{"智能体生成了智能体设备链接：%s", "生成智能体设备链接：%s"}
+}
+
 // MaxHold is the longest an agent may hold incoming changes.
 const MaxHold = 60 * time.Minute
 
