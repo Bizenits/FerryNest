@@ -25,6 +25,8 @@ type fakeClient struct {
 	calls     []string
 	actions   []string
 	afterScan func(*agent.AppState)
+	// extra answers requests before the defaults (tools_guard_test.go)
+	extra func(w http.ResponseWriter, r *http.Request) bool
 }
 
 func (f *fakeClient) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +39,9 @@ func (f *fakeClient) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
 	if a := r.Header.Get("X-FerryNest-Action"); a != "" {
 		f.actions = append(f.actions, a)
+	}
+	if f.extra != nil && f.extra(w, r) {
+		return
 	}
 	switch {
 	case r.URL.Path == "/api/control/ping":
