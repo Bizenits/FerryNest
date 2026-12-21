@@ -46,6 +46,7 @@ code{background:var(--primary-weak);padding:2px 6px;border-radius:6px;font-size:
 <body>
 <div class="wrap" id="app"></div>
 <div class="toast" id="toast"></div>
+<script src="/assets/account.js"></script>
 <script>
 // ---------- i18n: source strings are Simplified Chinese ----------
 const L = {
@@ -104,12 +105,13 @@ const L = {
 };
 function norm(tag){const x=(tag||'').toLowerCase();if(!x)return'';if(x.startsWith('zh'))return /hant|-tw|-hk|-mo/.test(x)?'zh-TW':'zh-CN';return'en'}
 let lang = (()=>{try{return localStorage.getItem('ferrynest-lang')}catch{return null}})() || norm(navigator.language) || 'en';
-function t(s, v){let o=lang==='zh-CN'?s:((L[lang]||{})[s]??s);if(v)o=o.replace(/\{(\w+)\}/g,(m,k)=>k in v?v[k]:m);return o}
+function t(s, v){let o=lang==='zh-CN'?s:((L[lang]||{})[s]??(typeof L2==='object'?L2[lang]||{}:{})[s]??s);if(v)o=o.replace(/\{(\w+)\}/g,(m,k)=>k in v?v[k]:m);return o}
 function setLang(l){lang=l;try{localStorage.setItem('ferrynest-lang',l)}catch{};document.documentElement.lang=l;boot()}
 document.documentElement.lang = lang;
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const jsq = s => esc(JSON.stringify(String(s ?? ''))); // a JS string literal inside an onclick="…" attribute
 const app = $('#app');
 let info = {}, me = null;
 
@@ -176,6 +178,7 @@ async function pageLogin() {
   form(t('登录'), t('登录你的私有同步服务器。'), [['username',t('用户名'),'text','autocomplete="username"'],['password',t('密码'),'password','autocomplete="current-password"']], t('登录'),
     async v => { await api('POST','/auth/login',v); await boot(); },
     info.registration==='open' ? `<p class="small muted" style="margin-top:14px">${t('还没有账号？')}<a href="#" onclick="pageRegister();return false">${t('注册')}</a></p>` : '');
+  await ssoDecorate();
 }
 function pageRegister(){form(t('注册'),t('创建一个新账号。'),[['username',t('用户名')],['password',t('密码（至少 6 位）'),'password']],t('注册'),async v=>{await api('POST','/auth/register',v);await boot()})}
 
@@ -183,16 +186,19 @@ let tab = 'home';
 async function pageDash() {
   const st = await api('GET', '/state');
   const tabs = [['home',t('添加电脑')],['devices',t('我的设备')],['spaces',t('同步空间')]];
+  tabs.push(['account',accountTabLabel()]);
   if (me.user.isAdmin) tabs.push(['admin',t('服务器管理')]);
   let body = '';
   if (tab === 'home') {
     const l = await api('POST', '/links');
     body = `<div class="card"><h2>${t('在新电脑上使用')}</h2><p class="muted">${t('把下面的链接发到新电脑上打开即可（7 天内有效）。')}${st.devices.length?'':t('你还没有连接任何电脑，先在这台电脑上试试吧。')}</p>${await downloadsBlock(l.url)}</div>`;
   } else if (tab === 'devices') {
-    body = `<div class="card"><h2>${t('我的设备')} · ${st.devices.length}</h2><div class="list">${st.devices.map(d=>`<div><div><span class="dot ${d.online?'on':''}"></span><b>${esc(d.name)}</b> <span class="muted small">${esc(d.platform||'')} · ${d.online?t('在线'):t('最后在线 {when}',{when:ago(d.lastSeen)})}</span>${d.agent?`<div class="small muted">${t('智能体设备')} · ${d.agent.mode==='sendreceive'?t('双向'):t('仅下载')} · ${t('{when} 自动移除',{when:new Date(d.agent.expiresAt).toLocaleString()})}${d.agent.label?' · '+esc(d.agent.label):''}</div>`:''}</div><button class="btn sm danger" onclick="removeDevice('${d.id}','${esc(d.name)}')">${t('移除')}</button></div>`).join('')||`<div class="muted">${t('暂无设备')}</div>`}</div><p class="small muted">${t('移除后，该设备会立即与其它设备断开，不再收到任何更新（本地已有文件不会被删除）。')}</p></div>` + agentLinkCard(st);
+    body = `<div class="card"><h2>${t('我的设备')} · ${st.devices.length}</h2><div class="list">${st.devices.map(d=>`<div><div><span class="dot ${d.online?'on':''}"></span><b>${esc(d.name)}</b>${pendingBadge(d)} <span class="muted small">${esc(d.platform||'')} · ${d.online?t('在线'):t('最后在线 {when}',{when:ago(d.lastSeen)})}</span>${d.agent?`<div class="small muted">${t('智能体设备')} · ${d.agent.mode==='sendreceive'?t('双向'):t('仅下载')} · ${t('{when} 自动移除',{when:new Date(d.agent.expiresAt).toLocaleString()})}${d.agent.label?' · '+esc(d.agent.label):''}</div>`:''}</div><button class="btn sm danger" onclick="removeDevice(${jsq(d.id)},${jsq(d.name)})">${t('移除')}</button></div>`).join('')||`<div class="muted">${t('暂无设备')}</div>`}</div><p class="small muted">${t('移除后，该设备会立即与其它设备断开，不再收到任何更新（本地已有文件不会被删除）。')}</p></div>` + agentLinkCard(st);
   } else if (tab === 'spaces') {
     const dn = Object.fromEntries(st.devices.map(d=>[d.id,d.name]));
-    body = `<div class="card"><h2>${t('同步空间')} · ${st.spaces.length}</h2><div class="list">${st.spaces.map(s=>`<div><div><b>${esc(s.name)}</b><div class="small muted">${s.members.map(m=>esc(dn[m.deviceId]||'?')+(m.status==='joined'?'':t('（待加入）'))).join(', ')||t('暂无设备')}</div></div><span class="small muted">${t('历史版本 {n} 天',{n:s.versioningDays})}</span>${s.lease&&new Date(s.lease.expiresAt)>new Date()?`<span class="small">${t('写入租约：{who}，到 {when}',{who:esc((s.lease.holder?s.lease.holder+' @ ':'')+s.lease.deviceName),when:new Date(s.lease.expiresAt).toLocaleTimeString()})} <button class="btn sm danger" onclick="breakLease('${s.id}')">${t('解除')}</button></span>`:''}</div>`).join('')||`<div class="muted">${t('还没有同步空间。在任意一台电脑的 FerryNest 中拖入文件夹即可创建。')}</div>`}</div></div>`;
+    body = `<div class="card"><h2>${t('同步空间')} · ${st.spaces.length}</h2><div class="list">${st.spaces.map(s=>`<div><div><b>${esc(s.name)}</b><div class="small muted">${s.members.map(m=>esc(dn[m.deviceId]||'?')+(m.status==='joined'?'':t('（待加入）'))).join(', ')||t('暂无设备')}</div></div><span class="small muted">${t('历史版本 {n} 天',{n:s.versioningDays})}</span>${s.lease&&new Date(s.lease.expiresAt)>new Date()?`<span class="small">${t('写入租约：{who}，到 {when}',{who:esc((s.lease.holder?s.lease.holder+' @ ':'')+s.lease.deviceName),when:new Date(s.lease.expiresAt).toLocaleTimeString()})} <button class="btn sm danger" onclick="breakLease(${jsq(s.id)})">${t('解除')}</button></span>`:''}</div>`).join('')||`<div class="muted">${t('还没有同步空间。在任意一台电脑的 FerryNest 中拖入文件夹即可创建。')}</div>`}</div></div>`;
+  } else if (tab === 'account') {
+    body = await pageAccount();
   } else if (tab === 'admin') {
     const o = await api('GET', '/admin/overview'), s = o.stats;
     body = `<div class="card"><h2>${t('运行状态')}</h2><div class="grid">
@@ -203,12 +209,12 @@ async function pageDash() {
       <p class="small muted" style="margin-top:12px">${t('版本 {v} · 发现服务',{v:esc(s.version)})} <code>${esc(o.network.discovery[0])}</code> · STUN <code>${esc(o.network.stun[0])}</code></p></div>
     <div class="card"><h2>${t('邀请新用户')}</h2><div class="row"><input id="note" placeholder="${t('备注（可选），例如：爸爸')}" style="flex:1;min-width:200px"><button class="btn primary" onclick="newInvite()">${t('生成邀请链接')}</button></div>
       <div class="list" style="margin-top:10px">${(o.invites||[]).map(i=>`<div><div class="link" style="flex:1"><span>${esc(i.url)}</span><button class="btn sm primary" onclick="copy('${esc(i.url)}')">${t('复制')}</button></div><span class="small muted">${esc(i.note||'')}</span></div>`).join('')}</div></div>
-    <div class="card"><h2>${t('用户')}</h2><div class="list">${o.users.map(u=>`<div><div><b>${esc(u.username)}</b> ${u.isAdmin?`<span class="small muted">${t('管理员')}</span>`:''}<div class="small muted">${t('{d} 台设备 · {s} 个空间',{d:u.devices,s:u.spaces})}</div></div>${u.id===me.user.id?'':`<button class="btn sm danger" onclick="delUser('${u.id}','${esc(u.username)}')">${t('删除')}</button>`}</div>`).join('')}</div></div>
+    <div class="card"><h2>${t('用户')}</h2><div class="list">${o.users.map(u=>`<div><div><b>${esc(u.username)}</b> ${u.isAdmin?`<span class="small muted">${t('管理员')}</span>`:''}<div class="small muted">${t('{d} 台设备 · {s} 个空间',{d:u.devices,s:u.spaces})}</div></div>${u.id===me.user.id?'':`<button class="btn sm danger" onclick="delUser(${jsq(u.id)},${jsq(u.username)})">${t('删除')}</button>`}</div>`).join('')}</div></div>
     <div class="card"><h2>${t('设置')}</h2>
       <label>${t('服务器名称')}</label><input id="hubName" value="${esc(o.settings.hubName)}">
       <label>${t('注册方式')}</label><select id="reg"><option value="invite">${t('仅限邀请（推荐）')}</option><option value="open">${t('开放注册')}</option><option value="closed">${t('关闭注册')}</option></select>
       <label><input type="checkbox" id="pub" style="width:auto"> ${t('允许客户端同时使用 Syncthing 公共网络（发现/中继）作为备用')}</label>
-      <button class="btn primary" style="margin-top:14px" onclick="saveSettings()">${t('保存')}</button></div>`;
+      <button class="btn primary" style="margin-top:14px" onclick="saveSettings()">${t('保存')}</button></div>` + await adminExtra();
   }
   app.innerHTML = header() + `<div class="tabs">${tabs.map(x=>`<button class="btn ${tab===x[0]?'on':''}" onclick="tab='${x[0]}';pageDash()">${x[1]}</button>`).join('')}</div>` + body;
   if (tab === 'admin') { const o = await api('GET','/admin/overview'); $('#reg').value = o.settings.registration; $('#pub').checked = o.settings.allowPublic; }
@@ -245,6 +251,9 @@ async function boot() {
   if (m && m[1] === 'i' && !me) return pageInvite(m[2]);
   if (!me) return pageLogin();
   if (m) history.replaceState(null, '', '/');
+  if (location.pathname === '/oauth/authorize') return pageConsent();
+  const ssoErr = ssoErrorText();
+  if (ssoErr) { history.replaceState(null, '', '/'); setTimeout(() => toast(ssoErr), 300); }
   return pageDash();
 }
 boot().catch(e => app.innerHTML = `<div class="card center"><h1>${t('无法连接')}</h1><p class="muted">${esc(e.message)}</p></div>`);

@@ -36,6 +36,7 @@ type Settings struct {
 	RelayToken   string    `json:"relayToken"`
 	AllowPublic  bool      `json:"allowPublic"` // let clients also use the public Syncthing network
 	CreatedAt    time.Time `json:"createdAt"`
+	AccessSettings
 }
 
 type User struct {
@@ -44,6 +45,7 @@ type User struct {
 	PasswordHash string    `json:"passwordHash"`
 	IsAdmin      bool      `json:"isAdmin"`
 	CreatedAt    time.Time `json:"createdAt"`
+	SSOIdentity
 }
 
 // DeviceStatus is reported by the client in heartbeats and relayed to its peers.
@@ -95,7 +97,8 @@ type Device struct {
 	Status        DeviceStatus `json:"status"`
 	// Agent is set for devices that joined with a scoped agent link
 	// (see agentlinks.go): limited to some spaces, removed at expiry.
-	Agent *AgentScope `json:"agent,omitempty"`
+	Agent   *AgentScope `json:"agent,omitempty"`
+	Pending bool        `json:"pending,omitempty"` // waiting for admin approval (admission.go)
 }
 
 type IgnoreSpec struct {
@@ -171,6 +174,7 @@ type data struct {
 
 	// scoped links for agent devices (see agentlinks.go)
 	AgentLinks []*AgentLink `json:"agentLinks,omitempty"`
+	agentData
 }
 
 // Store is a small JSON-file backed database. All access goes through

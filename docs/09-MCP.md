@@ -232,13 +232,59 @@ env = { FERRYNEST_AGENT_TOKEN = "fna_…" }
 { "mcpServers": { "ferrynest": { "command": "/Applications/FerryNest.app/Contents/MacOS/FerryNest", "args": ["mcp"] } } }
 ```
 
-## 4. Hub 远程 MCP 设计（第二步）
+## 4. Hub 远程 MCP（已实现）
 
-- 端点：`https://<hub>/mcp`（Streamable HTTP），与网页共用端口与证书。
-- 认证：在 Hub 网页「账号 → 访问令牌」中创建个人访问令牌，可以设置权限范围（`read` / `manage`）和有效期，可以随时吊销。v1.2 支持 OAuth 2.1，可以作为 Claude.ai 的自定义连接器直接添加。
-- 工具：`list_devices`、`device_status`、`list_spaces`、`space_progress`（各设备完成度，来自心跳数据）、`invite_device_to_space`、`create_connection_link`、`create_invite`（仅管理员）。
-- 不提供任何文件内容或本地路径。Hub 本来就不知道这些，这是隐私设计，不是功能缺失。
+- 端点：`https://<hub>/mcp`（Streamable HTTP，官方 Go SDK），与网页共用端口与证书。
+- 只提供账号级信息，**不提供任何文件名、文件内容或本地路径**。Hub 本来就不知道这些，这是隐私设计，不是功能缺失。
 - 典型场景：在手机上的 Claude 里问“家里那台电脑的论文目录同步完了吗？”；团队的自动化流程在部署前确认构建产物已经分发到所有节点。
+
+### 4.1 工具
+
+| 工具 | 权限 | 说明 |
+|---|---|---|
+| `list_devices` | read | 账号下的电脑：在线状态、最后在线时间、是否在等待管理员批准 |
+| `device_status` | read | 一台电脑最近一次心跳的状态：是否在线、传输速度、已连接的电脑、各空间状态和完成度 |
+| `list_spaces` | read | 同步空间及成员 |
+| `space_progress` | read | 一个空间在各电脑上的完成度和剩余量（来自心跳） |
+| `invite_device_to_space` | manage | 把空间提供给账号下的另一台电脑（等待批准的电脑会被拒绝） |
+| `create_connection_link` | manage | 生成添加新电脑的连接链接（7 天有效） |
+| `create_invite` | manage + 管理员 | 生成新用户邀请链接 |
+
+- 每个工具都带 MCP 注解（只读工具 `readOnlyHint`，管理工具 `destructiveHint: false`）。
+- **没有任何删除或移除类工具**：删除空间、移除电脑、删除用户只能由人在网页或客户端中操作。
+- 管理类工具每个令牌（或每个授权应用）每分钟最多 30 次；每次执行的管理操作（成功或失败）都写入审计记录，可在 Hub 网页「账号 → 智能体操作记录」中查看（服务器共保留最近 1000 条）。
+
+### 4.2 认证方式
+
+1. **个人访问令牌（PAT）**：在 Hub 网页「账号 → 访问令牌」中创建，填写名称，选择权限（只读 / 可管理）和有效期（7 / 30 / 90 天或永不过期）。令牌以 `fnp_` 开头，只显示一次；Hub 只保存 SHA-256 哈希。列表显示前缀和最后使用时间，可以随时吊销；管理员可以在「服务器管理 → 所有访问令牌和应用」中查看和吊销所有人的令牌。
+2. **OAuth 2.1**：Hub 自带授权服务器，支持 RFC 9728（受保护资源元数据）、RFC 8414（授权服务器元数据）、RFC 7591（动态注册，仅公共客户端，回调地址必须是 https 或回环地址 http）、强制 PKCE S256、刷新令牌轮换（旧刷新令牌被重复使用时整个授权作废）和 RFC 7009 吊销。访问令牌 1 小时、刷新令牌 30 天。未带令牌访问 `/mcp` 会得到 401 和 `WWW-Authenticate: Bearer resource_metadata="https://<hub>/.well-known/oauth-protected-resource/mcp"`，支持 OAuth 的客户端据此自动走完授权流程。用户在 Hub 网页登录（密码或单位账号）后看到授权页，“同时允许管理”默认不勾选。已授权的应用列在「账号 → 已授权的应用」，可以撤销。
+
+### 4.3 在 Claude.ai 中添加（自定义连接器）
+
+1. Hub 必须能从公网用 HTTPS 访问（`FERRYNEST_DOMAIN` 自动证书，或反向代理 + `FERRYNEST_PUBLIC_URL`）。
+2. Claude.ai →「设置 → 连接器 → 添加自定义连接器」，地址填 `https://<hub>/mcp`，不用填 Client ID / Secret。
+3. 点“连接”后跳转到 Hub：登录，在授权页确认（需要让 Claude 管理时勾选“同时允许管理”），点“允许”。
+4. 回到 Claude 即可提问，例如“我的哪些电脑现在离线？”。
+
+### 4.4 在 Claude Code 中用 PAT 添加
+
+在 Hub 网页创建令牌后，页面会直接给出下面这条命令，复制即可：
+
+```bash
+claude mcp add --transport http ferrynest https://<hub>/mcp --header "Authorization: Bearer fnp_xxxxxxxx"
+```
+
+也可以不带 `--header`，让 Claude Code 走 OAuth 流程（运行 `/mcp` 后选择 ferrynest 进行认证）。
+
+### 4.5 实现位置
+
+| 组件 | 位置 |
+|---|---|
+| 令牌、审计、管理员令牌列表 | `internal/hub/pat.go`、`internal/hub/agentstore.go` |
+| `/mcp` 与工具 | `internal/hub/mcp.go` |
+| OAuth 2.1 授权服务器 | `internal/hub/oauth.go` |
+| 网页（账号页、授权页、管理员访问控制） | `internal/hub/web/account.js` |
+| 测试 | `internal/hub/pat_test.go`、`mcp_test.go`、`oauth_test.go` |
 
 ## 5. 里程碑
 
@@ -246,9 +292,11 @@ env = { FERRYNEST_AGENT_TOKEN = "fna_…" }
 |---|---|---|---|
 | MCP-1 ✅ | 控制端点 + `control.json`；`ferrynest mcp` stdio 服务；8 个只读工具 + `wait_for_sync` | 1 周 | `wait_for_sync` 已加入 E2E（直连与中继均通过） |
 | MCP-2 ✅ | 管理类工具、权限档位、审计记录、桌面通知、设置页开关与“一键复制配置” | 1 周 | E2E：智能体建空间 → 等待同步 → 对端收到文件 → 动态中有记录 |
-| MCP-3 | Hub `/mcp` + 个人访问令牌 | 1 周 | 远程智能体查询所有设备的同步进度 |
+| MCP-3 ✅ | Hub `/mcp` + 个人访问令牌 | 1 周 | 远程智能体查询所有设备的同步进度 |
 | 智能体 ✅ | 按智能体授权（令牌/名称、权限、空间范围）、资源订阅、提示词、进度通知、`changes_since` | — | 单元测试 + `scripts/mcpcheck` |
-| MCP-4 | OAuth 2.1、发布到 MCP Registry | 1–2 周 | 可以作为 Claude.ai 自定义连接器添加 |
+| 防护 ✅ | 检查点、删除保护、本机历史版本、`verify_sync` | — | 单元测试 + E2E |
+| 多设备 ✅ | 智能体设备链接、写入租约、暂缓接收 | — | 单元测试 + E2E |
+| MCP-4（OAuth 2.1 ✅） | OAuth 2.1 ✅；发布到 MCP Registry 待做 | — | 可以作为 Claude.ai 自定义连接器添加 |
 
 ## 6. 测试方案
 

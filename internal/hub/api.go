@@ -29,8 +29,9 @@ type Config struct {
 	RelayPort    int
 	StunPort     int
 	DownloadsDir string
-	DownloadBase string // fallback URL for client downloads
-	LAN          bool   // embedded hub running inside a desktop client
+	DownloadBase string     // fallback URL for client downloads
+	LAN          bool       // embedded hub running inside a desktop client
+	OIDC         OIDCConfig // enterprise SSO for web logins (oidc.go)
 }
 
 // Server wires store + protocols + HTTP API.
@@ -42,6 +43,7 @@ type Server struct {
 	Relay     *Relay
 	Stun      *STUN
 	publicIPs ipCache
+	ext       agentExt // tokens, OAuth, SSO, MCP (agentstore.go)
 }
 
 type ctxAuth struct {
@@ -69,6 +71,7 @@ type DeviceView struct {
 	IsMe          bool         `json:"isMe"`
 	Status        DeviceStatus `json:"status"`
 	Agent         *AgentScope  `json:"agent,omitempty"`
+	Pending       bool         `json:"pending,omitempty"` // waiting for admin approval
 }
 
 type NetworkView struct {
@@ -87,6 +90,7 @@ type StateView struct {
 	Devices []DeviceView `json:"devices"`
 	Spaces  []*Space     `json:"spaces"`
 	Network NetworkView  `json:"network"`
+	Pending bool         `json:"pending,omitempty"` // this computer waits for admin approval
 }
 
 type DeviceInfo struct {
@@ -112,6 +116,7 @@ func deviceView(dv *Device, me *Device) DeviceView {
 		ID: dv.ID, DeviceID: dv.DeviceID, Name: dv.Name, Platform: dv.Platform,
 		ClientVersion: dv.ClientVersion, Online: time.Since(dv.LastSeen) < onlineWindow,
 		LastSeen: dv.LastSeen, AutoJoin: dv.AutoJoin, IsMe: me != nil && dv.ID == me.ID, Status: dv.Status, Agent: dv.Agent,
+		Pending: dv.Pending,
 	}
 }
 
@@ -131,6 +136,9 @@ func (s *Server) Handler(web http.Handler) http.Handler {
 			a := s.auth(r)
 			if a == nil {
 				return nil, httpErr(401, "请先登录")
+			}
+			if a.device != nil && a.device.Pending && !pendingAllowed(pattern) {
+				return nil, httpErr(403, "等待管理员批准")
 			}
 			if err := s.fleetGuard(r, pattern, a); err != nil {
 				return nil, err
@@ -177,6 +185,7 @@ func (s *Server) Handler(web http.Handler) http.Handler {
 	admin("PATCH /api/v1/admin/settings", s.hAdminSettings)
 	admin("DELETE /api/v1/admin/users/{id}", s.hAdminDeleteUser)
 	s.fleetRoutes(api, authed)
+	s.agentRoutes(mux, api, authed, admin) // tokens, /mcp, OAuth, SSO, admission
 
 	mux.HandleFunc("GET /download/{os}", s.hDownload)
 	mux.Handle("/", web)
@@ -260,6 +269,9 @@ func registerDevice(d *data, u *User, info *DeviceInfo) (*Device, error) {
 		Platform: info.Platform, ClientVersion: info.Version, AutoJoin: true,
 		CreatedAt: time.Now(), LastSeen: time.Now()}
 	d.Devices = append(d.Devices, dv)
+	if dv.Pending = needsApproval(d, u); dv.Pending {
+		return dv, nil // spaces are offered once an admin approves it
+	}
 	// A new computer sees all existing spaces as invitations so it starts
 	// syncing everything automatically – like signing into a cloud drive.
 	for _, sp := range d.Spaces {
@@ -368,6 +380,9 @@ func (s *Server) hRegister(w http.ResponseWriter, r *http.Request) (any, error) 
 	if err := validCreds(&c); err != nil {
 		return nil, err
 	}
+	if s.passwordLoginDisabled() {
+		return nil, httpErr(403, "该服务器只允许用单位账号登录")
+	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte(c.Password), bcrypt.DefaultCost)
 	var res *LoginResponse
 	err := s.Store.Write(func(d *data) ([]string, error) {
@@ -408,6 +423,9 @@ func (s *Server) hLogin(w http.ResponseWriter, r *http.Request) (any, error) {
 	var c credentials
 	if err := readJSON(r, &c); err != nil {
 		return nil, err
+	}
+	if s.passwordLoginDisabled() {
+		return nil, httpErr(403, "该服务器只允许用单位账号登录")
 	}
 	var u *User
 	s.Store.Read(func(d *data) {
@@ -677,10 +695,13 @@ func (s *Server) LocalLogin(username string, dev *DeviceInfo) (*LoginResponse, e
 }
 
 func (s *Server) buildState(r *http.Request, d *data, a *ctxAuth) *StateView {
+	if a.device != nil && a.device.Pending {
+		return pendingState(s, d, a)
+	}
 	st := &StateView{Rev: d.UserRev[a.user.ID], HubName: d.Settings.HubName, HubID: s.HubID.String(),
 		User: userView(a.user), Network: s.networkView(r, d), Devices: []DeviceView{}, Spaces: []*Space{}}
 	for _, dv := range d.Devices {
-		if dv.UserID == a.user.ID {
+		if dv.UserID == a.user.ID && (a.device == nil || !dv.Pending) { // clients never peer with pending computers
 			st.Devices = append(st.Devices, deviceView(dv, a.device))
 		}
 	}
@@ -769,7 +790,7 @@ func (s *Server) hHeartbeat(w http.ResponseWriter, r *http.Request, a *ctxAuth) 
 			dv.ClientVersion = req.Version
 		}
 		for _, x := range d.Devices {
-			if x.UserID == a.user.ID {
+			if x.UserID == a.user.ID && (x == dv || !x.Pending && !dv.Pending) {
 				devices = append(devices, deviceView(x, dv))
 			}
 		}
@@ -909,7 +930,7 @@ func (s *Server) hCreateSpace(w http.ResponseWriter, r *http.Request, a *ctxAuth
 			want[id] = true
 		}
 		for _, dv := range d.Devices {
-			if dv.UserID != a.user.ID {
+			if dv.UserID != a.user.ID || dv.Pending {
 				continue
 			}
 			if a.device != nil && dv.ID == a.device.ID {
@@ -996,6 +1017,9 @@ func (s *Server) hPutMember(w http.ResponseWriter, r *http.Request, a *ctxAuth) 
 		dv := s.ownDevice(d, a, r.PathValue("dev"))
 		if dv == nil {
 			return nil, httpErr(404, "设备不存在")
+		}
+		if dv.Pending {
+			return nil, httpErr(409, "这台电脑还在等待管理员批准")
 		}
 		self := a.device != nil && dv.ID == a.device.ID
 		if req.Status == MemberJoined && !self {
@@ -1188,7 +1212,7 @@ func (s *Server) Registered(stid string) bool {
 	ok := false
 	s.Store.Read(func(d *data) {
 		dv := d.deviceBySTID(stid)
-		ok = dv != nil && !dv.Agent.expired(time.Now())
+		ok = dv != nil && !dv.Pending && !dv.Agent.expired(time.Now())
 	})
 	return ok
 }

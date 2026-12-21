@@ -370,6 +370,8 @@ func (a *Agent) State() AppState {
 		o.State = "revoked"
 	case !s.Connected:
 		o.State = "setup"
+	case a.hubState != nil && a.hubState.Pending:
+		o.State = "pending" // the hub admin has not approved this computer yet
 	case !running:
 		o.State = "starting"
 		if engErr != "" {
