@@ -60,7 +60,7 @@ const nav = computed(() => [
   { name: 'settings', label: '设置', icon: 'settings' },
 ])
 const overallIcon = computed(() => ({
-  synced: 'check', syncing: 'sync', paused: 'pause', error: 'alert', offline: 'cloudoff', starting: 'sync',
+  synced: 'check', syncing: 'sync', paused: 'pause', error: 'alert', offline: 'cloudoff', starting: 'sync', pending: 'history',
 }[s.value?.overall.state || ''] || 'sync'))
 
 function onDragOver(e: DragEvent) {
@@ -157,6 +157,7 @@ nav .count { margin-left: auto; background: var(--warn); color: #fff; border-rad
 .status.synced svg { color: var(--ok); }
 .status.syncing svg, .status.starting svg { color: var(--primary); }
 .status.error svg, .status.offline svg { color: var(--danger); }
+.status.pending svg { color: var(--warn); }
 .status .rates { display: flex; gap: 12px; margin-top: 6px; }
 .status .rates span { display: inline-flex; align-items: center; gap: 3px; }
 .warnline { color: var(--warn); margin-top: 6px; }

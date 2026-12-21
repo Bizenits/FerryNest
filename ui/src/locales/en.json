@@ -293,6 +293,7 @@
   "服务器名称": "Server name",
   "服务器暂时无法连接，已配对的设备仍会继续同步": "The server is unreachable for now; paired computers keep syncing",
   "服务器管理": "Server admin",
+  "服务器管理员批准这台电脑后，会自动开始同步你的空间。": "Syncing starts automatically once the server admin approves this computer.",
   "服务器网页": "Server web page",
   "服务器：{name} · {url}": "Server: {name} · {url}",
   "未同步此空间": "Does not sync this space",

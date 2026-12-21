@@ -38,7 +38,7 @@ function open(route?: string) {
   const [name, id] = route.split('/')
   go(name, id || '')
 }
-const heroIcon = computed(() => ({ synced: 'check', syncing: 'sync', paused: 'pause', error: 'alert', offline: 'cloudoff', starting: 'sync' }[o.value.state] || 'sync'))
+const heroIcon = computed(() => ({ synced: 'check', syncing: 'sync', paused: 'pause', error: 'alert', offline: 'cloudoff', starting: 'sync', pending: 'history' }[o.value.state] || 'sync'))
 const usable = computed(() => s.value.network.interfaces.filter(i => i.kind === 'lan' || i.kind === 'vpn'))
 const ignored = computed(() => s.value.network.interfaces.filter(i => i.kind !== 'lan' && i.kind !== 'vpn'))
 </script>
@@ -52,8 +52,10 @@ const ignored = computed(() => s.value.network.interfaces.filter(i => i.kind !==
     <div class="grow">
       <div class="big">{{ o.text }}</div>
       <div class="muted small">
-        <template v-if="o.needBytes > 0 && o.eta > 0">{{ t('预计还需 {d}', { d: duration(o.eta) }) }} · </template>
-        <template v-if="problems.length">{{ t('{n} 个问题需要处理', { n: problems.length }) }}</template>
+        <template v-if="o.state === 'pending'">{{ t('服务器管理员批准这台电脑后，会自动开始同步你的空间。') }}</template>
+        <template v-else-if="o.needBytes > 0 && o.eta > 0">{{ t('预计还需 {d}', { d: duration(o.eta) }) }} · </template>
+        <template v-if="o.state === 'pending'" />
+        <template v-else-if="problems.length">{{ t('{n} 个问题需要处理', { n: problems.length }) }}</template>
         <template v-else>{{ t('一切正常') }}</template>
       </div>
     </div>
@@ -133,6 +135,7 @@ h2 { margin: 24px 0 10px; font-size: 15px; }
 .hero.synced .hicon { background: var(--ok-weak); color: var(--ok); }
 .hero.error .hicon, .hero.offline .hicon { background: var(--danger-weak); color: var(--danger); }
 .hero.paused .hicon { background: var(--hover); color: var(--muted); }
+.hero.pending .hicon { background: var(--warn-weak); color: var(--warn); }
 .big { font-size: 18px; font-weight: 650; }
 .speeds { display: grid; gap: 4px; text-align: right; font-size: 13px; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
