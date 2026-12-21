@@ -68,7 +68,12 @@ const L = {
   '管理员':'admin','{d} 台设备 · {s} 个空间':'{d} computers · {s} spaces','删除':'Delete','设置':'Settings','服务器名称':'Server name','注册方式':'Sign-up',
   '仅限邀请（推荐）':'Invite only (recommended)','开放注册':'Open','关闭注册':'Closed','允许客户端同时使用 Syncthing 公共网络（发现/中继）作为备用':'Also let clients use the public Syncthing network (discovery/relay) as a fallback',
   '保存':'Save','确定移除「{name}」吗？':'Remove "{name}"?','已移除':'Removed','删除用户「{name}」及其所有设备和空间记录？（不会删除任何电脑上的文件）':'Delete user "{name}" with all their computers and spaces? (No files on any computer are deleted.)',
-  '已保存':'Saved','无法连接':'Cannot connect','语言':'Language'
+  '已保存':'Saved','无法连接':'Cannot connect','语言':'Language',
+  '{when} 自动移除':'removed automatically {when}','仅下载':'download only','写入租约：{who}，到 {when}':'Write lease: {who}, until {when}','双向':'two-way',
+  '可加入的设备数':'How many devices may join','在智能体所在的机器上运行下面的命令。加入的设备只同步这些空间：{spaces}':'Run this command on the agent\'s machine. The device syncs only these spaces: {spaces}',
+  '备注（可选）':'Note (optional)','已解除':'Lease broken','智能体设备':'Agent device','智能体设备链接':'Agent device link','生成链接':'Create link',
+  '给沙箱、容器、CI 使用：加入的设备只同步选中的空间，到期自动移除。在那台机器上运行 ferrynest join「链接」。':'For sandboxes, containers and CI: a device that joins syncs only the chosen spaces and is removed when it expires. Run ferrynest join "link" on that machine.',
+  '解除':'Break','解除这个空间的写入租约？':'Break the write lease on this space?'
  },
  'zh-TW': {
   '请求失败 {code}':'請求失敗 {code}','已复制':'已複製','刚刚':'剛剛','{n} 分钟前':'{n} 分鐘前','{n} 小时前':'{n} 小時前','{n} 天前':'{n} 天前',
@@ -89,7 +94,12 @@ const L = {
   '管理员':'管理員','{d} 台设备 · {s} 个空间':'{d} 台裝置 · {s} 個空間','删除':'刪除','设置':'設定','服务器名称':'伺服器名稱','注册方式':'註冊方式',
   '仅限邀请（推荐）':'僅限邀請（建議）','开放注册':'開放註冊','关闭注册':'關閉註冊','允许客户端同时使用 Syncthing 公共网络（发现/中继）作为备用':'允許用戶端同時使用 Syncthing 公共網路（探索/中繼）作為備援',
   '保存':'儲存','确定移除「{name}」吗？':'確定移除「{name}」嗎？','已移除':'已移除','删除用户「{name}」及其所有设备和空间记录？（不会删除任何电脑上的文件）':'刪除使用者「{name}」及其所有裝置和空間記錄？（不會刪除任何電腦上的檔案）',
-  '已保存':'已儲存','无法连接':'無法連線','语言':'語言'
+  '已保存':'已儲存','无法连接':'無法連線','语言':'語言',
+  '{when} 自动移除':'{when} 自動移除','仅下载':'僅下載','写入租约：{who}，到 {when}':'寫入租約：{who}，到 {when}','双向':'雙向',
+  '可加入的设备数':'可加入的裝置數','在智能体所在的机器上运行下面的命令。加入的设备只同步这些空间：{spaces}':'在智慧代理所在的機器上執行下面的命令。加入的裝置只同步這些空間：{spaces}',
+  '备注（可选）':'備註（選填）','已解除':'已解除','智能体设备':'智慧代理裝置','智能体设备链接':'智慧代理裝置連結','生成链接':'產生連結',
+  '给沙箱、容器、CI 使用：加入的设备只同步选中的空间，到期自动移除。在那台机器上运行 ferrynest join「链接」。':'給沙箱、容器、CI 使用：加入的裝置只同步選中的空間，到期自動移除。在那台機器上執行 ferrynest join「連結」。',
+  '解除':'解除','解除这个空间的写入租约？':'解除這個空間的寫入租約？'
  }
 };
 function norm(tag){const x=(tag||'').toLowerCase();if(!x)return'';if(x.startsWith('zh'))return /hant|-tw|-hk|-mo/.test(x)?'zh-TW':'zh-CN';return'en'}
@@ -141,6 +151,10 @@ async function pageJoin(code) {
   const link = location.origin + '/j/' + code;
   let li; try { li = await api('GET', '/links/' + code); } catch (e) {
     app.innerHTML = header() + `<div class="card center"><h1>${t('链接已失效')}</h1><p class="muted">${esc(e.message)}</p></div>`; return; }
+  if (li.agent) {
+    app.innerHTML = header() + `<div class="card" style="max-width:640px;margin:4vh auto"><h1>${t('智能体设备链接')}</h1><p class="muted">${t('在智能体所在的机器上运行下面的命令。加入的设备只同步这些空间：{spaces}',{spaces:esc(li.agent.spaces.join(', '))})}</p><div class="link"><span>ferrynest join '${esc(link)}'</span><button class="btn sm primary" onclick="copy(this.previousElementSibling.textContent)">${t('复制')}</button></div></div>`;
+    return;
+  }
   app.innerHTML = header() + `<div class="card" style="max-width:640px;margin:4vh auto"><h1>${t('把这台电脑加入 {user} 的同步',{user:esc(li.username)})}</h1><p class="muted">${t('3 步完成，无需输入服务器地址或密码。')}</p>${await downloadsBlock(link)}</div>`;
 }
 
@@ -175,10 +189,10 @@ async function pageDash() {
     const l = await api('POST', '/links');
     body = `<div class="card"><h2>${t('在新电脑上使用')}</h2><p class="muted">${t('把下面的链接发到新电脑上打开即可（7 天内有效）。')}${st.devices.length?'':t('你还没有连接任何电脑，先在这台电脑上试试吧。')}</p>${await downloadsBlock(l.url)}</div>`;
   } else if (tab === 'devices') {
-    body = `<div class="card"><h2>${t('我的设备')} · ${st.devices.length}</h2><div class="list">${st.devices.map(d=>`<div><div><span class="dot ${d.online?'on':''}"></span><b>${esc(d.name)}</b> <span class="muted small">${esc(d.platform||'')} · ${d.online?t('在线'):t('最后在线 {when}',{when:ago(d.lastSeen)})}</span></div><button class="btn sm danger" onclick="removeDevice('${d.id}','${esc(d.name)}')">${t('移除')}</button></div>`).join('')||`<div class="muted">${t('暂无设备')}</div>`}</div><p class="small muted">${t('移除后，该设备会立即与其它设备断开，不再收到任何更新（本地已有文件不会被删除）。')}</p></div>`;
+    body = `<div class="card"><h2>${t('我的设备')} · ${st.devices.length}</h2><div class="list">${st.devices.map(d=>`<div><div><span class="dot ${d.online?'on':''}"></span><b>${esc(d.name)}</b> <span class="muted small">${esc(d.platform||'')} · ${d.online?t('在线'):t('最后在线 {when}',{when:ago(d.lastSeen)})}</span>${d.agent?`<div class="small muted">${t('智能体设备')} · ${d.agent.mode==='sendreceive'?t('双向'):t('仅下载')} · ${t('{when} 自动移除',{when:new Date(d.agent.expiresAt).toLocaleString()})}${d.agent.label?' · '+esc(d.agent.label):''}</div>`:''}</div><button class="btn sm danger" onclick="removeDevice('${d.id}','${esc(d.name)}')">${t('移除')}</button></div>`).join('')||`<div class="muted">${t('暂无设备')}</div>`}</div><p class="small muted">${t('移除后，该设备会立即与其它设备断开，不再收到任何更新（本地已有文件不会被删除）。')}</p></div>` + agentLinkCard(st);
   } else if (tab === 'spaces') {
     const dn = Object.fromEntries(st.devices.map(d=>[d.id,d.name]));
-    body = `<div class="card"><h2>${t('同步空间')} · ${st.spaces.length}</h2><div class="list">${st.spaces.map(s=>`<div><div><b>${esc(s.name)}</b><div class="small muted">${s.members.map(m=>esc(dn[m.deviceId]||'?')+(m.status==='joined'?'':t('（待加入）'))).join(', ')||t('暂无设备')}</div></div><span class="small muted">${t('历史版本 {n} 天',{n:s.versioningDays})}</span></div>`).join('')||`<div class="muted">${t('还没有同步空间。在任意一台电脑的 FerryNest 中拖入文件夹即可创建。')}</div>`}</div></div>`;
+    body = `<div class="card"><h2>${t('同步空间')} · ${st.spaces.length}</h2><div class="list">${st.spaces.map(s=>`<div><div><b>${esc(s.name)}</b><div class="small muted">${s.members.map(m=>esc(dn[m.deviceId]||'?')+(m.status==='joined'?'':t('（待加入）'))).join(', ')||t('暂无设备')}</div></div><span class="small muted">${t('历史版本 {n} 天',{n:s.versioningDays})}</span>${s.lease&&new Date(s.lease.expiresAt)>new Date()?`<span class="small">${t('写入租约：{who}，到 {when}',{who:esc((s.lease.holder?s.lease.holder+' @ ':'')+s.lease.deviceName),when:new Date(s.lease.expiresAt).toLocaleTimeString()})} <button class="btn sm danger" onclick="breakLease('${s.id}')">${t('解除')}</button></span>`:''}</div>`).join('')||`<div class="muted">${t('还没有同步空间。在任意一台电脑的 FerryNest 中拖入文件夹即可创建。')}</div>`}</div></div>`;
   } else if (tab === 'admin') {
     const o = await api('GET', '/admin/overview'), s = o.stats;
     body = `<div class="card"><h2>${t('运行状态')}</h2><div class="grid">
@@ -199,6 +213,22 @@ async function pageDash() {
   app.innerHTML = header() + `<div class="tabs">${tabs.map(x=>`<button class="btn ${tab===x[0]?'on':''}" onclick="tab='${x[0]}';pageDash()">${x[1]}</button>`).join('')}</div>` + body;
   if (tab === 'admin') { const o = await api('GET','/admin/overview'); $('#reg').value = o.settings.registration; $('#pub').checked = o.settings.allowPublic; }
 }
+function agentLinkCard(st){
+  if(!st.spaces.length)return'';
+  return `<div class="card"><h2>${t('智能体设备链接')}</h2><p class="muted small">${t('给沙箱、容器、CI 使用：加入的设备只同步选中的空间，到期自动移除。在那台机器上运行 ferrynest join「链接」。')}</p>
+  <div class="row">${st.spaces.map(x=>`<label style="margin:0;width:auto"><input type="checkbox" name="als" value="${x.id}" style="width:auto"> ${esc(x.name)}</label>`).join('')}</div>
+  <div class="row" style="margin-top:10px"><select id="almode" style="width:auto"><option value="receiveonly">${t('仅下载')}</option><option value="sendreceive">${t('双向')}</option></select>
+  <select id="alttl" style="width:auto"><option value="1h">1h</option><option value="8h">8h</option><option value="24h" selected>24h</option><option value="7d">7d</option><option value="30d">30d</option></select>
+  <input id="aluses" type="number" min="1" max="100" value="1" style="width:90px" title="${t('可加入的设备数')}"><input id="allabel" placeholder="${t('备注（可选）')}" style="width:160px">
+  <button class="btn primary" onclick="newAgentLink()">${t('生成链接')}</button></div><div id="alout" style="margin-top:10px"></div></div>`;
+}
+async function newAgentLink(){
+  const spaces=[...document.querySelectorAll('input[name=als]:checked')].map(x=>x.value);
+  try{const r=await api('POST','/agent-links',{spaces,mode:$('#almode').value,ttl:$('#alttl').value,maxUses:Number($('#aluses').value)||1,label:$('#allabel').value});
+    $('#alout').innerHTML=`<div class="link"><span>${esc(r.command)}</span><button class="btn sm primary" onclick="copy(this.previousElementSibling.textContent)">${t('复制')}</button></div>`;
+  }catch(e){toast(e.message)}
+}
+async function breakLease(id){if(!confirm(t('解除这个空间的写入租约？')))return;await api('POST','/spaces/'+id+'/lease/break');toast(t('已解除'));pageDash()}
 async function removeDevice(id,name){if(!confirm(t('确定移除「{name}」吗？',{name})))return;await api('DELETE','/devices/'+id);toast(t('已移除'));pageDash()}
 async function newInvite(){const r=await api('POST','/admin/invites',{note:$('#note').value});await copy(r.url);pageDash()}
 async function delUser(id,n){if(!confirm(t('删除用户「{name}」及其所有设备和空间记录？（不会删除任何电脑上的文件）',{name:n})))return;await api('DELETE','/admin/users/'+id);pageDash()}
