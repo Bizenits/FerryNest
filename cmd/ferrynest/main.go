@@ -27,10 +27,15 @@ func main() {
 		runMCP(os.Args[2:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "join" {
+		runJoin(os.Args[2:])
+		return
+	}
 	headless := flag.Bool("headless", false, "run without a window (manage in the browser)")
 	port := flag.Int("port", 8385, "local port of the web UI in headless mode")
 	dir := flag.String("config-dir", "", "configuration directory (default: <user config dir>/FerryNest)")
 	join := flag.String("join", "", "join with this connection link on start (unattended setups)")
+	allowFull := flag.Bool("allow-full-account", false, "with --headless --join: also accept a normal \"add computer\" link")
 	showVersion := flag.Bool("version", false, "print version")
 	hidden := flag.Bool("hidden", false, "start without showing the window (used at login)")
 	flag.Parse()
@@ -50,8 +55,11 @@ func main() {
 	setupLogging(*dir)
 
 	if *headless || !desktopAvailable {
+		if *join != "" { // unattended: scoped agent links only, unless allowed (join.go)
+			setJoinHook(*join, agent.JoinOptions{AllowFullAccount: *allowFull}, false, false)
+		}
 		runHeadless(*dir, *port, link)
-		return
+		os.Exit(joinExit)
 	}
 	runDesktop(*dir, link, *hidden)
 }

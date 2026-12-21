@@ -57,7 +57,9 @@ func runHeadlessOpen(dir string, port int, link string, openBrowser bool) {
 	if err := a.Start(ctx); err != nil {
 		log.Fatal(err)
 	}
-	if link != "" {
+	if joinHook != nil { // unattended join (join.go)
+		go joinHook(ctx, a, cancel)
+	} else if link != "" {
 		go func() {
 			c, cc := context.WithTimeout(ctx, 60*time.Second)
 			defer cc()
