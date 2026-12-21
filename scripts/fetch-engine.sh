@@ -16,12 +16,18 @@ url=https://github.com/syncthing/syncthing/releases/download/$ST_VERSION/$name.$
 tmp=$(mktemp -d)
 echo "下载同步引擎 $url"
 curl -fsSL --retry 3 "$url" -o "$tmp/st.$ext"
-# verify against the official checksum list
-curl -fsSL --retry 3 "https://github.com/syncthing/syncthing/releases/download/$ST_VERSION/sha256sum.txt.asc" -o "$tmp/sums" || true
-if [ -s "$tmp/sums" ]; then
+# verify against the official checksum list; refuse to continue when it is
+# missing or does not list this archive (set ST_SKIP_VERIFY=1 to override)
+if curl -fsSL --retry 3 "https://github.com/syncthing/syncthing/releases/download/$ST_VERSION/sha256sum.txt.asc" -o "$tmp/sums" && [ -s "$tmp/sums" ]; then
   want=$(grep " $name.$ext\$" "$tmp/sums" | awk '{print $1}')
   got=$( (sha256sum "$tmp/st.$ext" 2>/dev/null || shasum -a 256 "$tmp/st.$ext") | awk '{print $1}')
-  [ -n "$want" ] && [ "$want" != "$got" ] && { echo "校验失败: $want != $got"; exit 1; }
+  if [ -z "$want" ]; then echo "校验失败：官方校验列表里没有 $name.$ext" >&2; exit 1; fi
+  if [ "$want" != "$got" ]; then echo "校验失败: $want != $got" >&2; exit 1; fi
+  if command -v gpg >/dev/null 2>&1 && [ -n "${ST_GPG_KEYRING:-}" ]; then
+    gpg --no-default-keyring --keyring "$ST_GPG_KEYRING" --verify "$tmp/sums" >/dev/null 2>&1 || { echo "校验失败：校验列表签名无效" >&2; exit 1; }
+  fi
+elif [ "${ST_SKIP_VERIFY:-}" != 1 ]; then
+  echo "无法下载官方校验列表，已停止（确需跳过请设置 ST_SKIP_VERIFY=1）" >&2; exit 1
 fi
 (cd "$tmp" && if [ $ext = zip ]; then unzip -q st.zip; else tar xzf st.tar.gz; fi)
 bin=syncthing; [ $OS = windows ] && bin=syncthing.exe
