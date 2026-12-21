@@ -119,6 +119,7 @@ func StartEmbedded(dir string) (*Embedded, error) {
 	e.Server = srv
 
 	go store.FlushLoop(e.stop)
+	go srv.FleetLoop(e.stop)
 	cache := filepath.Join(dir, "discovery-cache.json")
 	srv.Disco.Load(cache)
 	go srv.Disco.Expire(e.stop, cache)

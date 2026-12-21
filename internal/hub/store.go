@@ -85,6 +85,9 @@ type Device struct {
 	LastSeen      time.Time    `json:"lastSeen"`
 	LastAddr      string       `json:"lastAddr"`
 	Status        DeviceStatus `json:"status"`
+	// Agent is set for devices that joined with a scoped agent link
+	// (see agentlinks.go): limited to some spaces, removed at expiry.
+	Agent *AgentScope `json:"agent,omitempty"`
 }
 
 type IgnoreSpec struct {
@@ -113,6 +116,8 @@ type Space struct {
 	// SourceID is the Syncthing folder ID a space was migrated from, so
 	// other computers that had the same folder take it over in place.
 	SourceID string `json:"sourceId,omitempty"`
+	// Lease is the current write lease (see leases.go).
+	Lease *Lease `json:"lease,omitempty"`
 }
 
 type Token struct {
@@ -155,6 +160,9 @@ type data struct {
 	JoinCodes []*JoinCode       `json:"joinCodes"`
 	Invites   []*Invite         `json:"invites"`
 	PairCodes []*PairCode       `json:"pairCodes"`
+
+	// scoped links for agent devices (see agentlinks.go)
+	AgentLinks []*AgentLink `json:"agentLinks,omitempty"`
 }
 
 // Store is a small JSON-file backed database. All access goes through

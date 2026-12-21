@@ -68,6 +68,7 @@ type DeviceView struct {
 	AutoJoin      bool         `json:"autoJoin"`
 	IsMe          bool         `json:"isMe"`
 	Status        DeviceStatus `json:"status"`
+	Agent         *AgentScope  `json:"agent,omitempty"`
 }
 
 type NetworkView struct {
@@ -110,7 +111,7 @@ func deviceView(dv *Device, me *Device) DeviceView {
 	return DeviceView{
 		ID: dv.ID, DeviceID: dv.DeviceID, Name: dv.Name, Platform: dv.Platform,
 		ClientVersion: dv.ClientVersion, Online: time.Since(dv.LastSeen) < onlineWindow,
-		LastSeen: dv.LastSeen, AutoJoin: dv.AutoJoin, IsMe: me != nil && dv.ID == me.ID, Status: dv.Status,
+		LastSeen: dv.LastSeen, AutoJoin: dv.AutoJoin, IsMe: me != nil && dv.ID == me.ID, Status: dv.Status, Agent: dv.Agent,
 	}
 }
 
@@ -130,6 +131,9 @@ func (s *Server) Handler(web http.Handler) http.Handler {
 			a := s.auth(r)
 			if a == nil {
 				return nil, httpErr(401, "请先登录")
+			}
+			if err := s.fleetGuard(r, pattern, a); err != nil {
+				return nil, err
 			}
 			return h(w, r, a)
 		})
@@ -172,6 +176,7 @@ func (s *Server) Handler(web http.Handler) http.Handler {
 	admin("POST /api/v1/admin/invites", s.hAdminInvite)
 	admin("PATCH /api/v1/admin/settings", s.hAdminSettings)
 	admin("DELETE /api/v1/admin/users/{id}", s.hAdminDeleteUser)
+	s.fleetRoutes(api, authed)
 
 	mux.HandleFunc("GET /download/{os}", s.hDownload)
 	mux.Handle("/", web)
@@ -304,7 +309,8 @@ func (s *Server) hInfo(w http.ResponseWriter, r *http.Request) (any, error) {
 	var out map[string]any
 	s.Store.Read(func(d *data) {
 		out = map[string]any{
-			"product":    "opensync-hub", // wire value kept: clients before v1.3 only accept this name "name": d.Settings.HubName, "version": Version, "lan": s.Cfg.LAN,
+			"product": "opensync-hub", // wire value kept: clients before v1.3 only accept this name
+			"name":    d.Settings.HubName, "version": Version, "lan": s.Cfg.LAN,
 			"needsSetup": len(d.Users) == 0, "registration": d.Settings.Registration,
 			"hubId": s.HubID.String(),
 		}
@@ -441,6 +447,10 @@ func (s *Server) hJoin(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	var res *LoginResponse
 	err := s.Store.Write(func(d *data) ([]string, error) {
+		if lr, bump, ok, err := s.joinAgentLink(d, req.Code, req.Device); ok {
+			res = lr
+			return bump, err
+		}
 		var jc *JoinCode
 		for _, c := range d.JoinCodes {
 			if strings.EqualFold(c.Code, strings.TrimSpace(req.Code)) {
@@ -494,6 +504,9 @@ func (s *Server) hLinkInfo(w http.ResponseWriter, r *http.Request) (any, error) 
 			}
 		}
 	})
+	if out == nil {
+		out = s.agentLinkInfo(code)
+	}
 	if out == nil {
 		return nil, httpErr(404, "连接链接无效或已过期")
 	}
@@ -683,6 +696,7 @@ func (s *Server) buildState(r *http.Request, d *data, a *ctxAuth) *StateView {
 		}
 	}
 	sort.Slice(st.Spaces, func(i, j int) bool { return st.Spaces[i].CreatedAt.Before(st.Spaces[j].CreatedAt) })
+	scopeState(st, a)
 	return st
 }
 
@@ -759,6 +773,7 @@ func (s *Server) hHeartbeat(w http.ResponseWriter, r *http.Request, a *ctxAuth) 
 				devices = append(devices, deviceView(x, dv))
 			}
 		}
+		devices = scopeDevices(d, a, devices)
 	})
 	return map[string]any{"devices": devices}, nil
 }
@@ -900,7 +915,7 @@ func (s *Server) hCreateSpace(w http.ResponseWriter, r *http.Request, a *ctxAuth
 			if a.device != nil && dv.ID == a.device.ID {
 				sp.CreatedBy = dv.ID
 				sp.Members = append(sp.Members, &Member{DeviceID: dv.ID, Status: MemberJoined, Mode: validMode(req.Mode), UpdatedAt: now})
-			} else if all || want[dv.ID] {
+			} else if (all || want[dv.ID]) && dv.Agent == nil { // agent devices stay in their scope
 				sp.Members = append(sp.Members, &Member{DeviceID: dv.ID, Status: MemberInvited, Mode: ModeSendReceive, UpdatedAt: now})
 			}
 		}
@@ -1171,7 +1186,10 @@ func (s *Server) hAdminDeleteUser(w http.ResponseWriter, r *http.Request, a *ctx
 // Registered reports whether a Syncthing device ID belongs to a live device.
 func (s *Server) Registered(stid string) bool {
 	ok := false
-	s.Store.Read(func(d *data) { ok = d.deviceBySTID(stid) != nil })
+	s.Store.Read(func(d *data) {
+		dv := d.deviceBySTID(stid)
+		ok = dv != nil && !dv.Agent.expired(time.Now())
+	})
 	return ok
 }
 
