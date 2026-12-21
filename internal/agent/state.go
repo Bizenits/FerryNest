@@ -66,6 +66,8 @@ type SpaceView struct {
 	Conflicts      int                    `json:"conflicts"`
 	Moving         bool                   `json:"moving"`
 	MoveError      string                 `json:"moveError,omitempty"`
+	// fleet.go: write lease, local hold and the resulting folder type
+	Fleet SpaceFleet `json:"fleet"`
 }
 
 type DeviceItem struct {
@@ -89,6 +91,8 @@ type DeviceItem struct {
 	Paths      []PathView `json:"paths"`
 	PathLabel  string     `json:"pathLabel,omitempty"` // e.g. "Wi-Fi", "Tailscale"
 	LatencyMs  float64    `json:"latencyMs"`
+	// Agent is set for agent devices: their scope and expiry (fleet.go).
+	Agent *hub.AgentScope `json:"agent,omitempty"`
 }
 
 type AppState struct {
@@ -114,6 +118,8 @@ type AppState struct {
 		DeviceID string `json:"deviceId"`
 		Name     string `json:"name"`
 		AutoJoin bool   `json:"autoJoin"`
+		// Agent is set when this computer joined with an agent link.
+		Agent *hub.AgentScope `json:"agent,omitempty"`
 	} `json:"me"`
 	HubOnline   bool         `json:"hubOnline"`
 	HubError    string       `json:"hubError,omitempty"`
@@ -405,6 +411,7 @@ func (a *Agent) State() AppState {
 	o.Text = overallText(a.langLocked(), o)
 	s.Overall = o
 	s.SetupPending = a.cfg.SetupPending && s.Connected
+	a.fleetStateLocked(&s)
 	s.LAN = a.lanView()
 	s.Network = NetworkInfo{Interfaces: a.ifaces, HubLatencyMs: a.hubRTT.Milliseconds(), ListenPort: a.cfg.ListenPort}
 	if s.Network.Interfaces == nil {

@@ -352,6 +352,8 @@ func (s *Server) Handler() http.Handler {
 		return ok(s.A.ResolveApproval(r.PathValue("id"), req.Approve, req.GrantManage))
 	})
 
+	s.fleetRoutes(h)
+
 	sub, _ := fs.Sub(dist, "dist")
 	files := http.FileServer(http.FS(sub))
 	mux.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

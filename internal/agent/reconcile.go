@@ -215,8 +215,9 @@ func (a *Agent) reconcile(ctx context.Context) error {
 					devs = append(devs, rowToST[m.DeviceID])
 				}
 			}
-			desiredFolders[sp.FolderID] = folderSpec{ID: sp.FolderID, Label: sp.Name, Path: ls.Path, Mode: me.Mode,
-				Devices: devs, Paused: ls.Paused, VersioningDays: sp.VersioningDays,
+			mode, held := a.effectiveMode(sp, me.Mode, state.Me.ID) // membership mode + lease + hold (fleet.go)
+			desiredFolders[sp.FolderID] = folderSpec{ID: sp.FolderID, Label: sp.Name, Path: ls.Path, Mode: mode,
+				Devices: devs, Paused: ls.Paused || held, VersioningDays: sp.VersioningDays,
 				Ignore: ignore.Render(sp.Ignore.Templates, sp.Ignore.Custom)}
 		}
 		// spaces deleted on the hub

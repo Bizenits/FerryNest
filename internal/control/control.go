@@ -75,6 +75,11 @@ var (
 		{"PUT", regexp.MustCompile(`^/api/spaces/` + idSeg + `/members/` + idSeg + `$`), true},
 		{"POST", regexp.MustCompile(`^/api/link$`), true},
 		{"POST", regexp.MustCompile(`^/api/legacy/migrate$`), true},
+		// fleet: write leases, holding incoming changes, agent-device links
+		// (breaking another computer's lease stays with the user)
+		{"POST", regexp.MustCompile(`^/api/spaces/` + idSeg + `/(lease|hold)$`), true},
+		{"DELETE", regexp.MustCompile(`^/api/spaces/` + idSeg + `/(lease|hold)$`), true},
+		{"POST", regexp.MustCompile(`^/api/agent-links$`), true},
 	}
 )
 

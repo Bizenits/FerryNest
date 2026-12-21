@@ -242,7 +242,7 @@ func (a *Agent) completeLogin(hubURL, pin string, info *hubclient.HubInfo, lr *h
 	}
 	// Let the user choose which spaces come to this computer, and where,
 	// before anything is downloaded.
-	a.cfg.SetupPending = len(a.cfg.Spaces) == 0
+	a.cfg.SetupPending = len(a.cfg.Spaces) == 0 && (lr.Device == nil || lr.Device.Agent == nil) // agent devices join unattended
 	a.revoked = false
 	a.hubState = nil
 	a.save()

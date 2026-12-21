@@ -127,6 +127,8 @@ type Agent struct {
 
 	kick       chan struct{}
 	statusKick chan struct{}
+
+	fleet fleetState // holds and lease timers (fleet.go)
 }
 
 func New(version, dir string, shell Shell) (*Agent, error) {
