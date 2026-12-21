@@ -2,14 +2,16 @@
 import { computed, ref } from 'vue'
 import { api, type Device, type Space } from '../api'
 import { store, act } from '../store'
-import { ago, connLabel, rate, ms, kindLabel } from '../util'
+import { ago, connLabel, rate, ms, kindLabel, time, modeLabel } from '../util'
 import Icon from '../components/Icon.vue'
 import AddDevice from '../components/AddDevice.vue'
 import JoinDialog from '../components/JoinDialog.vue'
+import AgentLinkDialog from '../components/AgentLinkDialog.vue'
 import { t } from '../i18n'
 
 const s = computed(() => store.state!)
 const adding = ref(false)
+const agentLink = ref(false)
 const editing = ref('')
 const newName = ref('')
 
@@ -50,7 +52,8 @@ const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接',
 <template>
   <div class="between head">
     <div><h1>{{ t('我的设备') }}</h1><p class="muted sub">{{ t('登录同一账号的电脑会自动互相信任、自动同步') }}</p></div>
-    <button class="btn primary" @click="adding = true"><Icon name="plus" /> {{ t('添加电脑') }}</button>
+    <div class="row"><button v-if="!s.me.agent" class="btn" @click="agentLink = true"><Icon name="key" /> {{ t('智能体设备链接') }}</button>
+    <button class="btn primary" @click="adding = true"><Icon name="plus" /> {{ t('添加电脑') }}</button></div>
   </div>
 
   <div class="grid">
@@ -59,7 +62,7 @@ const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接',
         <div class="dicon" :class="{ on: d.online }"><Icon name="laptop" :size="22" /></div>
         <div class="grow">
           <div v-if="editing === d.id" class="row"><input class="input" v-model="newName" @keyup.enter="saveName(d)" autofocus /><button class="btn sm primary" @click="saveName(d)">{{ t('保存') }}</button></div>
-          <div v-else class="row"><b class="ellipsis">{{ d.name }}</b><span v-if="d.isMe" class="badge blue">{{ t('本机') }}</span></div>
+          <div v-else class="row"><b class="ellipsis">{{ d.name }}</b><span v-if="d.isMe" class="badge blue">{{ t('本机') }}</span><span v-if="d.agent" class="badge warn" :title="d.agent.label || ''">{{ t('智能体设备') }}</span></div>
           <div class="small muted">{{ d.platform || t('未知系统') }}<template v-if="d.version"> · v{{ d.version }}</template></div>
         </div>
       </div>
@@ -70,6 +73,7 @@ const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接',
         <div v-else class="row muted"><span class="dot" /> {{ t('离线 · 最后在线 {when}', { when: ago(d.lastSeen) }) }}</div>
         <div v-if="d.connected && !d.isMe" class="row muted"><Icon name="up" :size="12" /> {{ rate(d.upRate) }} <Icon name="down" :size="12" /> {{ rate(d.downRate) }}</div>
         <div class="muted">{{ t('同步 {n} 个空间', { n: d.spaces }) }}</div>
+        <div v-if="d.agent" class="muted">{{ modeLabel(d.agent.mode) }} · {{ t('{time} 自动移除', { time: time(d.agent.expiresAt) }) }}</div>
         <a v-if="!d.isMe && d.paths.length" class="small" @click="openPaths = openPaths === d.id ? '' : d.id">{{ openPaths === d.id ? t('收起链路') : t('{n} 条可用链路', { n: d.paths.filter(p => p.ok).length }) }}</a>
         <div v-if="openPaths === d.id" class="paths">
           <div v-for="p in d.paths" :key="p.addr" class="prow" :class="{ bad: !p.ok }">
@@ -118,6 +122,7 @@ const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接',
   </template>
 
   <AddDevice v-if="adding" @close="adding = false" />
+  <AgentLinkDialog v-if="agentLink" @close="agentLink = false" />
   <JoinDialog v-if="joinSpace" :space="joinSpace" @close="joinSpace = null" />
 </template>
 

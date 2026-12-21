@@ -26,12 +26,14 @@ export interface Space {
   engineError?: string; ignore: { templates: string[]; custom: string }; versioningDays: number
   members: Member[]; createdAt: string; joining: boolean; legacyPath?: string
   rate: number; eta: number; diskFree: number; diskTotal: number; conflicts: number; moving: boolean; moveError?: string
+  fleet?: SpaceFleet
 }
 export interface PathInfo { kind: string; label: string; addr: string; ok: boolean; rttMs: number; error?: string; best: boolean; active: boolean }
 export interface Device {
   id: string; deviceId: string; name: string; platform: string; isMe: boolean; online: boolean; lastSeen: string
   connected: boolean; connection: string; address: string; version: string; autoJoin: boolean; spaces: number
   spaceIds: string[]; invited: string[]; upRate: number; downRate: number; paths: PathInfo[]; pathLabel?: string; latencyMs: number
+  agent?: AgentScope
 }
 export interface HealthItem { id: string; level: 'ok' | 'info' | 'warn' | 'error'; title: string; detail?: string; route?: string }
 export interface NetInterface { name: string; kind: string; label: string; addrs: string[] }
@@ -39,7 +41,7 @@ export interface AppState {
   app: { version: string; engineVersion: string; mode: 'gui' | 'headless'; platform: string; os: string; lang: string; mac?: { applicable: boolean; quarantined: boolean; signatureOk: boolean; detail?: string } }
   connected: boolean; revoked: boolean
   account: { hubUrl: string; hubName: string; username: string; isAdmin: boolean }
-  me: { rowId: string; deviceId: string; name: string; autoJoin: boolean }
+  me: { rowId: string; deviceId: string; name: string; autoJoin: boolean; agent?: AgentScope }
   hubOnline: boolean; hubError?: string
   engine: { running: boolean; error?: string }
   configError?: string
@@ -57,3 +59,8 @@ export interface Approval {
   id: string; kind: 'permission' | 'join'; level?: string; reason?: string
   hubUrl?: string; hubName?: string; username?: string; createdAt: string; expiresAt: string
 }
+
+// fleet: agent devices, write leases, held incoming changes
+export interface AgentScope { label?: string; spaces: string[]; mode: string; expiresAt: string }
+export interface Lease { deviceId: string; deviceName: string; holder: string; reason?: string; acquiredAt: string; expiresAt: string }
+export interface SpaceFleet { lease?: Lease; leaseMine: boolean; holdUntil?: string; effectiveMode?: string; heldPaused?: boolean }

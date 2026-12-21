@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { store, go, act } from '../store'
 import { api, type Space } from '../api'
 import { bytes, num, stateLabel, shortPath, rate, duration } from '../util'
+import FleetStatus from '../components/FleetStatus.vue'
 import Icon from '../components/Icon.vue'
 import { t } from '../i18n'
 import JoinDialog from '../components/JoinDialog.vue'
@@ -74,7 +75,7 @@ function open(x: Space) { act(() => api('POST', '/open', { spaceId: x.id })) }
       <div class="top">
         <div class="ficon" :class="x.state"><Icon name="folder" :size="22" /></div>
         <div class="grow">
-          <div class="name ellipsis">{{ x.name }}</div>
+          <div class="name ellipsis">{{ x.name }} <FleetStatus :space="x" compact /></div>
           <div class="small muted ellipsis" :title="x.localPath">{{ shortPath(x.localPath) || t('正在准备…') }}</div>
         </div>
         <button class="btn ghost icon" :title="t('打开文件夹')" @click.stop="open(x)"><Icon name="open" /></button>

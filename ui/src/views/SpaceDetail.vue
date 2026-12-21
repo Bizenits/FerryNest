@@ -6,6 +6,7 @@ import { bytes, num, stateLabel, modeLabel, modeDesc, time, ago, shortPath, conn
 import Icon from '../components/Icon.vue'
 import JoinDialog from '../components/JoinDialog.vue'
 import RelocateDialog from '../components/RelocateDialog.vue'
+import FleetStatus from '../components/FleetStatus.vue'
 import { t } from '../i18n'
 
 const props = defineProps<{ id: string }>()
@@ -86,6 +87,7 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
       <button v-else class="btn primary" @click="joining = true">{{ t('在本机同步') }}</button>
     </div>
 
+    <FleetStatus v-if="here" :space="sp" />
     <div v-if="sp.moving" class="msg info"><Icon name="move" /> {{ t('正在把文件夹移动到新位置，期间暂停同步，完成后自动继续。') }}</div>
     <div v-if="sp.moveError" class="msg err between"><span>{{ t('更改位置失败：{err}', { err: sp.moveError }) }}</span><a @click="act(() => api('POST', `/spaces/${sp!.id}/relocate/clear`))">{{ t('知道了') }}</a></div>
     <div class="stats card" v-if="here">
