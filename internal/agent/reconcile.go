@@ -24,6 +24,7 @@ type folderSpec struct {
 	Paused                bool
 	VersioningDays        int
 	Ignore                []string
+	Guarded               bool // the agent guard drives scanning (guard.go)
 }
 
 func (a *Agent) reconcileLoop(ctx context.Context) {
@@ -236,6 +237,8 @@ func (a *Agent) reconcile(ctx context.Context) error {
 		a.mu.Unlock()
 	}
 
+	a.applyGuards(desiredFolders)
+
 	// 3. devices
 	devs, err := st.Devices(ctx)
 	if err != nil {
@@ -401,9 +404,12 @@ func applyFolderSpec(f stclient.Obj, s folderSpec) {
 	f["path"] = s.Path
 	f["type"] = s.Mode
 	f["paused"] = s.Paused
-	f["fsWatcherEnabled"] = true
+	f["fsWatcherEnabled"] = !s.Guarded
 	f["fsWatcherDelayS"] = 10
 	f["rescanIntervalS"] = 3600
+	if s.Guarded { // FerryNest scans after keeping a copy (guard.go)
+		f["rescanIntervalS"] = 0
+	}
 	devs := make([]stclient.Obj, 0, len(s.Devices))
 	for _, d := range s.Devices {
 		devs = append(devs, stclient.Obj{"deviceID": d, "introducedBy": "", "encryptionPassword": ""})
@@ -414,7 +420,7 @@ func applyFolderSpec(f stclient.Obj, s folderSpec) {
 
 func folderDiffers(f stclient.Obj, s folderSpec) bool {
 	if fmt.Sprint(f["label"]) != s.Label || filepath.Clean(fmt.Sprint(f["path"])) != filepath.Clean(s.Path) ||
-		fmt.Sprint(f["type"]) != s.Mode || f["paused"] != s.Paused {
+		fmt.Sprint(f["type"]) != s.Mode || f["paused"] != s.Paused || f["fsWatcherEnabled"] != !s.Guarded {
 		return true
 	}
 	var have []string

@@ -5,12 +5,19 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/Bizenits/FerryNest/internal/guard"
 )
 
 // LocalSpace is per-device state of a space that never leaves this computer.
 type LocalSpace struct {
 	Path   string `json:"path"`
 	Paused bool   `json:"paused"`
+	// Guard turns the agent guard on or off for this space (nil: on while
+	// AI agents have access, see guard.go). Brake overrides the delete
+	// brake thresholds.
+	Guard *bool        `json:"guard,omitempty"`
+	Brake *guard.Brake `json:"brake,omitempty"`
 }
 
 // Config is persisted to <configdir>/client.json.

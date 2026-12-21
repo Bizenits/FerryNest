@@ -29,6 +29,11 @@ type VersionItem struct {
 	VersionTime time.Time `json:"versionTime"`
 	ModTime     time.Time `json:"modTime"`
 	Size        int64     `json:"size"`
+	// Source: "syncthing" (replaced by another computer's change) or
+	// "guard" (kept by the agent guard on this computer; Generation says
+	// which recorded state holds it).
+	Source     string `json:"source"`
+	Generation string `json:"generation,omitempty"`
 }
 
 func (a *Agent) Versions(ctx context.Context, id string) ([]VersionedFile, error) {
@@ -42,17 +47,25 @@ func (a *Agent) Versions(ctx context.Context, id string) ([]VersionedFile, error
 	if err != nil {
 		return nil, err
 	}
-	out := make([]VersionedFile, 0, len(vs))
+	byPath := map[string]*VersionedFile{}
 	for p, list := range vs {
-		vf := VersionedFile{Path: p}
+		vf := &VersionedFile{Path: p}
 		for _, v := range list {
-			vf.Versions = append(vf.Versions, VersionItem(v))
+			vf.Versions = append(vf.Versions, VersionItem{VersionTime: v.VersionTime, ModTime: v.ModTime, Size: v.Size, Source: "syncthing"})
+		}
+		byPath[p] = vf
+	}
+	a.guardVersions(sp.FolderID, byPath)
+	out := make([]VersionedFile, 0, len(byPath))
+	for _, vfp := range byPath {
+		vf := *vfp
+		for _, v := range vf.Versions {
 			if v.VersionTime.After(vf.Latest) {
 				vf.Latest = v.VersionTime
 			}
 		}
 		sort.Slice(vf.Versions, func(i, j int) bool { return vf.Versions[i].VersionTime.After(vf.Versions[j].VersionTime) })
-		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err != nil {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(vf.Path))); err != nil {
 			vf.Deleted = true
 		}
 		out = append(out, vf)

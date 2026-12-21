@@ -65,6 +65,9 @@ var (
 		{"GET", regexp.MustCompile(`^/api/spaces/` + idSeg + `/conflicts$`), false},
 		{"POST", regexp.MustCompile(`^/api/inspect$`), false},                   // no side effects
 		{"POST", regexp.MustCompile(`^/api/spaces/` + idSeg + `/scan$`), false}, // only re-reads the disk
+		// agent guard: list and compare checkpoints, verify content
+		{"GET", regexp.MustCompile(`^/api/spaces/` + idSeg + `/(checkpoints|verify)$`), false},
+		{"GET", regexp.MustCompile(`^/api/spaces/` + idSeg + `/checkpoints/` + idSeg + `/diff$`), false},
 	}
 	// Additional endpoints at the "manage" level. Deliberately absent:
 	// deleting spaces, removing devices, logout, account and settings.
@@ -75,6 +78,10 @@ var (
 		{"PUT", regexp.MustCompile(`^/api/spaces/` + idSeg + `/members/` + idSeg + `$`), true},
 		{"POST", regexp.MustCompile(`^/api/link$`), true},
 		{"POST", regexp.MustCompile(`^/api/legacy/migrate$`), true},
+		// agent guard: create and restore checkpoints. Deliberately absent:
+		// releasing held deletions, guard settings, deleting checkpoints.
+		{"POST", regexp.MustCompile(`^/api/spaces/` + idSeg + `/checkpoints$`), true},
+		{"POST", regexp.MustCompile(`^/api/spaces/` + idSeg + `/checkpoints/` + idSeg + `/restore$`), true},
 	}
 )
 

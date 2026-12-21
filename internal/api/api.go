@@ -268,12 +268,16 @@ func (s *Server) Handler() http.Handler {
 		var req struct {
 			Path        string    `json:"path"`
 			VersionTime time.Time `json:"versionTime"`
+			Generation  string    `json:"generation"` // a version kept by the agent guard
 		}
 		if err := read(r, &req); err != nil {
 			return nil, err
 		}
 		c, cancel := ctx(r, 30*time.Second)
 		defer cancel()
+		if req.Generation != "" {
+			return ok(s.A.RestoreGuardVersion(c, r.PathValue("id"), req.Path, req.Generation))
+		}
 		return ok(s.A.RestoreVersion(c, r.PathValue("id"), req.Path, req.VersionTime))
 	})
 	h("GET /api/spaces/{id}/conflicts", func(r *http.Request) (any, error) { return s.A.Conflicts(r.PathValue("id")) })
@@ -351,6 +355,8 @@ func (s *Server) Handler() http.Handler {
 		}
 		return ok(s.A.ResolveApproval(r.PathValue("id"), req.Approve, req.GrantManage))
 	})
+
+	s.guardRoutes(h, ctx) // agent guard, checkpoints, verify (guard.go)
 
 	sub, _ := fs.Sub(dist, "dist")
 	files := http.FileServer(http.FS(sub))

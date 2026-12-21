@@ -71,6 +71,14 @@ type SpaceStatus struct {
 	NeedBytes   int64   `json:"needBytes"`
 	GlobalFiles int64   `json:"globalFiles"`
 	Errors      int     `json:"errors"`
+	// Content digest of the space on that computer (see internal/manifest:
+	// a hash over paths, sizes and file hashes, never names in clear) and
+	// when it was computed. Relayed to the account's other computers so an
+	// agent can verify they have exactly the same content. Older clients
+	// leave these empty; older hubs drop them.
+	Digest      string    `json:"digest,omitempty"`
+	DigestAt    time.Time `json:"digestAt,omitzero"`
+	DigestFiles int64     `json:"digestFiles,omitempty"`
 }
 
 type Device struct {

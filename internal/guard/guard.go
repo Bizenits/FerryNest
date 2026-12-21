@@ -158,13 +158,23 @@ func New(dir string, cfg Config, sc Scanner, hooks Hooks) (*Guard, error) {
 	g := &Guard{cfg: cfg, store: st, sc: sc, hooks: hooks, kick: make(chan struct{}, 1),
 		matcher: manifest.NewMatcher(cfg.Ignore), cur: manifest.Manifest{}, scanSubs: map[string]bool{}}
 	gens := st.Generations()
+	// The space moved to another folder that may hold other files: start
+	// from a fresh baseline instead of treating the difference as edits.
+	rootFile := filepath.Join(dir, "root")
+	if b, err := os.ReadFile(rootFile); err != nil || string(b) != cfg.Root {
+		_ = os.WriteFile(rootFile, []byte(cfg.Root), 0o600)
+		if err == nil {
+			gens = nil
+			_ = os.Remove(filepath.Join(dir, "hold.json"))
+		}
+	}
 	if len(gens) > 0 {
 		last := gens[len(gens)-1]
 		if m, err := st.Manifest(last.ID); err == nil {
 			g.cur, g.curGen, g.lastChange = m, last.ID, last.Time
 		}
 	}
-	g.countGens(gens)
+	g.countGens(st.Generations())
 	for _, e := range g.cur.Sorted() {
 		if e.IsFile() && e.SHA256 == "" {
 			g.unprotected = append(g.unprotected, e.Path)

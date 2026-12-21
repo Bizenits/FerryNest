@@ -570,6 +570,9 @@ func (a *Agent) Scan(ctx context.Context, id string) error {
 	if sp == nil || st == nil {
 		return uerr("空间未在本机同步")
 	}
+	if guarded, err := a.guardScan(ctx, sp.FolderID); guarded {
+		return err // the guard keeps a copy first, then lets the engine scan
+	}
 	return st.Scan(ctx, sp.FolderID)
 }
 
