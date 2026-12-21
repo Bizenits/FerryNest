@@ -27,6 +27,7 @@ export interface Space {
   members: Member[]; createdAt: string; joining: boolean; legacyPath?: string
   rate: number; eta: number; diskFree: number; diskTotal: number; conflicts: number; moving: boolean; moveError?: string
   guard?: GuardView
+  fleet?: SpaceFleet
 }
 /** agent guard of a space on this computer (internal/agent/guard.go) */
 export interface GuardView {
@@ -44,6 +45,7 @@ export interface Device {
   id: string; deviceId: string; name: string; platform: string; isMe: boolean; online: boolean; lastSeen: string
   connected: boolean; connection: string; address: string; version: string; autoJoin: boolean; spaces: number
   spaceIds: string[]; invited: string[]; upRate: number; downRate: number; paths: PathInfo[]; pathLabel?: string; latencyMs: number
+  agent?: AgentScope
 }
 export interface HealthItem { id: string; level: 'ok' | 'info' | 'warn' | 'error'; title: string; detail?: string; route?: string }
 export interface NetInterface { name: string; kind: string; label: string; addrs: string[] }
@@ -51,7 +53,7 @@ export interface AppState {
   app: { version: string; engineVersion: string; mode: 'gui' | 'headless'; platform: string; os: string; lang: string; mac?: { applicable: boolean; quarantined: boolean; signatureOk: boolean; detail?: string } }
   connected: boolean; revoked: boolean
   account: { hubUrl: string; hubName: string; username: string; isAdmin: boolean }
-  me: { rowId: string; deviceId: string; name: string; autoJoin: boolean }
+  me: { rowId: string; deviceId: string; name: string; autoJoin: boolean; agent?: AgentScope }
   hubOnline: boolean; hubError?: string
   engine: { running: boolean; error?: string }
   configError?: string
@@ -74,3 +76,8 @@ export interface Approval {
   // kind 'brake': deletions held by the agent guard
   folderId?: string; space?: string; count?: number; total?: number; sample?: string[]
 }
+
+// fleet: agent devices, write leases, held incoming changes
+export interface AgentScope { label?: string; spaces: string[]; mode: string; expiresAt: string }
+export interface Lease { deviceId: string; deviceName: string; holder: string; reason?: string; acquiredAt: string; expiresAt: string }
+export interface SpaceFleet { lease?: Lease; leaseMine: boolean; holdUntil?: string; effectiveMode?: string; heldPaused?: boolean }

@@ -360,6 +360,7 @@ func (s *Server) Handler() http.Handler {
 	})
 
 	s.guardRoutes(h, ctx) // agent guard, checkpoints, verify (guard.go)
+	s.fleetRoutes(h)
 
 	sub, _ := fs.Sub(dist, "dist")
 	files := http.FileServer(http.FS(sub))

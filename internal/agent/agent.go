@@ -130,6 +130,7 @@ type Agent struct {
 	statusKick chan struct{}
 
 	guards *guardManager // agent guard and content digests (guard.go)
+	fleet  fleetState    // holds and lease timers (fleet.go)
 }
 
 func New(version, dir string, shell Shell) (*Agent, error) {

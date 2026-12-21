@@ -242,6 +242,8 @@ type SpaceSummary struct {
 	SyncedOn    []string `json:"syncedOn" jsonschema:"computers that sync this space"`
 	Guarded     bool     `json:"guarded" jsonschema:"FerryNest's agent guard keeps copies of changed files (checkpoints) on this computer"`
 	DeletesHeld int      `json:"deletesHeldForUser,omitempty" jsonschema:"deletions held by the delete brake until the user decides in FerryNest; agents cannot release them"`
+	// write lease / held incoming changes (tools_fleet.go)
+	Fleet *FleetOut `json:"fleet,omitempty"`
 }
 
 func summarize(sp *agent.SpaceView) SpaceSummary {
@@ -258,6 +260,7 @@ func summarize(sp *agent.SpaceView) SpaceSummary {
 			out.DeletesHeld = g.HoldCount
 		}
 	}
+	out.Fleet = fleetOf(sp)
 	return out
 }
 
@@ -872,6 +875,7 @@ func NewServer(b *Bridge) *mcp.Server {
 		})
 
 	b.registerGuardTools(s) // checkpoints and verify_sync (tools_guard.go)
+	registerFleetTools(s, b)
 	return s
 }
 

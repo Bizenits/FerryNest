@@ -19,7 +19,7 @@ pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done; wait 2>/dev/null || true; }
 trap cleanup EXIT
 
-fail() { echo "❌ $*"; echo "--- hub log"; tail -20 "$T/hub.log"; for c in A B; do echo "--- $c log"; tail -30 "$T/$c.log"; done; exit 1; }
+fail() { echo "❌ $*"; echo "--- hub log"; tail -20 "$T/hub.log"; for c in A B C; do echo "--- $c log"; tail -30 "$T/$c.log"; done; exit 1; }
 pass() { echo "✅ $*"; }
 
 "$BIN/ferrynest-hub" --data "$T/hub" --http 127.0.0.1:$HUB_HTTP --disco 127.0.0.1:28443 --relay 127.0.0.1:32067 --stun 127.0.0.1:33478 >"$T/hub.log" 2>&1 &
@@ -121,5 +121,43 @@ pass "B 弹出配对确认，用户点击“允许”"
 wait "$jpid" || { cat "$T/join.out"; fail "智能体配对失败"; }
 cat "$T/join.out"
 wait_for "B 重新加入后自动恢复同步空间" 60 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"connected\":true'"
+
+# 10. agent device: scoped link, unattended `ferrynest join` (no dialog)
+full=$(api A POST /api/link | sed -E 's/.*"url":"([^"]+)".*/\1/')
+mkdir -p "$T/D-home"
+set +e
+HOME="$T/D-home" FERRYNEST_LISTEN_PORT=32003 timeout 90 "$BIN/ferrynest" join "$full" --config-dir "$T/D" --port 28388 --exit >"$T/D.out" 2>&1
+code=$?
+set -e
+[ "$code" = 2 ] || { cat "$T/D.out"; fail "普通连接链接应被 ferrynest join 拒绝（退出码 $code）"; }
+grep -q -- "--allow-full-account" "$T/D.out" || fail "拒绝时应提示 --allow-full-account"
+pass "ferrynest join 拒绝普通（整个账号）的连接链接"
+alink=$(api A POST /api/agent-links "{\"spaces\":[\"$sid\"],\"mode\":\"receiveonly\",\"ttl\":\"1h\",\"label\":\"e2e\"}" | sed -E 's/.*"url":"([^"]+)".*/\1/')
+echo "   智能体设备链接: $alink"
+mkdir -p "$T/C-home"
+HOME="$T/C-home" FERRYNEST_LISTEN_PORT=32002 "$BIN/ferrynest" join "$alink" --root "$T/C-root" --name runner --config-dir "$T/C" --port 28387 >"$T/C.out" 2>"$T/C.log" &
+pids+=($!)
+wait_for "智能体设备 C 无人值守加入并收到文件" 120 grep -q "edit from B" "$T/C-root/demo/src/b.txt"
+grep -q "agent device: receiveonly" "$T/C.out" || { cat "$T/C.out"; fail "ferrynest join 应打印加入的范围"; }
+[ -e "$T/C-root/agent-notes" ] && fail "智能体设备不应收到范围外的空间"
+api A GET /api/state | grep -q '"agent":{' || fail "A 的设备列表应标出智能体设备"
+pass "智能体设备只同步链接里的空间，设备列表显示到期时间"
+
+# 11. write lease: while A holds it, B syncs the space receive-only
+r=$(api A POST "/api/spaces/$sid/lease" '{"minutes":5,"reason":"e2e"}'); echo "$r" | grep -q '"expiresAt"' || fail "A 取得租约失败: $r"
+wait_for "B 在 A 持有租约期间变为仅接收" 30 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"effectiveMode\":\"receiveonly\"'"
+r=$(api B POST "/api/spaces/$sid/lease" '{"minutes":5}'); echo "$r" | grep -q '"error"' || fail "B 不应取得被占用的租约: $r"
+api A DELETE "/api/spaces/$sid/lease" >/dev/null
+wait_for "A 释放租约后 B 恢复双向" 30 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"effectiveMode\":\"sendreceive\"'"
+
+# 12. hold incoming on A: B's edit waits until A releases
+api A POST "/api/spaces/$sid/hold" '{"minutes":5}' | grep -q '"until"' || fail "A 暂缓接收失败"
+sleep 3
+echo "while held" > "$BP/src/held.txt"
+sleep 15
+[ -e "$P/src/held.txt" ] && fail "暂缓期间 A 不应收到 B 的改动"
+pass "暂缓接收期间远程改动不落地"
+api A DELETE "/api/spaces/$sid/hold" >/dev/null
+wait_for "解除暂缓后 A 收到 B 的改动" 60 grep -q "while held" "$P/src/held.txt"
 
 echo "🎉 全部通过"

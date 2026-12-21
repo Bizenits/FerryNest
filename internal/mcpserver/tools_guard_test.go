@@ -78,7 +78,10 @@ func TestGuardToolsListed(t *testing.T) {
 				t.Error("restore_checkpoint must be marked destructive")
 			}
 		}
-		if strings.Contains(tl.Name, "hold") || strings.Contains(tl.Name, "brake") || tl.Name == "delete_checkpoint" {
+		// hold_incoming / release_incoming (fleet) pause the agent's own
+		// incoming changes; what must never exist is a tool that releases
+		// deletions held by the delete brake
+		if (strings.Contains(tl.Name, "hold") && tl.Name != "hold_incoming") || strings.Contains(tl.Name, "brake") || tl.Name == "delete_checkpoint" {
 			t.Errorf("agents must not be able to release holds or delete checkpoints: %s", tl.Name)
 		}
 	}

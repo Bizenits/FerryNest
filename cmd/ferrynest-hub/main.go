@@ -95,6 +95,7 @@ func main() {
 
 	stop := make(chan struct{})
 	go store.FlushLoop(stop)
+	go srv.FleetLoop(stop)
 	discoCache := filepath.Join(*dataDir, "discovery-cache.json")
 	srv.Disco.Load(discoCache)
 	go srv.Disco.Expire(stop, discoCache)
