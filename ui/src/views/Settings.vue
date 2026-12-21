@@ -4,6 +4,7 @@ import { api } from '../api'
 import { store, act, copyText, go } from '../store'
 import { t, languages } from '../i18n'
 import Icon from '../components/Icon.vue'
+import AgentClients from '../components/AgentClients.vue'
 
 const s = computed(() => store.state!)
 const deviceName = ref(s.value.me.name)
@@ -85,6 +86,7 @@ const mac = computed(() => s.value.app.mac)
         <b>{{ l.t }}</b><span class="small muted">{{ l.d }}</span>
       </div>
     </div>
+    <AgentClients />
     <div class="mcpcfg" v-if="mcp">
       <div class="small muted">{{ t('接入配置：复制到你的智能体工具中即可（只需一次）') }}</div>
       <div class="small muted">{{ t('Claude Code（终端执行）') }}</div>

@@ -20,7 +20,7 @@ const label = (a: any) => t(a.dir === 'agent' ? '智能体操作' : a.action ===
       <div class="ic" :class="a.dir"><Icon :name="a.dir === 'agent' ? 'settings' : a.dir === 'up' ? 'up' : 'down'" :size="16" /></div>
       <div class="grow">
         <div class="mono ellipsis">{{ a.path }}</div>
-        <div class="small muted">{{ a.dir === 'agent' ? label(a) : (a.space || a.folderId) + ' · ' + label(a) }}<span v-if="a.error" style="color:var(--danger)"> · {{ t('失败：{err}', { err: a.error }) }}</span></div>
+        <div class="small muted">{{ a.dir === 'agent' ? (a.agent ? a.agent + ' · ' : '') + (a.space ? a.space + ' · ' : '') + label(a) : (a.space || a.folderId) + ' · ' + label(a) }}<span v-if="a.error" style="color:var(--danger)"> · {{ t('失败：{err}', { err: a.error }) }}</span></div>
       </div>
       <span class="small muted">{{ time(a.time) }}</span>
     </div>
