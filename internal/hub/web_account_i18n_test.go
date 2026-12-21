@@ -1,6 +1,8 @@
 package hub
 
 import (
+	"io"
+	"net/http"
 	"regexp"
 	"strings"
 	"testing"
@@ -45,5 +47,20 @@ func TestAccountScriptTranslated(t *testing.T) {
 				t.Errorf("%s missing translation for %q", lang, m[1])
 			}
 		}
+	}
+}
+
+// The account script is served next to the page, as JavaScript.
+func TestAccountScriptServed(t *testing.T) {
+	_, ts := testServer(t)
+	resp, err := http.Get(ts.URL + "/assets/account.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/javascript") ||
+		!strings.Contains(string(b), "function pageConsent") {
+		t.Fatalf("account.js: %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 }
