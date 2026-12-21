@@ -235,3 +235,28 @@ FerryNest 有两套 HTTP API：
 - 设备新增 `spaceIds`、`invited`、`upRate`、`downRate`、`paths`、`pathLabel`、`latencyMs`。
 
 这些新接口不对 AI 智能体开放（控制端点使用白名单）。
+
+## 四、智能体防护与内容校验
+
+### 客户端本地 API
+
+| 方法 | 路径 | 说明 | 智能体档位 |
+|---|---|---|---|
+| GET | `/api/spaces/{id}/checkpoints[?all=1]` | 检查点列表（新的在前）`[{id, time, label?, origin, files, bytes, added, modified, deleted, unprotected, checkpoint}]`；`all=1` 时包含每次改动的自动记录 | 只读 |
+| POST | `/api/spaces/{id}/checkpoints` | `{label?, agent?}` 记录当前状态；`agent` 为发起的智能体名称（来源记为 `agent:<名称>`，否则为 `user`） | 可管理 |
+| GET | `/api/spaces/{id}/checkpoints/{cp}/diff` | `{checkpoint, added, modified, deleted}`（`cp` 为 id、唯一前缀或名称） | 只读 |
+| POST | `/api/spaces/{id}/checkpoints/{cp}/restore` | `{paths?, removeNew?}` → `{generation, beforeRestore, restored, removed, skipped:[{path, reason}]}`；`reason`：`not-stored`（超过大小上限）、`current-not-stored`、`type-conflict`、`error` | 可管理 |
+| DELETE | `/api/spaces/{id}/checkpoints/{cp}` | 删除命名检查点 | 仅界面 |
+| PATCH | `/api/spaces/{id}/guard` | `{enabled?, brake?: {files, percent, min}}` 开关防护、调整删除保护阈值 | 仅界面 |
+| POST | `/api/spaces/{id}/guard/hold` | `{choice: "sync"\|"restore"}` 处理被暂停的删除 | 仅界面 |
+| GET | `/api/spaces/{id}/verify` | 请求重新计算本机摘要，返回 `{space, lastLocalChange, held, heldCount?, local: DigestView, peers: [DigestView]}`；`DigestView = {device, thisDevice, online, state, digest?, computedAt?, files}` | 只读 |
+
+其它变化：
+
+- `GET /api/state` 中的空间新增 `guard`：`{enabled, active, failed?, ready, held, holdSince?, holdCount?, holdTotal?, holdSample?, storageBytes, quota, maxFileSize, files, unprotected, unprotectedSample?, generations, checkpoints, lastPoll, lastChange, error?, brake}`。
+- `approvals` 中新增 `kind: "brake"` 的请求：`{folderId, space, count, total, sample}`，`expiresAt` 为零值（一直等到用户回答）。`POST /api/approvals/{id}` 的 `approve: true` 表示同步这些删除，`false` 表示恢复这些文件。
+- `GET /api/spaces/{id}/versions` 的版本新增 `source`（`syncthing` / `guard`）和 `generation`；`POST /api/spaces/{id}/restore` 可以传 `{path, generation}` 恢复防护保存的版本。
+
+### Hub
+
+心跳 `status.spaces[folderId]` 新增可选字段 `digest`（64 位小写十六进制）、`digestAt`、`digestFiles`。Hub 保留每台设备每个空间最新的有效摘要：后续心跳不带摘要时沿用旧值，格式不正确的值直接丢弃。这些字段随 `GET /state` 中的设备状态转给同账号的其它设备。旧客户端不发送、旧 Hub 不保存，均不影响其它字段。
