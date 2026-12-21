@@ -128,6 +128,8 @@ type Agent struct {
 
 	kick       chan struct{}
 	statusKick chan struct{}
+
+	guards *guardManager // agent guard and content digests (guard.go)
 }
 
 func New(version, dir string, shell Shell) (*Agent, error) {
@@ -145,7 +147,7 @@ func New(version, dir string, shell Shell) (*Agent, error) {
 		peerRate: map[string][2]int64{}, peerBytes: map[string][2]int64{}, folderRate: map[string]float64{},
 		lastNeed: map[string]needSample{}, disk: map[string][2]uint64{}, conflicts: map[string]int{},
 		remoteNeed: map[string]map[string]int64{}, moving: map[string]string{}, recreate: map[string]bool{},
-		kick: make(chan struct{}, 1), statusKick: make(chan struct{}, 1)}
+		kick: make(chan struct{}, 1), statusKick: make(chan struct{}, 1), guards: newGuardManager()}
 	cfg, err := loadConfig(a.cfgPath)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
@@ -246,6 +248,7 @@ func (a *Agent) Start(ctx context.Context) error {
 		a.mu.Unlock()
 	}()
 	go a.slowStatusLoop(ctx)
+	go a.digestLoop(ctx)
 	a.mu.Lock()
 	if a.cfg.LANHost {
 		if err := a.startLANHostLocked(); err != nil {
@@ -453,6 +456,7 @@ func (a *Agent) heartbeatLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		case <-a.guards.hbKick: // a new content digest
 		}
 	}
 }
@@ -640,8 +644,10 @@ func (a *Agent) deviceStatus() hub.DeviceStatus {
 	for id, fs := range a.folderStatus {
 		ls := a.cfg.Spaces[id]
 		state, prog := folderState(ls, fs, true, true)
-		ds.Spaces[id] = hub.SpaceStatus{State: state, Completion: prog, GlobalBytes: fs.GlobalBytes,
+		ss := hub.SpaceStatus{State: state, Completion: prog, GlobalBytes: fs.GlobalBytes,
 			NeedBytes: fs.NeedBytes, GlobalFiles: fs.GlobalFiles, Errors: fs.PullErrors + fs.Errors}
+		a.digestStatusLocked(id, &ss)
+		ds.Spaces[id] = ss
 	}
 	for id, c := range a.conns.Connections {
 		if c.Connected {

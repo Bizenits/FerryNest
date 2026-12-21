@@ -308,3 +308,27 @@ func (c *Client) DiscoveryCache(ctx context.Context) (map[string][]string, error
 	}
 	return out, nil
 }
+
+// ScanSubs scans only the given paths of a folder (nil: the whole folder).
+func (c *Client) ScanSubs(ctx context.Context, folder string, subs []string) error {
+	q := "/rest/db/scan?folder=" + url.QueryEscape(folder)
+	for _, s := range subs {
+		q += "&sub=" + url.QueryEscape(s)
+	}
+	return c.Do(ctx, "POST", q, nil, nil)
+}
+
+// FileDeleted reports whether the engine's local index records path as
+// deleted. Paths the index does not know report false.
+func (c *Client) FileDeleted(ctx context.Context, folder, path string) (bool, error) {
+	var v struct {
+		Local struct {
+			Deleted bool `json:"deleted"`
+		} `json:"local"`
+	}
+	err := c.Do(ctx, "GET", "/rest/db/file?folder="+url.QueryEscape(folder)+"&file="+url.QueryEscape(path), nil, &v)
+	if e, ok := err.(*Error); ok && e.Status == 404 {
+		return false, nil
+	}
+	return v.Local.Deleted, err
+}

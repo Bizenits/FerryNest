@@ -116,6 +116,9 @@ Syncthing 引擎
 | `list_conflicts` | 冲突文件及两边的版本信息 | 协助用户处理冲突 |
 | `locate_path` | 给一个本地路径，返回它属于哪个空间、在其它设备上是否已同步 | 智能体写完文件后自查 |
 | `changes_since` | 参数 `space`、可选 `cursor`、`limit`。返回其它电脑在游标之后改动的文件（从旧到新）和新游标；第一次调用不带游标，返回最近的改动。动态只保存在内存中（每个空间最近 100 条），游标早于动态范围或 FerryNest 重启过时返回 `mayHaveMissed: true` | “我上次之后，另一台电脑改了什么？” |
+| `list_checkpoints` | 某空间的检查点（可选 `all` 列出每次改动的自动记录），以及防护的副本占用、无法保护的大文件 | “有哪些可以回退的点？” |
+| `diff_checkpoint` | 某个检查点之后新增、修改、删除了哪些文件（每类最多列 200 个，附总数） | 回退前先确认影响范围 |
+| `verify_sync` | 比较本机与其它电脑上该空间的内容摘要，等待新鲜结果，逐台报告 `match` / `mismatch` / `pending` / `notComputed` / `offline` | “GPU 机器上的代码和我这里完全一样吗？” |
 
 **等待**（智能体工作流的关键能力）
 
@@ -137,6 +140,8 @@ Syncthing 引擎
 | `resolve_conflict` | 参数 `keep`：`original` / `conflict` / `both`；被替换的版本进入历史版本 | 非破坏（可撤销） |
 | `create_connection_link` | 生成“添加电脑”链接 | 非破坏 |
 | `migrate_from_syncthing` | 把本机 Syncthing 的文件夹原地迁移为空间（同时暂停旧 Syncthing 中的对应文件夹） | 非破坏 |
+| `create_checkpoint` | 参数：`space`、可选 `label`。在大改动前记录空间当前状态（来源记为 `agent:<客户端名>`），保留 30 天 | 非破坏 |
+| `restore_checkpoint` | 参数：`space`、`checkpoint`（id 或名称）、可选 `paths`、`removeNew`（默认 false）。先记录“恢复前”检查点，再原子写回文件；`removeNew` 移走的新文件保存在“恢复前”检查点中 | 破坏性（可撤销） |
 
 **配对**
 
@@ -144,7 +149,9 @@ Syncthing 引擎
 |---|---|
 | `join_with_link` | 用连接链接把**本机**加入用户账号。每次都需要用户在弹窗中点「允许」，无论当前是什么权限档位；只支持“添加电脑”链接，并且本机必须还没有连接其它服务器 |
 
-**刻意不提供**：删除空间、移除设备、断开本机、修改账号与服务器设置、切换服务器。这些操作影响范围大，只能由用户在界面里亲手完成。
+**刻意不提供**：删除空间、移除设备、断开本机、修改账号与服务器设置、切换服务器，以及放行被删除保护暂停的删除、修改防护设置、删除检查点。这些操作影响范围大，只能由用户在界面里亲手完成。
+
+`list_versions` 返回的每个版本带 `source`：`syncthing`（被其它电脑的改动替换）或 `guard`（智能体防护在本机改动前保存，带 `generation`）；`restore_version` 可以传 `generation` 恢复后者，不传时恢复最新的版本。`sync_status`、`list_spaces` 中的空间带 `guarded` 和 `deletesHeldForUser`；有删除被暂停时，`wait_for_sync` 立即返回并说明需要用户决定，不会空等到超时。
 
 ### 3.3 资源与提示词（已实现）
 
@@ -171,10 +178,25 @@ Syncthing 引擎
 2. 控制令牌只存在于用户自己可读的文件中，端点只监听回环地址，并校验 Host 头。
 3. 路径校验与界面操作完全一致；`create_space` 不能用于系统目录、用户主目录或 FerryNest 自身的数据目录。
 4. 每次管理类调用都写入文件动态，标记为“由智能体执行”，界面中可以看到；同时发送桌面通知（可关闭）。
-5. 没有任何工具会删除文件。可能覆盖内容的操作（恢复版本、处理冲突）都会先把当前文件存入历史版本，可以撤销。
+5. 没有任何工具会直接删除文件。可能覆盖内容的操作（恢复版本、处理冲突、恢复检查点）都会先保存当前文件，可以撤销；`restore_checkpoint` 的 `removeNew` 移走的文件保存在“恢复前”检查点中。
 6. 限流：管理类工具每分钟最多 30 次，防止智能体陷入死循环。
 
-### 3.5 用户如何接入（目标体验）
+### 3.5 智能体防护
+
+**问题**：同步引擎（Syncthing）的历史版本只保存“被其它电脑的改动替换”的文件。智能体在本机覆盖、删除文件时，本机没有旧版本；一次误删会在几秒内传播到所有电脑。
+
+**做法**（`internal/guard`、`internal/manifest`、`internal/agent/guard.go`）：
+
+1. 智能体权限不是“关闭”时，每个空间默认开启防护（可在空间的「检查点」页逐个关闭）。开启后，FerryNest 关闭该文件夹在引擎中的文件监控和定时扫描（`fsWatcherEnabled=false`、`rescanIntervalS=0`），改为自己轮询：只看大小和修改时间，间隔 max(5 秒, 2×上次遍历耗时)。
+2. 发现改动后，先把改动文件的内容存入本机的内容寻址仓库 `<配置目录>/guard/<folderID>/`，记录一个“代”（时间、来源 `auto` / `agent:<名称>` / `user` / `before-restore` / `brake`），然后才让引擎扫描这些路径。
+3. **删除保护**：一批删除达到 50 个文件，或达到空间文件数的 25%（且至少 10 个）时，不让引擎扫描，整个空间暂停向外同步，并在动态、通知和弹窗中请用户选择“同步这些删除”或“恢复这些文件”。阈值可在界面调整。智能体无法放行；`sync_status`、`wait_for_sync`、`verify_sync` 都会报告暂停的删除。仅下载模式的空间不启用删除保护（本机删除本来就不会传出去）。
+4. **限制**：超过 64 MB 的文件只跟踪不保存（界面和 `list_checkpoints` 中列为“无法保护”）；每个空间最多占用 5 GB；自动记录保留 7 天（最多 300 个），命名检查点保留 30 天；超出后自动清理。
+5. **兜底**：防护循环出错或停止时，立即把监控交还引擎（重新开启文件监控和定时扫描）并补扫一次，同步不会悄悄停止；10 分钟后重试。存在暂停的删除时除外（不能让它们漏出去）。客户端启动时做一次完整遍历。
+6. **检查点**：`create_checkpoint` / `restore_checkpoint` / `diff_checkpoint` / `list_checkpoints`，以及界面中的同名功能。恢复使用临时文件加重命名，逐个原子写回；每次恢复前都会先记录“恢复前”检查点，所以恢复本身也可以撤销。
+
+**内容校验（`verify_sync`）**：每台电脑在空间空闲（扫描完成、无待下载）时计算内容摘要——对排序后的 `路径\0大小\0sha256` 做 sha256（与忽略规则一致，跳过 `.stfolder`、`.stversions` 和引擎临时文件），通过心跳上报 `{digest, digestAt, digestFiles}`，**从不上传文件名**。Hub 为每台设备保留最新摘要（忙碌时的心跳不会清掉它），只转发格式正确的摘要，并随设备状态转给同账号的其它电脑。`verify_sync` 请求本机重新计算，然后等待：本机摘要晚于最近一次本地改动、各台在线电脑都给出晚于该时间的结果（或结果已一致），再逐台给出结论。旧版本的客户端或 Hub 不提供这些字段时，报告为 `notComputed`，JSON 向后兼容。
+
+### 3.6 用户如何接入（目标体验）
 
 设置页提供“一键复制接入配置”。「设置 → 智能体 → 添加智能体」会生成令牌，并给出 Claude Code、Claude Desktop、Cursor、Codex 的现成配置（令牌只显示一次）：
 
@@ -229,7 +251,7 @@ env = { FERRYNEST_AGENT_TOKEN = "fna_…" }
 |---|---|
 | 控制端点：权限档位、白名单、每分钟 30 次写操作限流、审计 | `internal/control` |
 | 按智能体授权：身份解析、空间范围、端点分类、响应过滤 | `internal/control/grants.go`、`internal/agent/agentclients.go` |
-| MCP 服务器：24 个工具、自动启动 FerryNest | `internal/mcpserver`，入口 `cmd/ferrynest/mcp.go` |
+| MCP 服务器：工具、自动启动 FerryNest；智能体防护的工具在 `tools_guard.go` | `internal/mcpserver`，入口 `cmd/ferrynest/mcp.go` |
 | 身份请求头、资源与订阅、提示词、`changes_since` | `internal/mcpserver/identity.go`、`resources.go`、`prompts.go`、`changes.go` |
 | 设置页「智能体」列表、添加智能体、授权弹窗的范围选择 | `ui/src/components/AgentClients.vue`、`ApprovalDialog.vue` |
 | 接入配置生成（`GET /api/mcp`） | `internal/api` |

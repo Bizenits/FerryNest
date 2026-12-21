@@ -31,7 +31,14 @@ type Approval struct {
 	Scope     string    `json:"scope,omitempty"`   // preselected scope
 	Narrows   bool      `json:"narrows,omitempty"` // a single-space scope would narrow current all-spaces access
 	CreatedAt time.Time `json:"createdAt"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	ExpiresAt time.Time `json:"expiresAt"` // zero: waits until answered (brake)
+
+	// kind "brake": deletions held by the agent guard (see guard.go)
+	FolderID string   `json:"folderId,omitempty"`
+	Space    string   `json:"space,omitempty"`
+	Count    int      `json:"count,omitempty"`
+	Total    int      `json:"total,omitempty"`
+	Sample   []string `json:"sample,omitempty"`
 
 	once   sync.Once
 	done   chan struct{}
@@ -125,6 +132,9 @@ func (a *Agent) ResolveApprovalChoice(id string, approve, grantManage bool, leve
 	if ap == nil {
 		return uerr("该请求已过期")
 	}
+	if ap.Kind == "brake" { // approve: sync the deletions; deny: restore the files
+		return a.resolveBrake(ap, approve)
+	}
 	res := approvalResult{OK: approve, GrantManage: grantManage, Level: ap.Level, Scope: ScopeAll}
 	if approve && ap.AgentID != "" {
 		a.mu.Lock()
@@ -169,7 +179,8 @@ func (a *Agent) pendingApprovalsLocked() []Approval {
 	for _, p := range a.approvals {
 		out = append(out, Approval{ID: p.ID, Kind: p.Kind, Level: p.Level, Reason: p.Reason, HubURL: p.HubURL,
 			HubName: p.HubName, Username: p.Username, AgentID: p.AgentID, AgentName: p.AgentName, SpaceID: p.SpaceID,
-			SpaceName: p.SpaceName, Scopes: p.Scopes, Scope: p.Scope, Narrows: p.Narrows, CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt})
+			SpaceName: p.SpaceName, Scopes: p.Scopes, Scope: p.Scope, Narrows: p.Narrows, CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt,
+			FolderID: p.FolderID, Space: p.Space, Count: p.Count, Total: p.Total, Sample: p.Sample})
 	}
 	return out
 }

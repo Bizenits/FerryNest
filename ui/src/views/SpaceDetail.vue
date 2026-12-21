@@ -6,6 +6,7 @@ import { bytes, num, stateLabel, modeLabel, modeDesc, time, ago, shortPath, conn
 import Icon from '../components/Icon.vue'
 import JoinDialog from '../components/JoinDialog.vue'
 import RelocateDialog from '../components/RelocateDialog.vue'
+import SpaceGuard from '../components/SpaceGuard.vue'
 import { t } from '../i18n'
 
 const props = defineProps<{ id: string }>()
@@ -43,8 +44,8 @@ async function loadTab() {
 }
 const filteredVersions = computed(() => (versions.value || []).filter(v => !vq.value || v.path.toLowerCase().includes(vq.value.toLowerCase())).slice(0, 300))
 
-async function restore(path: string, vt: string) {
-  await act(() => api('POST', `/spaces/${props.id}/restore`, { path, versionTime: vt }), t('已恢复，当前文件已存入历史版本'))
+async function restore(path: string, vt: string, generation?: string) {
+  await act(() => api('POST', `/spaces/${props.id}/restore`, { path, versionTime: vt, generation }), t('已恢复，当前文件已存入历史版本'))
   loadTab()
 }
 async function resolve(path: string, keep: string) {
@@ -112,6 +113,7 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
       <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">{{ t('同步到哪些电脑') }}</button>
       <button v-if="here" :class="{ on: tab === 'activity' }" @click="tab = 'activity'">{{ t('动态') }}</button>
       <button v-if="here" :class="{ on: tab === 'history' }" @click="tab = 'history'">{{ t('历史版本') }}</button>
+      <button v-if="here" :class="{ on: tab === 'guard' }" @click="tab = 'guard'">{{ t('检查点') }}<span v-if="sp.guard?.held" class="cnt">!</span></button>
       <button v-if="here" :class="{ on: tab === 'conflicts' }" @click="tab = 'conflicts'">{{ t('冲突') }}<span v-if="sp.conflicts" class="cnt">{{ sp.conflicts }}</span></button>
       <button :class="{ on: tab === 'settings' }" @click="tab = 'settings'">{{ t('设置') }}</button>
     </div>
@@ -164,15 +166,17 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
             <span class="small muted">{{ t('{n} 个版本 · {when}', { n: v.versions.length, when: ago(v.latest) }) }}</span>
           </div>
           <div v-if="vOpen === v.path" class="versions">
-            <div v-for="x in v.versions" :key="x.versionTime" class="between vrow">
-              <span class="small">{{ t('{when} 被替换 · {size}', { when: time(x.versionTime), size: bytes(x.size) }) }}</span>
-              <button class="btn sm" @click="restore(v.path, x.versionTime)">{{ t('恢复这个版本') }}</button>
+            <div v-for="x in v.versions" :key="x.versionTime + (x.generation || '')" class="between vrow">
+              <span class="small">{{ x.source === 'guard' ? t('{when} 本机改动前保存 · {size}', { when: time(x.versionTime), size: bytes(x.size) }) : t('{when} 被替换 · {size}', { when: time(x.versionTime), size: bytes(x.size) }) }}</span>
+              <button class="btn sm" @click="restore(v.path, x.versionTime, x.generation)">{{ t('恢复这个版本') }}</button>
             </div>
           </div>
         </template>
         <div v-if="versions && !versions.length" class="empty">{{ t('还没有历史版本。') }}<br /><span class="small">{{ t('其它电脑修改或删除文件时，旧版本会保存在这里 {n} 天。', { n: sp.versioningDays }) }}</span></div>
       </div>
     </div>
+
+    <SpaceGuard v-if="tab === 'guard'" :space="sp" />
 
     <!-- conflicts -->
     <div v-if="tab === 'conflicts'" class="card list">

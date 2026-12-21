@@ -34,7 +34,10 @@ To read or write file contents, use the local path from list_spaces/locate_path 
 file tools: FerryNest syncs whatever is on disk. Tools never delete files. If a tool reports that
 FerryNest asks the user to approve the first use and any management action with one click in its window;
 if a tool reports the user declined, tell the user instead of retrying. To add a NEW computer to the user's
-account, use join_with_link with a link from create_connection_link (run on an already connected computer).`
+account, use join_with_link with a link from create_connection_link (run on an already connected computer).
+Before risky bulk edits in a space, call create_checkpoint; restore_checkpoint undoes them. FerryNest holds mass
+deletions until the user confirms them (deletesHeldForUser); agents cannot release them, so tell the user.
+verify_sync checks that the other computers have exactly the same content.`
 
 // Bridge talks to the running FerryNest client.
 type Bridge struct {
@@ -237,6 +240,8 @@ type SpaceSummary struct {
 	Mode        string   `json:"mode,omitempty" jsonschema:"sendreceive (two-way), sendonly (upload only) or receiveonly (download only)"`
 	Errors      int      `json:"errors"`
 	SyncedOn    []string `json:"syncedOn" jsonschema:"computers that sync this space"`
+	Guarded     bool     `json:"guarded" jsonschema:"FerryNest's agent guard keeps copies of changed files (checkpoints) on this computer"`
+	DeletesHeld int      `json:"deletesHeldForUser,omitempty" jsonschema:"deletions held by the delete brake until the user decides in FerryNest; agents cannot release them"`
 }
 
 func summarize(sp *agent.SpaceView) SpaceSummary {
@@ -245,6 +250,12 @@ func summarize(sp *agent.SpaceView) SpaceSummary {
 	for _, m := range sp.Members {
 		if m.Status == "joined" {
 			out.SyncedOn = append(out.SyncedOn, m.Name)
+		}
+	}
+	if g := sp.Guard; g != nil {
+		out.Guarded = g.Active
+		if g.Held {
+			out.DeletesHeld = g.HoldCount
 		}
 	}
 	return out
@@ -336,6 +347,7 @@ type WaitOut struct {
 	Devices        []MemberOut `json:"devices"`
 	WaitingFor     []string    `json:"waitingFor"`
 	StillSyncing   bool        `json:"stillSyncing,omitempty" jsonschema:"the wait timed out while sync is still going on: call wait_for_sync again"`
+	DeletesHeld    int         `json:"deletesHeldForUser,omitempty"`
 	Message        string      `json:"message"`
 }
 
@@ -409,6 +421,7 @@ type RestoreIn struct {
 	Space       string `json:"space" jsonschema:"space name, id or local path"`
 	Path        string `json:"path" jsonschema:"file path relative to the space, as shown by list_versions"`
 	VersionTime string `json:"versionTime,omitempty" jsonschema:"versionTime from list_versions (default: the most recent version)"`
+	Generation  string `json:"generation,omitempty" jsonschema:"for versions with source=guard: their generation from list_versions"`
 }
 
 type ConflictIn struct {
@@ -571,7 +584,7 @@ func NewServer(b *Bridge) *mcp.Server {
 		})
 
 	mcp.AddTool(s, &mcp.Tool{Name: "list_versions", Annotations: ro("File history"),
-		Description: "Older versions of files in a space that were replaced or deleted by syncing (kept for the space's history period). Newest first. Use restore_version to bring one back."},
+		Description: "Older versions of files in a space, newest first: source=syncthing were replaced or deleted by another computer's change (kept for the space's history period); source=guard were kept on this computer by the agent guard before a local change or deletion. Use restore_version to bring one back."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in VersionsIn) (*mcp.CallToolResult, VersionsOut, error) {
 			st, err := b.state(ctx)
 			if err != nil {
@@ -797,20 +810,27 @@ func NewServer(b *Bridge) *mcp.Server {
 			if err != nil {
 				return nil, OKOut{}, err
 			}
-			vt := in.VersionTime
-			if vt == "" {
+			vt, gen := in.VersionTime, in.Generation
+			if vt == "" && gen == "" {
 				var files []agent.VersionedFile
 				if err := b.call(ctx, "GET", "/api/spaces/"+sp.ID+"/versions", nil, &files, ""); err != nil {
 					return nil, OKOut{}, err
 				}
 				for _, f := range files {
 					if f.Path == in.Path && len(f.Versions) > 0 {
-						vt = f.Versions[0].VersionTime.Format(time.RFC3339Nano)
+						vt, gen = f.Versions[0].VersionTime.Format(time.RFC3339Nano), f.Versions[0].Generation
 					}
 				}
 				if vt == "" {
 					return nil, OKOut{}, fmt.Errorf("no history for %s in space %q; check list_versions", in.Path, sp.Name)
 				}
+			}
+			if gen != "" {
+				if err := b.call(ctx, "POST", "/api/spaces/"+sp.ID+"/restore", map[string]any{"path": in.Path, "generation": gen},
+					nil, act("restore_version", sp.Name, in.Path+" ("+gen+")")); err != nil {
+					return nil, OKOut{}, err
+				}
+				return nil, OKOut{OK: true, Message: "Restored; the file will sync to the other computers."}, nil
 			}
 			t, err := time.Parse(time.RFC3339Nano, vt)
 			if err != nil {
@@ -851,6 +871,7 @@ func NewServer(b *Bridge) *mcp.Server {
 			return nil, LinkOut{URL: fmt.Sprint(r["url"]), ExpiresAt: fmt.Sprint(r["expiresAt"])}, nil
 		})
 
+	b.registerGuardTools(s) // checkpoints and verify_sync (tools_guard.go)
 	return s
 }
 
@@ -1001,6 +1022,13 @@ func (b *Bridge) waitForSync(ctx context.Context, in WaitIn, report func(pct flo
 		localDone := cur.State == "synced"
 		if !localDone {
 			out.WaitingFor = append(out.WaitingFor, "this computer ("+cur.State+")")
+		}
+		if g := cur.Guard; g != nil && g.Held {
+			// only the user can release them: report instead of waiting
+			out.DeletesHeld = g.HoldCount
+			out.WaitingFor = append(out.WaitingFor, fmt.Sprintf("the user (%d deletions held by the delete brake)", g.HoldCount))
+			out.Message = fmt.Sprintf("%d deletions in this space are held by FerryNest's delete brake and will not sync until the user chooses in the FerryNest window to sync or restore them. Agents cannot release them: tell the user.", g.HoldCount)
+			return out, nil
 		}
 		targets := 0
 		for _, m := range members(cur) {

@@ -27,6 +27,8 @@ type fakeClient struct {
 	afterScan func(*agent.AppState)
 	activity  []agent.Activity // newest first, like FerryNest
 	headers   []http.Header    // request headers (not the ping)
+	// extra answers requests before the defaults (tools_guard_test.go)
+	extra func(w http.ResponseWriter, r *http.Request) bool
 }
 
 func (f *fakeClient) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -42,6 +44,9 @@ func (f *fakeClient) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path != "/api/control/ping" {
 		f.headers = append(f.headers, r.Header.Clone())
+	}
+	if f.extra != nil && f.extra(w, r) {
+		return
 	}
 	switch {
 	case r.URL.Path == "/api/activity":

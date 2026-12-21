@@ -16,8 +16,12 @@ import Admin from './views/Admin.vue'
 import CreateSpace from './components/CreateSpace.vue'
 import ApprovalDialog from './components/ApprovalDialog.vue'
 import SetupDialog from './components/SetupDialog.vue'
+import BrakeDialog from './components/BrakeDialog.vue'
 
 const s = computed(() => store.state)
+// agent requests time out, so they come first; held deletions wait (BrakeDialog)
+const ask = computed(() => s.value?.approvals?.find(a => a.kind !== 'brake'))
+const brakes = computed(() => (s.value?.approvals || []).filter(a => a.kind === 'brake'))
 const createPath = ref<string | null>(null)
 const dragging = ref(false)
 
@@ -130,7 +134,8 @@ function onDragOver(e: DragEvent) {
   </div>
 
   <CreateSpace v-if="createPath !== null && s?.connected" :initial-path="createPath" @close="createPath = null" />
-  <ApprovalDialog v-if="s && s.approvals && s.approvals.length" :approval="s.approvals[0]" />
+  <ApprovalDialog v-if="ask" :approval="ask" />
+  <BrakeDialog v-else-if="brakes.length" :approvals="brakes" />
   <SetupDialog v-else-if="s?.connected && s.setupPending" />
 
   <transition name="fade">

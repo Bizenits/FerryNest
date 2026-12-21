@@ -66,6 +66,7 @@ type SpaceView struct {
 	Conflicts      int                    `json:"conflicts"`
 	Moving         bool                   `json:"moving"`
 	MoveError      string                 `json:"moveError,omitempty"`
+	Guard          *GuardView             `json:"guard,omitempty"` // agent guard (guard.go)
 }
 
 type DeviceItem struct {
@@ -288,6 +289,7 @@ func (a *Agent) State() AppState {
 					v.DiskFree, v.DiskTotal = d[0], d[1]
 				}
 				v.Conflicts = a.conflicts[sp.FolderID]
+				v.Guard = a.guardViewLocked(sp.FolderID, ls)
 				if m, ok := a.moving[sp.FolderID]; ok {
 					if m == "moving" {
 						v.Moving = true

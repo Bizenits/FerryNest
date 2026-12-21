@@ -26,6 +26,18 @@ export interface Space {
   engineError?: string; ignore: { templates: string[]; custom: string }; versioningDays: number
   members: Member[]; createdAt: string; joining: boolean; legacyPath?: string
   rate: number; eta: number; diskFree: number; diskTotal: number; conflicts: number; moving: boolean; moveError?: string
+  guard?: GuardView
+}
+/** agent guard of a space on this computer (internal/agent/guard.go) */
+export interface GuardView {
+  enabled: boolean; active: boolean; failed?: string; ready: boolean; held: boolean; holdSince?: string; holdCount?: number
+  holdTotal?: number; holdSample?: string[]; storageBytes: number; quota: number; maxFileSize: number; files: number
+  unprotected: number; unprotectedSample?: string[]; generations: number; checkpoints: number; lastPoll: string
+  lastChange: string; error?: string; brake: { files: number; percent: number; min: number }
+}
+export interface Checkpoint {
+  id: string; time: string; label?: string; origin: string; files: number; bytes: number
+  added: number; modified: number; deleted: number; unprotected: number; checkpoint: boolean
 }
 export interface PathInfo { kind: string; label: string; addr: string; ok: boolean; rttMs: number; error?: string; best: boolean; active: boolean }
 export interface Device {
@@ -54,9 +66,11 @@ export interface AppState {
 }
 export interface Template { id: string; name: string; description: string; patterns: string[] }
 export interface Approval {
-  id: string; kind: 'permission' | 'join'; level?: string; reason?: string
+  id: string; kind: 'permission' | 'join' | 'brake'; level?: string; reason?: string
   hubUrl?: string; hubName?: string; username?: string; createdAt: string; expiresAt: string
   // per-agent grants: who asks, which space, which scopes to offer
   agentId?: string; agentName?: string; spaceId?: string; spaceName?: string
   scopes?: ('space' | 'new' | 'all')[]; scope?: 'space' | 'new' | 'all'; narrows?: boolean
+  // kind 'brake': deletions held by the agent guard
+  folderId?: string; space?: string; count?: number; total?: number; sample?: string[]
 }
