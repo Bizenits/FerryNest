@@ -63,6 +63,14 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 
 func devFlag(name string) bool { return os.Getenv(name) != "" }
 
+// stunStart keeps STUN off unless the server provides STUN servers.
+func stunStart(stun []string) int {
+	if len(stun) == 0 {
+		return 0
+	}
+	return 180 // Syncthing's default
+}
+
 func (a *Agent) networkOptions(n *hub.NetworkView, localNets []string) stclient.Obj {
 	a.mu.Lock()
 	port, send, recv := a.cfg.ListenPort, a.cfg.MaxSendKbps, a.cfg.MaxRecvKbps
@@ -92,6 +100,7 @@ func (a *Agent) networkOptions(n *hub.NetworkView, localNets []string) stclient.
 		"relaysEnabled":         relays,
 		"natEnabled":            !devFlag("FERRYNEST_DEV_RELAY_ONLY"),
 		"stunServers":           stun,
+		"stunKeepaliveStartS":   stunStart(stun), // 0 = STUN off (an empty list reads back as "default")
 		"maxSendKbps":           send,
 		"maxRecvKbps":           recv,
 		"urAccepted":            -1,

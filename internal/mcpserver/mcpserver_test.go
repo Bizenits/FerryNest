@@ -25,6 +25,8 @@ type fakeClient struct {
 	calls     []string
 	actions   []string
 	afterScan func(*agent.AppState)
+	activity  []agent.Activity // newest first, like FerryNest
+	headers   []http.Header    // request headers (not the ping)
 }
 
 func (f *fakeClient) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +40,18 @@ func (f *fakeClient) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if a := r.Header.Get("X-FerryNest-Action"); a != "" {
 		f.actions = append(f.actions, a)
 	}
+	if r.URL.Path != "/api/control/ping" {
+		f.headers = append(f.headers, r.Header.Clone())
+	}
 	switch {
+	case r.URL.Path == "/api/activity":
+		out := []agent.Activity{}
+		for _, a := range f.activity {
+			if fid := r.URL.Query().Get("folder"); (fid == "" || a.FolderID == fid) && len(out) < 100 {
+				out = append(out, a)
+			}
+		}
+		json.NewEncoder(w).Encode(out)
 	case r.URL.Path == "/api/control/ping":
 		w.Write([]byte(`{"level":"manage"}`))
 	case r.URL.Path == "/api/state":
@@ -76,18 +89,25 @@ func baseState() agent.AppState {
 
 func connect(t *testing.T, f *fakeClient) *mcp.ClientSession {
 	t.Helper()
+	return connectWith(t, f, &Bridge{Version: "test"}, &mcp.Implementation{Name: "t"}, nil)
+}
+
+func connectWith(t *testing.T, f *fakeClient, b *Bridge, client *mcp.Implementation, opts *mcp.ClientOptions) *mcp.ClientSession {
+	t.Helper()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	dir := t.TempDir()
-	b, _ := json.Marshal(control.Info{URL: srv.URL, Token: "tok"})
-	os.WriteFile(filepath.Join(dir, "control.json"), b, 0o600)
+	info, _ := json.Marshal(control.Info{URL: srv.URL, Token: "tok"})
+	os.WriteFile(filepath.Join(dir, "control.json"), info, 0o600)
 	ct, st := mcp.NewInMemoryTransports()
-	server := NewServer(&Bridge{Dir: dir, Version: "test"})
+	b.Dir = dir
+	server := NewServer(b)
+	t.Cleanup(b.stopSubscriptions)
 	ctx := context.Background()
 	if _, err := server.Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t"}, nil).Connect(ctx, ct, nil)
+	cs, err := mcp.NewClient(client, opts).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

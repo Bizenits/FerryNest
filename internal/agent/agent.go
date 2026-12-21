@@ -48,7 +48,8 @@ type Activity struct {
 	Space    string    `json:"space"`
 	Path     string    `json:"path"`
 	Action   string    `json:"action"`
-	Dir      string    `json:"dir"` // up | down | agent
+	Dir      string    `json:"dir"`             // up | down | agent
+	Agent    string    `json:"agent,omitempty"` // which AI agent did it (dir = agent)
 	Error    string    `json:"error,omitempty"`
 }
 
@@ -231,6 +232,7 @@ func (a *Agent) Start(ctx context.Context) error {
 	}
 	a.rootCtx = ctx
 	a.eng = engine.New(bin, filepath.Join(a.dir, "engine"), a.cfg.APIKey)
+	a.eng.ListenPort = a.cfg.ListenPort
 	go a.eng.Run(ctx)
 	go a.engineWatcher(ctx)
 	go a.reconcileLoop(ctx)

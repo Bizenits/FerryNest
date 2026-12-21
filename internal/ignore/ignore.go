@@ -14,6 +14,7 @@ type Template struct {
 	Description string   `json:"description"`
 	Patterns    []string `json:"patterns"`
 	Markers     []string `json:"-"` // files whose presence suggests the template
+	DirMarkers  []string `json:"-"` // folders whose presence suggests the template
 }
 
 // Base patterns are always applied: OS junk and temporary files.
@@ -46,6 +47,20 @@ var Templates = []Template{
 		Patterns: []string{"(?d)*.tmp", "(?d)~*.tmp", "(?d)*.psb~", "(?d)*.sketch~", "(?d)Adobe Premiere Pro Auto-Save", "(?d)*.lck"}},
 	{ID: "git", Name: "排除 Git 仓库数据", Description: "不同步 .git 目录（各设备独立管理版本库）",
 		Patterns: []string{"(?d).git"}},
+	// Per-computer state of AI agents and workbenches: local permission
+	// overrides and session databases must not follow the project around.
+	{ID: "agent-local", Name: "智能体本机配置", Description: "AI 智能体的本机设置与会话数据（.claude/settings.local.json、.octop、.mindpool）",
+		Patterns:   []string{".claude/settings.local.json", "(?d).octop", "(?d).mindpool"},
+		DirMarkers: []string{".claude", ".octop", ".mindpool"}},
+	// Credentials. Syncthing uses the FIRST matching line, so the negation
+	// must come before the pattern it overrides (".env.*"). "*.key" is left
+	// out on purpose: Keynote presentations use that extension.
+	{ID: "secrets", Name: "密钥与凭据", Description: "不同步 .env、私钥和证书（.env.example 仍然同步）",
+		Patterns: []string{"!.env.example", ".env", ".env.*", "*.pem", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "id_ecdsa*"},
+		Markers:  []string{".env", ".env.*", "*.pem", "*.p12", "*.pfx"}},
+	// Large model files: optional, never selected automatically.
+	{ID: "ml-weights", Name: "模型权重文件", Description: "不同步大模型权重（.safetensors、.gguf、.ckpt、.onnx）",
+		Patterns: []string{"*.safetensors", "*.gguf", "*.ckpt", "*.onnx"}},
 }
 
 func ByID(id string) *Template {
@@ -117,6 +132,13 @@ func Detect(root string) []string {
 			}
 			if strings.HasSuffix(name, ".xcodeproj") || strings.HasSuffix(name, ".xcworkspace") {
 				found["apple"] = true
+			}
+			for _, t := range Templates {
+				for _, m := range t.DirMarkers {
+					if name == m {
+						found[t.ID] = true
+					}
+				}
 			}
 			if depth < 2 && !strings.HasPrefix(name, ".") && name != "node_modules" && name != "target" && name != "vendor" {
 				scan(filepath.Join(dir, name), depth+1)

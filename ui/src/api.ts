@@ -56,4 +56,7 @@ export interface Template { id: string; name: string; description: string; patte
 export interface Approval {
   id: string; kind: 'permission' | 'join'; level?: string; reason?: string
   hubUrl?: string; hubName?: string; username?: string; createdAt: string; expiresAt: string
+  // per-agent grants: who asks, which space, which scopes to offer
+  agentId?: string; agentName?: string; spaceId?: string; spaceName?: string
+  scopes?: ('space' | 'new' | 'all')[]; scope?: 'space' | 'new' | 'all'; narrows?: boolean
 }

@@ -186,7 +186,11 @@ FerryNest 有两套 HTTP API：
 | GET | `/legacy` | 本机已有 Syncthing 的文件夹 `{found, configDir, running, pending, folders: [{id, label, path, mode, exists, sharedWith, spaceId?, spaceName?, migrated, problem?}]}` |
 | POST | `/legacy/migrate` | `{ids, pauseOld}` 迁移选中的文件夹，返回每个文件夹的结果 `[{id, label, ok, action: created/joined, error?}]` |
 | GET | `/mcp` | 智能体接入配置 `{level, command, args, claudeCode, claudeDesktop}` |
-| POST | `/approvals/{id}` | 回应智能体的授权请求 `{approve, grantManage}`。待处理的请求在 `/state` 的 `approvals` 字段中。**此接口只对界面开放**，不在智能体控制端点的白名单上 |
+| POST | `/approvals/{id}` | 回应智能体的授权请求 `{approve, grantManage, level?, scope?}`。`level`（`read`/`manage`）和 `scope`（`space`/`new`/`all`，须是请求中 `scopes` 之一）只用于已识别的智能体，空则采用请求的默认值。待处理的请求在 `/state` 的 `approvals` 字段中，新增 `agentId`、`agentName`、`spaceId`（文件夹 ID）、`spaceName`、`scopes`、`scope`（预选）、`narrows`。**此接口只对界面开放**，不在智能体控制端点的白名单上 |
+| GET | `/agents` | 智能体列表 `{defaultLevel, clients: [{id, name, client, level, effectiveLevel, spaces: [{folderId, name}], byToken, createdAt, lastSeen}]}`；`level` 为空表示使用默认权限，`spaces` 为空表示所有空间 |
+| POST | `/agents` | 添加令牌智能体 `{name, level: "read"|"manage", spaces: [空间 ID]}`，返回 `{client, token, setup: {claudeCode, claudeCodeArg, claudeDesktop, cursor, codex, env}}`。令牌只返回这一次，本机只保存其 SHA-256 |
+| PATCH | `/agents/{id}` | `{level?: ""|"off"|"read"|"manage", spaces?: [空间 ID]}`（空数组 = 所有空间） |
+| DELETE | `/agents/{id}` | 撤销：令牌智能体被删除（令牌立即失效）；按名称识别的智能体改为“关闭” |
 
 ### 智能体控制端点
 
@@ -200,7 +204,16 @@ FerryNest 有两套 HTTP API：
 
 此外，`POST /api/agent/join {link}`（智能体配对）在任何档位都可以调用，但每次都必须由用户在弹窗中确认。
 
-可管理档位下的修改每分钟最多 30 次；每次修改都写入文件动态（`dir: "agent"`，描述取自 `X-FerryNest-Action` 请求头），并发送通知。
+**按智能体授权**：上表的档位是**默认权限**。请求带 `X-FerryNest-Agent-Token`（令牌）或 `X-FerryNest-Agent-Name`（MCP 客户端名称）时，使用该智能体自己的权限和空间范围（见 `docs/09-MCP.md` 第 0.1 节）：
+
+- 未登记或已撤销的令牌：`401`。
+- `/api/spaces/{id}/…` 只能访问范围内的空间，范围外的空间先弹窗；不存在的空间对受限智能体返回 `404`（不泄露存在与否）。
+- 新建空间、迁移 Syncthing、生成“添加电脑”链接需要“所有空间”授权或弹窗批准；批准“只限它新建的这个空间”时，新空间自动加入该智能体的范围。
+- `GET /api/state` 和 `GET /api/activity` 对受限智能体只返回范围内的空间（`/state` 的 `approvals` 总是为空）。
+- `GET /api/control/ping` 返回 `{level, version, lang, agent, allSpaces}`。
+- 文件动态中智能体的操作带有 `agent`（智能体名称）和 `folderId`。
+
+可管理档位下的修改每分钟最多 30 次；每次修改都写入文件动态（`dir: "agent"`，`agent` 为智能体名称，描述取自 `X-FerryNest-Action` 请求头），并发送通知。
 
 ## 三、v1.3 新增
 

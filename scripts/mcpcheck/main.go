@@ -92,4 +92,22 @@ func main() {
 		fail("agent action not in activity feed: %v", act)
 	}
 	fmt.Println("✅ MCP 操作已记录到文件动态")
+
+	// resources, prompts and changes_since (per-agent features)
+	rr, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "ferrynest://status"})
+	if err != nil || len(rr.Contents) != 1 || !strings.Contains(rr.Contents[0].Text, name) {
+		fail("resource ferrynest://status: %v", err)
+	}
+	if _, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "ferrynest://spaces/" + name}); err != nil {
+		fail("resource ferrynest://spaces/%s: %v", name, err)
+	}
+	pl, err := cs.ListPrompts(ctx, nil)
+	if err != nil || len(pl.Prompts) < 3 {
+		fail("prompts/list: %v", err)
+	}
+	ch := call("changes_since", map[string]any{"space": name})
+	if fmt.Sprint(ch["cursor"]) == "" {
+		fail("changes_since: no cursor: %v", ch)
+	}
+	fmt.Printf("✅ MCP 资源、%d 个提示词、changes_since 正常\n", len(pl.Prompts))
 }

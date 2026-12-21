@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/Bizenits/FerryNest/internal/mcpserver"
 	"github.com/Bizenits/FerryNest/internal/platform"
@@ -17,12 +18,16 @@ func runMCP(args []string) {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
 	dir := fs.String("config-dir", "", "configuration directory (default: <user config dir>/FerryNest)")
 	noStart := fs.Bool("no-autostart", false, "do not start FerryNest automatically when it is not running")
+	token := fs.String("token", "", "agent token from FerryNest Settings → AI agents (default: $FERRYNEST_AGENT_TOKEN)")
 	_ = fs.Parse(args)
+	if *token == "" {
+		*token = os.Getenv("FERRYNEST_AGENT_TOKEN")
+	}
 	if *dir == "" {
 		*dir = platform.ConfigDir()
 	}
 	log.SetOutput(os.Stderr)
-	b := &mcpserver.Bridge{Dir: *dir, Version: version}
+	b := &mcpserver.Bridge{Dir: *dir, Version: version, Token: strings.TrimSpace(*token)}
 	if !*noStart {
 		b.Launch = func() error { return launchBackground(*dir) }
 	}

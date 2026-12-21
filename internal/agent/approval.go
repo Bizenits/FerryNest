@@ -14,13 +14,22 @@ import (
 // either more permission ("permission") or adding this computer to an
 // account ("join"). The UI shows it as a dialog and brings the window up.
 type Approval struct {
-	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`            // permission | join
-	Level     string    `json:"level,omitempty"` // requested level (permission)
-	Reason    string    `json:"reason,omitempty"`
-	HubURL    string    `json:"hubUrl,omitempty"`
-	HubName   string    `json:"hubName,omitempty"`
-	Username  string    `json:"username,omitempty"`
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`            // permission | join
+	Level    string `json:"level,omitempty"` // requested level (permission)
+	Reason   string `json:"reason,omitempty"`
+	HubURL   string `json:"hubUrl,omitempty"`
+	HubName  string `json:"hubName,omitempty"`
+	Username string `json:"username,omitempty"`
+	// Per-agent grants (see agentclients.go): who asks, which space the
+	// request is about and which scopes the dialog offers.
+	AgentID   string    `json:"agentId,omitempty"`
+	AgentName string    `json:"agentName,omitempty"`
+	SpaceID   string    `json:"spaceId,omitempty"` // folder ID
+	SpaceName string    `json:"spaceName,omitempty"`
+	Scopes    []string  `json:"scopes,omitempty"`  // space | new | all
+	Scope     string    `json:"scope,omitempty"`   // preselected scope
+	Narrows   bool      `json:"narrows,omitempty"` // a single-space scope would narrow current all-spaces access
 	CreatedAt time.Time `json:"createdAt"`
 	ExpiresAt time.Time `json:"expiresAt"`
 
@@ -32,6 +41,8 @@ type Approval struct {
 type approvalResult struct {
 	OK          bool
 	GrantManage bool
+	Level       string // chosen level (agent permission)
+	Scope       string // chosen scope (agent permission)
 }
 
 // ApprovalTimeout is how long an agent waits for the user.
@@ -45,7 +56,8 @@ func (a *Agent) requestApproval(ctx context.Context, ap *Approval) (approvalResu
 	a.mu.Lock()
 	var existing *Approval
 	for _, p := range a.approvals {
-		if p.Kind == ap.Kind && p.Level == ap.Level && p.HubURL == ap.HubURL {
+		if p.Kind == ap.Kind && p.Level == ap.Level && p.HubURL == ap.HubURL && p.AgentID == ap.AgentID && p.SpaceID == ap.SpaceID &&
+			strings.Join(p.Scopes, ",") == strings.Join(ap.Scopes, ",") {
 			existing = p // several tool calls at once → one dialog
 		}
 	}
@@ -96,6 +108,12 @@ func (a *Agent) finishApproval(ap *Approval, r approvalResult) {
 
 // ResolveApproval is called from the UI (never from the agent endpoint).
 func (a *Agent) ResolveApproval(id string, approve, grantManage bool) error {
+	return a.ResolveApprovalChoice(id, approve, grantManage, "", "")
+}
+
+// ResolveApprovalChoice answers an approval with the level and scope the user
+// picked for a known agent ("" = what the agent asked for).
+func (a *Agent) ResolveApprovalChoice(id string, approve, grantManage bool, level, scope string) error {
 	a.mu.Lock()
 	var ap *Approval
 	for _, p := range a.approvals {
@@ -107,7 +125,20 @@ func (a *Agent) ResolveApproval(id string, approve, grantManage bool) error {
 	if ap == nil {
 		return uerr("该请求已过期")
 	}
-	if approve {
+	res := approvalResult{OK: approve, GrantManage: grantManage, Level: ap.Level, Scope: ScopeAll}
+	if approve && ap.AgentID != "" {
+		a.mu.Lock()
+		l, sc, err := a.applyAgentApprovalLocked(ap, grantManage, level, scope)
+		if err == nil {
+			a.save()
+		}
+		a.mu.Unlock()
+		if err != nil {
+			a.finishApproval(ap, approvalResult{})
+			return err
+		}
+		res.Level, res.Scope = l, sc
+	} else if approve {
 		a.mu.Lock()
 		switch {
 		case ap.Kind == "permission":
@@ -120,7 +151,7 @@ func (a *Agent) ResolveApproval(id string, approve, grantManage bool) error {
 		a.save()
 		a.mu.Unlock()
 	}
-	a.finishApproval(ap, approvalResult{OK: approve, GrantManage: grantManage})
+	a.finishApproval(ap, res)
 	return nil
 }
 
@@ -137,7 +168,8 @@ func (a *Agent) pendingApprovalsLocked() []Approval {
 	out := []Approval{}
 	for _, p := range a.approvals {
 		out = append(out, Approval{ID: p.ID, Kind: p.Kind, Level: p.Level, Reason: p.Reason, HubURL: p.HubURL,
-			HubName: p.HubName, Username: p.Username, CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt})
+			HubName: p.HubName, Username: p.Username, AgentID: p.AgentID, AgentName: p.AgentName, SpaceID: p.SpaceID,
+			SpaceName: p.SpaceName, Scopes: p.Scopes, Scope: p.Scope, Narrows: p.Narrows, CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt})
 	}
 	return out
 }
@@ -162,6 +194,22 @@ type AgentJoinResult struct {
 // AgentJoin lets an AI agent add this computer to an account with a
 // connection link – after the user clicks "Allow".
 func (a *Agent) AgentJoin(ctx context.Context, link string) (*AgentJoinResult, error) {
+	return a.AgentJoinFor(ctx, link, AgentGrant{})
+}
+
+// agentLevel is the current level of the agent behind g.
+func (a *Agent) agentLevel(g AgentGrant) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if c := a.clientLocked(g.ClientID); c != nil {
+		return a.effLevelLocked(c)
+	}
+	return a.cfg.MCPLevel()
+}
+
+// AgentJoinFor is AgentJoin on behalf of a known agent: the access granted
+// in the dialog goes to that agent.
+func (a *Agent) AgentJoinFor(ctx context.Context, link string, g AgentGrant) (*AgentJoinResult, error) {
 	l, err := hubclient.ParseLink(link)
 	if err != nil {
 		return nil, uerr("无法识别的连接链接")
@@ -176,7 +224,7 @@ func (a *Agent) AgentJoin(ctx context.Context, link string) (*AgentJoinResult, e
 	if connected {
 		if strings.EqualFold(cur, strings.TrimRight(l.Hub, "/")) {
 			return &AgentJoinResult{Connected: true, AlreadyMember: true, HubName: a.cfg.HubName, Account: a.cfg.Username,
-				AgentAccess: a.MCPLevel(), Message: "This computer is already connected to this server."}, nil
+				AgentAccess: a.agentLevel(g), Message: "This computer is already connected to this server."}, nil
 		}
 		return nil, uerr("这台电脑已经连接到另一个服务器。如需更换，请让用户先在 FerryNest 中断开。")
 	}
@@ -191,7 +239,7 @@ func (a *Agent) AgentJoin(ctx context.Context, link string) (*AgentJoinResult, e
 	if err := hc.Do(ctx, "GET", "/links/"+l.Code, nil, &li); err != nil {
 		return nil, &UserError{Msg: err.Error()}
 	}
-	if _, err := a.requestApproval(ctx, &Approval{Kind: "join", HubURL: l.Hub, HubName: info.Name, Username: li.Username}); err != nil {
+	if _, err := a.requestApproval(ctx, &Approval{Kind: "join", HubURL: l.Hub, HubName: info.Name, Username: li.Username, AgentID: g.ClientID, AgentName: g.Name}); err != nil {
 		if errors.Is(err, ErrDenied) {
 			return nil, uerr("用户拒绝了把这台电脑加入该服务器，或没有在 2 分钟内确认。")
 		}
@@ -205,6 +253,6 @@ func (a *Agent) AgentJoin(ctx context.Context, link string) (*AgentJoinResult, e
 		return nil, uerr("连接未完成，请让用户在 FerryNest 中继续。")
 	}
 	a.SkipSetup() // the user approved: sync everything to the default folder like before
-	return &AgentJoinResult{Connected: true, HubName: info.Name, Account: li.Username, AgentAccess: a.MCPLevel(),
+	return &AgentJoinResult{Connected: true, HubName: info.Name, Account: li.Username, AgentAccess: a.agentLevel(g),
 		Message: "Connected. Existing spaces of this account will appear and start syncing automatically."}, nil
 }

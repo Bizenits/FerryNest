@@ -777,9 +777,17 @@ func (a *Agent) Dir() string { return a.dir }
 
 // RecordAgentAction logs an action performed by an AI agent (via MCP) in
 // the activity feed and tells the user about it.
-func (a *Agent) RecordAgentAction(summary string) {
-	a.addActivity(Activity{Time: time.Now(), Path: summary, Action: "agent", Dir: "agent"})
-	a.notify("智能体操作", summary)
+func (a *Agent) RecordAgentAction(summary string) { a.RecordAgentActionBy("", "", summary) }
+
+// RecordAgentActionBy logs an action of a named agent, attached to the
+// space (folder ID) it concerned, if any.
+func (a *Agent) RecordAgentActionBy(agentName, folderID, summary string) {
+	a.addActivity(Activity{Time: time.Now(), FolderID: folderID, Path: summary, Action: "agent", Dir: "agent", Agent: agentName})
+	body := summary
+	if agentName != "" {
+		body = agentName + ": " + summary
+	}
+	a.notify(a.T("智能体操作"), body)
 }
 
 // isManagedIgnoreFile recognizes .stignore files written by us (including

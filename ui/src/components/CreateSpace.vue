@@ -47,7 +47,7 @@ async function create() {
   busy.value = false
   if (sp) { emit('close'); go('space', sp.id) }
 }
-const visibleTemplates = computed(() => store.templates.filter(t => templates.value.includes(t.id) || advanced.value || t.id === 'git'))
+const visibleTemplates = computed(() => store.templates.filter(t => templates.value.includes(t.id) || advanced.value || ['git', 'secrets', 'ml-weights'].includes(t.id)))
 </script>
 
 <template>
