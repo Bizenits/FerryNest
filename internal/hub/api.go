@@ -747,7 +747,7 @@ func (s *Server) hHeartbeat(w http.ResponseWriter, r *http.Request, a *ctxAuth) 
 		}
 		dv.LastSeen = time.Now()
 		dv.LastAddr = host
-		dv.Status = req.Status
+		dv.Status = keepDigests(dv.Status, req.Status) // verify_sync (digest.go)
 		if req.Platform != "" {
 			dv.Platform = req.Platform
 		}
