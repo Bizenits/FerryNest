@@ -8,6 +8,7 @@ import (
 // the fact, and what an approval dialog shows before it.
 var agentActions = map[string]struct{ done, ask string }{
 	"read":             {"", "查看同步状态、空间和历史版本"},
+	"manage":           {"", "查看并管理同步空间"},
 	"create_space":     {"智能体新建了同步空间「%s」：%s", "新建同步空间「%s」：%s"},
 	"join_space":       {"智能体在本机加入了空间「%s」", "在本机同步空间「%s」"},
 	"leave_space":      {"智能体让本机停止同步「%s」（文件保留）", "让本机停止同步「%s」"},

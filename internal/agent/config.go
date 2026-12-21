@@ -43,7 +43,10 @@ type Config struct {
 	Notifications *bool                  `json:"notifications"`
 	CloseToTray   *bool                  `json:"closeToTray"`
 	// MCP controls access for AI agents: "" / "off", "read" or "manage".
-	MCP string `json:"mcp"`
+	// Since per-agent grants it is the default for agents without their own
+	// level (see AgentClient).
+	MCP    string         `json:"mcp"`
+	Agents []*AgentClient `json:"agents,omitempty"`
 	// Language of the UI and messages ("" = follow the system).
 	Language string `json:"language"`
 }

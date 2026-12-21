@@ -144,15 +144,21 @@ func (s *Server) Handler(token string) http.Handler {
 			deny(w, http.StatusUnauthorized, "invalid control token")
 			return
 		}
-		level := s.A.MCPLevel()
+		ident := identity(r)
+		grant, err := s.A.ResolveAgent(ident)
+		if err != nil {
+			deny(w, http.StatusUnauthorized, "Unknown or revoked agent token. Ask the user to add this agent again in FerryNest (Settings → AI agents) and update the token.")
+			return
+		}
 		if r.Method == "GET" && r.URL.Path == "/api/control/ping" {
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]string{"level": level, "version": s.Version, "lang": s.A.Lang()})
+			_ = json.NewEncoder(w).Encode(map[string]any{"level": grant.Level, "version": s.Version, "lang": s.A.Lang(),
+				"agent": grant.Name, "allSpaces": grant.AllSpaces()})
 			return
 		}
 		act := parseAction(r.Header.Get("X-FerryNest-Action"))
 		if r.Method == "POST" && r.URL.Path == "/api/agent/join" {
-			s.join(w, r)
+			s.join(w, r, grant)
 			return
 		}
 		need := ""
@@ -166,14 +172,50 @@ func (s *Server) Handler(token string) http.Handler {
 			deny(w, http.StatusForbidden, "Agents are not allowed to do this. Deleting spaces, removing devices, signing out and changing settings can only be done by the user in the FerryNest app.")
 			return
 		}
-		if rank(level) < rank(need) {
-			// Ask the user right away instead of failing: one click in FerryNest.
+
+		// Which space does the request concern?
+		folder, spaceAddressed := "", false
+		if m := spacePath.FindStringSubmatch(r.URL.Path); m != nil {
+			spaceAddressed = true
+			if fid, _, known := s.A.SpaceFolder(m[1]); known {
+				folder = fid
+			} else if !grant.AllSpaces() {
+				deny(w, http.StatusNotFound, "No such space, or it is not shared with this agent.")
+				return
+			}
+		} else if r.Method == "GET" {
+			// the tool call is about this space: lets a limited agent ask
+			// for it instead of silently seeing a filtered list
+			folder = s.A.ResolveSpaceRef(header(r, HeaderSpaceHint))
+		}
+		wide, creates := matchWide(r.Method, r.URL.Path)
+		levelOK := rank(grant.Level) >= rank(need)
+		scopeOK := grant.AllSpaces() || (!wide && (folder == "" || grant.Allows(folder)))
+		oneTime := false // "only the new space" approval for this create
+		if !levelOK || !scopeOK {
+			ask := need
+			if header(r, HeaderIntent) == agent.MCPManage && !spaceAddressed && !wide {
+				ask = agent.MCPManage // the tool will change something next: ask once
+			}
 			key, args := act.K, act.A
 			if need == agent.MCPRead || key == "" {
 				key, args = "read", nil
+				if ask == agent.MCPManage {
+					key = "manage"
+				}
 			}
-			if !s.A.RequestPermission(r.Context(), need, s.A.AgentActionText(key, args, false)) {
+			choice, approved := s.A.RequestAgentPermission(r.Context(), agent.AgentPermissionRequest{
+				Grant: grant, Level: ask, FolderID: folder, NewSpace: creates, Reason: s.A.AgentActionText(key, args, false)})
+			if !approved {
 				deny(w, http.StatusForbidden, "The user did not grant permission (declined or no answer within 2 minutes). Do not retry automatically; ask the user.")
+				return
+			}
+			grant, _ = s.A.ResolveAgent(ident)
+			oneTime = creates && choice.Scope == agent.ScopeNew && rank(choice.Level) >= rank(need)
+			levelOK = rank(grant.Level) >= rank(need) || oneTime
+			scopeOK = oneTime || grant.AllSpaces() || (!wide && (folder == "" || grant.Allows(folder)))
+			if !levelOK || !scopeOK {
+				deny(w, http.StatusForbidden, "The user allowed less than this needs (access level or spaces). Do not retry automatically; tell the user what you were trying to do.")
 				return
 			}
 		}
@@ -181,14 +223,53 @@ func (s *Server) Handler(token string) http.Handler {
 			deny(w, http.StatusTooManyRequests, "Too many changes: at most 30 per minute. Wait and try again.")
 			return
 		}
-		sw := &statusWriter{ResponseWriter: w, code: 200}
-		s.API.ServeHTTP(sw, r)
-		if write && sw.code < 300 {
+		filter := responseFilters[r.Method+" "+r.URL.Path]
+		if filter != nil && grant.AllSpaces() {
+			filter = nil
+		}
+		var code int
+		var created struct {
+			ID string `json:"id"`
+		}
+		if filter != nil || (creates && grant.ClientID != "") {
+			rec := newRecorder()
+			s.API.ServeHTTP(rec, r)
+			body := rec.buf.Bytes()
+			if filter != nil && rec.code < 300 {
+				if fb, err := filter(body, grant); err == nil {
+					body = fb
+				} else {
+					deny(w, http.StatusInternalServerError, "could not filter the response")
+					return
+				}
+			}
+			if creates && rec.code < 300 {
+				_ = json.Unmarshal(body, &created)
+			}
+			code = rec.code
+			rec.flush(w, body)
+		} else {
+			sw := &statusWriter{ResponseWriter: w, code: 200}
+			s.API.ServeHTTP(sw, r)
+			code = sw.code
+		}
+		if code >= 300 {
+			return
+		}
+		if created.ID != "" {
+			if fid, _, ok := s.A.SpaceFolder(created.ID); ok {
+				folder = fid
+				if oneTime || !grant.AllSpaces() {
+					s.A.GrantAgentSpace(grant.ClientID, fid, need)
+				}
+			}
+		}
+		if write {
 			summary := r.Method + " " + r.URL.Path
 			if act.K != "" {
 				summary = s.A.AgentActionText(act.K, act.A, true)
 			}
-			s.A.RecordAgentAction(truncate(summary, 200))
+			s.A.RecordAgentActionBy(grant.Name, folder, truncate(summary, 200))
 		}
 	})
 }
@@ -213,7 +294,7 @@ func parseAction(h string) Action {
 
 // join handles agent-initiated pairing. Always requires a click from the
 // user, whatever the current permission level.
-func (s *Server) join(w http.ResponseWriter, r *http.Request) {
+func (s *Server) join(w http.ResponseWriter, r *http.Request, g agent.AgentGrant) {
 	var req struct {
 		Link string `json:"link"`
 	}
@@ -221,7 +302,7 @@ func (s *Server) join(w http.ResponseWriter, r *http.Request) {
 		deny(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	res, err := s.A.AgentJoin(r.Context(), req.Link)
+	res, err := s.A.AgentJoinFor(r.Context(), req.Link, g)
 	if err != nil {
 		msg := err.Error()
 		var ue *agent.UserError
