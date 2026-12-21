@@ -416,3 +416,34 @@ func countObjects(t *testing.T, g *Guard) int {
 	sort.Strings(n)
 	return len(n)
 }
+
+func TestDeletionsDuringHoldAreRestoredToo(t *testing.T) {
+	ctx := context.Background()
+	g, _, root, _ := setup(t, 80)
+	for i := 0; i < 60; i++ {
+		os.Remove(filepath.Join(root, fmt.Sprintf("docs/f%03d.txt", i)))
+	}
+	g.Poll(ctx)
+	if g.Held() == nil {
+		t.Fatal("not held")
+	}
+	// the agent keeps deleting while the user has not answered
+	put(t, root, "docs/new.txt", "fresh")
+	g.Poll(ctx)
+	for i := 60; i < 70; i++ {
+		os.Remove(filepath.Join(root, fmt.Sprintf("docs/f%03d.txt", i)))
+	}
+	os.Remove(filepath.Join(root, "docs/new.txt"))
+	g.Poll(ctx)
+	if h := g.Held(); h == nil || h.Count != 71 {
+		t.Fatalf("later deletions must join the hold: %+v", h)
+	}
+	if _, err := g.ResolveHold(ctx, ChoiceRestore); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"docs/f000.txt", "docs/f065.txt", "docs/new.txt"} {
+		if _, err := os.Stat(filepath.Join(root, p)); err != nil {
+			t.Fatalf("%s not restored: %v", p, err)
+		}
+	}
+}

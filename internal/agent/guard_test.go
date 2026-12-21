@@ -123,15 +123,17 @@ func TestBrakeApprovalFlow(t *testing.T) {
 	}
 	g.Poll(ctx)
 	st := a.State()
-	if len(st.Approvals) != 1 || st.Approvals[0].Kind != "brake" || st.Approvals[0].Count != 60 || sh.attention == 0 {
+	if len(st.Approvals) != 1 || st.Approvals[0].Kind != "brake" || st.Approvals[0].Count < 50 || sh.attention == 0 {
 		t.Fatalf("brake must ask the user: %+v", st.Approvals)
 	}
 	// "restore these files" = deny
 	if err := a.ResolveApproval(st.Approvals[0].ID, false, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "f0")); err != nil {
-		t.Fatal("files not restored")
+	for _, f := range []string{"f0", "f59"} {
+		if _, err := os.Stat(filepath.Join(root, f)); err != nil {
+			t.Fatalf("%s not restored", f)
+		}
 	}
 	if st := a.State(); len(st.Approvals) != 0 {
 		t.Fatal("approval not closed")

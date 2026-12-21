@@ -84,6 +84,17 @@ type Hold struct {
 	Paths   []string  `json:"paths"`
 	Restore string    `json:"restoreFrom"` // generation that still has the files
 	Mixed   bool      `json:"mixed,omitempty"`
+	// More holds files deleted after the hold began (an agent that keeps
+	// deleting while the user has not answered yet). Each part is restored
+	// from the generation recorded just before its own batch.
+	More []HoldPart `json:"more,omitempty"`
+}
+
+// HoldPart is a later batch of deletions added to a hold.
+type HoldPart struct {
+	Restore string   `json:"restoreFrom"`
+	Paths   []string `json:"paths"`
+	Mixed   bool     `json:"mixed,omitempty"`
 }
 
 // Sample returns up to n of the deleted paths.
@@ -340,8 +351,15 @@ func (g *Guard) poll(ctx context.Context, force string, scan bool) (Generation, 
 
 	// 2. delete brake
 	var newHold *Hold
+	var morePart *HoldPart
 	if hold == nil && !g.cfg.NoBrake {
 		newHold = g.checkBrake(ctx, ch, cur.Files(), matcher)
+	} else if hold != nil && ch.DeletedFiles() > 0 {
+		// already held: deletions keep accumulating in the same hold, so a
+		// later "restore" brings them back too and "sync" lets them go
+		if paths, mixed := g.localDeletions(ctx, ch, matcher); len(paths) > 0 {
+			morePart = &HoldPart{Paths: paths, Mixed: mixed}
+		}
 	}
 
 	// 3. record the new state
@@ -374,7 +392,15 @@ func (g *Guard) poll(ctx context.Context, force string, scan bool) (Generation, 
 		newHold.Restore = prev
 		g.hold = newHold
 	}
+	if morePart != nil && g.hold != nil {
+		morePart.Restore = prev
+		g.hold.More = append(g.hold.More, *morePart)
+		g.hold.Count += len(morePart.Paths)
+	}
 	g.mu.Unlock()
+	if morePart != nil {
+		g.saveHold()
+	}
 
 	if newHold != nil {
 		g.saveHold()
@@ -461,6 +487,28 @@ func (g *Guard) checkBrake(ctx context.Context, ch manifest.Change, total int, m
 		h.Mixed = true // some deletions came from elsewhere: re-check on restore
 	}
 	return h
+}
+
+// localDeletions lists the deleted files of a batch that did not come from
+// another computer. Every path is checked when there are few; otherwise a
+// sample is checked, all paths are returned and mixed reports that the
+// check must be repeated per path on restore.
+func (g *Guard) localDeletions(ctx context.Context, ch manifest.Change, matcher *manifest.Matcher) (paths []string, mixed bool) {
+	var all []string
+	for _, e := range ch.Deleted {
+		if !e.Dir && !matcher.Ignored(e.Path) {
+			all = append(all, e.Path)
+		}
+	}
+	if len(all) <= 200 {
+		for _, p := range all {
+			if known, err := g.sc.KnownDeleted(ctx, g.cfg.FolderID, p); err != nil || !known {
+				paths = append(paths, p)
+			}
+		}
+		return paths, false
+	}
+	return all, true
 }
 
 func (g *Guard) saveHold() {
@@ -550,21 +598,32 @@ func (g *Guard) ResolveHold(ctx context.Context, choice string) (*RestoreResult,
 	switch choice {
 	case ChoiceSync:
 	case ChoiceRestore:
-		paths := h.Paths
-		if h.Mixed { // leave deletions that came from other computers alone
-			var local []string
-			for _, p := range paths {
-				if known, err := g.sc.KnownDeleted(ctx, g.cfg.FolderID, p); err != nil || !known {
-					local = append(local, p)
+		parts := append([]HoldPart{{Restore: h.Restore, Paths: h.Paths, Mixed: h.Mixed}}, h.More...)
+		for _, part := range parts {
+			paths := part.Paths
+			if part.Mixed { // leave deletions that came from other computers alone
+				var local []string
+				for _, p := range paths {
+					if known, err := g.sc.KnownDeleted(ctx, g.cfg.FolderID, p); err != nil || !known {
+						local = append(local, p)
+					}
 				}
+				paths = local
 			}
-			paths = local
+			if len(paths) == 0 {
+				continue
+			}
+			r, err := g.restore(ctx, part.Restore, paths, false, true)
+			if err != nil {
+				return res, err
+			}
+			if res == nil {
+				res = r
+			} else {
+				res.Restored = append(res.Restored, r.Restored...)
+				res.Skipped = append(res.Skipped, r.Skipped...)
+			}
 		}
-		r, err := g.restore(ctx, h.Restore, paths, false, true)
-		if err != nil {
-			return nil, err
-		}
-		res = r
 	default:
 		return nil, fmt.Errorf("invalid choice %q", choice)
 	}
