@@ -1,7 +1,6 @@
-# MCP 接入规划：让 AI 智能体使用 FerryNest
+# MCP 接入：让 AI 智能体使用 FerryNest
 
-> 状态：**MCP-1 与 MCP-2 已实现**：本机 `ferrynest mcp`、24 个工具、权限档位、**一键授权弹窗**、**智能体配对新电脑**、审计、设置页。
-> **按智能体授权与事件（feat/agents）已实现**：每个智能体有自己的权限和可见空间（见第 0.1 节）、可选的智能体令牌、资源 `ferrynest://status` / `ferrynest://spaces/{id}`（可订阅）、3 个提示词、`wait_for_sync` 进度通知、`changes_since`。MCP-3/4 的其余部分（Hub 远程 MCP、OAuth）仍在规划中。
+> 状态（v1.4 开发版）：本机 `ferrynest mcp` 共 34 个工具，含一键授权弹窗、**按智能体授权**（第 0.1 节）、资源订阅与提示词、**智能体防护**（检查点、删除保护、`verify_sync`）、**多设备智能体**（写入租约、暂缓接收、智能体设备链接）；Hub 远程 MCP（`/mcp`）支持个人访问令牌和 OAuth 2.1，可作为 Claude.ai 自定义连接器（第 4 节）。尚未做：发布到 MCP Registry、远程 MCP 的资源订阅。
 
 ## 0. 一键授权（体验核心）
 

@@ -151,6 +151,9 @@ api A DELETE "/api/spaces/$sid/lease" >/dev/null
 wait_for "A 释放租约后 B 恢复双向" 30 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"effectiveMode\":\"sendreceive\"'"
 
 # 12. hold incoming on A: B's edit waits until A releases
+# (B re-joined in step 9, so the space may live in a new folder there)
+BP=$(api B GET /api/state | jq -r --arg id "$sid" '.spaces[] | select(.id == $id) | .localPath')
+[ -d "$BP" ] || fail "B 上找不到空间 demo 的本地路径"
 api A POST "/api/spaces/$sid/hold" '{"minutes":5}' | grep -q '"until"' || fail "A 暂缓接收失败"
 sleep 3
 echo "while held" > "$BP/src/held.txt"
@@ -159,5 +162,27 @@ sleep 15
 pass "暂缓接收期间远程改动不落地"
 api A DELETE "/api/spaces/$sid/hold" >/dev/null
 wait_for "解除暂缓后 A 收到 B 的改动" 60 grep -q "while held" "$P/src/held.txt"
+
+# 13. agent guard: a mass delete on A is held back, B keeps the files, and
+#     "restore" brings them back on A; a checkpoint undoes an edit
+for i in $(seq 1 60); do echo "doc $i" > "$P/src/doc$i.txt"; done
+wait_for "60 个文件同步到 B" 90 sh -c "[ \$(ls '$BP/src' | grep -c '^doc') -eq 60 ]"
+api A GET /api/state | jq -e --arg id "$sid" '.spaces[] | select(.id == $id) | .guard.active' >/dev/null || fail "A 上的空间应处于智能体防护中"
+rm -f "$P"/src/doc*.txt
+wait_for "批量删除被暂停，等待用户决定" 60 sh -c "curl -s -b ferrynest=\$(cat $T/A/headless-token) http://127.0.0.1:28385/api/state | jq -e '.approvals[]? | select(.kind == \"brake\")' >/dev/null"
+sleep 10
+[ "$(ls "$BP/src" | grep -c '^doc')" -eq 60 ] || fail "删除被暂停期间 B 不应丢文件"
+pass "删除被暂停期间 B 上的 60 个文件都还在"
+r=$(api A POST "/api/spaces/$sid/guard/hold" '{"choice":"restore"}'); echo "$r" | grep -q '"error"' && fail "恢复失败: $r"
+wait_for "选择“恢复这些文件”后 A 找回全部文件" 30 sh -c "[ \$(ls '$P/src' | grep -c '^doc') -eq 60 ]"
+sleep 10
+[ "$(ls "$BP/src" | grep -c '^doc')" -eq 60 ] || fail "恢复后 B 也应保持 60 个文件"
+cp=$(api A POST "/api/spaces/$sid/checkpoints" '{"label":"e2e-before"}' | jq -r '.id')
+[ -n "$cp" ] && [ "$cp" != null ] || fail "创建检查点失败"
+echo "broken by agent" > "$P/src/doc1.txt"
+sleep 8
+r=$(api A POST "/api/spaces/$sid/checkpoints/$cp/restore" '{}'); echo "$r" | grep -q '"error"' && fail "回到检查点失败: $r"
+grep -q "^doc 1$" "$P/src/doc1.txt" || fail "回到检查点后 doc1.txt 应恢复原内容"
+wait_for "检查点恢复的内容同步到 B" 60 grep -q "^doc 1$" "$BP/src/doc1.txt"
 
 echo "🎉 全部通过"

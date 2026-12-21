@@ -59,8 +59,10 @@ docker run -d --name ferrynest-hub --network host -v ferrynest:/data ghcr.io/biz
 | [docs/06-QA-CHECKLIST.md](docs/06-QA-CHECKLIST.md) | 三端实机走查清单 |
 | [docs/07-DEVELOPMENT.md](docs/07-DEVELOPMENT.md) | 开发、测试与发布 |
 | [docs/08-API.md](docs/08-API.md) | Hub API 与客户端本地 API 参考 |
-| [docs/09-MCP.md](docs/09-MCP.md) | MCP 接入：让 AI 智能体使用 FerryNest（设计与实现） |
+| [docs/09-MCP.md](docs/09-MCP.md) | MCP 接入：让 AI 智能体使用 FerryNest（本机与 Hub 远程） |
 | [docs/10-TROUBLESHOOTING.md](docs/10-TROUBLESHOOTING.md) | 故障排查 |
+| [docs/11-MINDPOOL.md](docs/11-MINDPOOL.md) | 与 Mindpool / Octop 本地 AI 工作台配合 |
+| [docs/12-AGENT-DEVICES.md](docs/12-AGENT-DEVICES.md) | 智能体设备：云端沙箱、CI、服务器无人值守同步 |
 | [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) | 安全说明 · 更新日志 |
 
 ## 项目结构
@@ -74,20 +76,27 @@ internal/hub          Hub：账号/设备/空间 API、发现、中继、STUN、
 internal/api          客户端本地 API + 内嵌 UI
 internal/control      智能体控制端点（权限档位、白名单、审计）
 internal/mcpserver    `ferrynest mcp`：MCP 服务器
+internal/guard        智能体防护：本机副本、检查点、删除保护
+internal/manifest     目录清单、忽略规则匹配、内容摘要
 ui/                   Vue 3 网盘式界面
 packaging/ deploy/    三端打包、Docker、一键安装脚本
 scripts/              E2E 测试、演示环境、引擎下载、图标生成
 ```
 
-## 路线图
+## 让 AI 智能体安全地跨电脑工作
 
-**v1.1（开发中）：AI 智能体接入（MCP）。** Claude Code、Claude Desktop、Cursor 等智能体可以查询同步状态、等待同步完成、新建空间、找回历史版本，例如“把这个项目同步到工作站，同步完告诉我”：
+Claude Code、Claude Desktop、Cursor、Codex 等智能体可以通过 MCP 使用 FerryNest：查询同步状态、等待改动到达另一台电脑并核对内容一致、新建空间、找回旧版本。例如“把这个项目同步到 GPU 服务器，同步完告诉我”：
 
 ```bash
 claude mcp add ferrynest -- ferrynest mcp
 ```
 
-本机 MCP 已经实现，并通过了端到端测试。智能体需要权限时 FerryNest 会弹窗询问，点一下「允许」即可，不需要事先配置；新电脑也可以由智能体用连接链接配对，用户点一次「允许」确认。详见 [MCP 接入说明](docs/09-MCP.md) 和 [ROADMAP](docs/03-ROADMAP.md)。
+- **智能体防护**：开启智能体权限后，FerryNest 在本机保存每次改动前的副本，智能体可以打检查点、回到检查点；一次大量删除会先暂停，由你决定同步还是恢复，不会在几秒内传到所有电脑。
+- **按智能体授权**：每个智能体有自己的权限和可访问的空间，第一次使用时弹窗确认，随时可以撤销。
+- **多台电脑上的智能体**：写入租约让两边的智能体轮流改同一个项目；暂缓接收让智能体这一轮工作不被远程改动打断；智能体设备链接让云端沙箱、CI 和服务器无人值守地只同步指定空间，到期自动移除。
+- **Hub 远程 MCP**：可以在 Claude.ai 中把自己的 Hub 添加为自定义连接器（OAuth），也支持访问令牌；Hub 依然看不到任何文件。
+
+详见 [MCP 接入说明](docs/09-MCP.md)、[智能体设备](docs/12-AGENT-DEVICES.md)、[与 Mindpool 配合](docs/11-MINDPOOL.md) 和 [ROADMAP](docs/03-ROADMAP.md)。
 
 ## 许可
 
