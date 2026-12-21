@@ -110,7 +110,7 @@ const (
 // Tunables (variables so tests can shorten them).
 var (
 	MinInterval = 5 * time.Second
-	MaxFailures = 5               // consecutive failed polls before Run gives up
+	MaxFailures = 5 // consecutive failed polls before Run gives up
 	pruneEvery  = 10 * time.Minute
 	maxScanSubs = 100
 )
