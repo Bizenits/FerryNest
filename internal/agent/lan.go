@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/hub"
-	"github.com/opensync/opensync/internal/hubclient"
-	"github.com/opensync/opensync/internal/netpath"
+	"github.com/Bizenits/FerryNest/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/hubclient"
+	"github.com/Bizenits/FerryNest/internal/netpath"
 )
 
 // LANView describes this computer's role as a LAN host.

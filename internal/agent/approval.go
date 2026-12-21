@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/opensync/opensync/internal/hubclient"
+	"github.com/Bizenits/FerryNest/internal/hubclient"
 )
 
 // Approval is a request by an AI agent that needs one click from the user:

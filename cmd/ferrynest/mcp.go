@@ -7,8 +7,8 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/opensync/opensync/internal/mcpserver"
-	"github.com/opensync/opensync/internal/platform"
+	"github.com/Bizenits/FerryNest/internal/mcpserver"
+	"github.com/Bizenits/FerryNest/internal/platform"
 )
 
 // runMCP implements `ferrynest mcp`: an MCP server on stdio for AI agents.

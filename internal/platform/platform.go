@@ -2,7 +2,7 @@
 package platform
 
 import (
-	"github.com/opensync/opensync/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/i18n"
 	"os"
 	"os/exec"
 	"path/filepath"

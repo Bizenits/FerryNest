@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"fmt"
-	"github.com/opensync/opensync/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/i18n"
 	"os"
 	"path/filepath"
 	"runtime"

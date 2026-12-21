@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # FerryNest Hub one-command installer (Linux, systemd)
 #
-#   curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo bash
+#   curl -fsSL https://github.com/Bizenits/FerryNest/releases/latest/download/install-hub.sh | sudo bash
 #   curl -fsSL .../install-hub.sh | sudo DOMAIN=sync.example.com bash     # with automatic HTTPS
 #
 # Installs the hub binary, a systemd service, downloads the client
 # installers so the hub's download page works out of the box, and prints
 # the URL to open.
 set -euo pipefail
-REPO=${FERRYNEST_REPO:-Bizenits/opensync}
+REPO=${FERRYNEST_REPO:-Bizenits/FerryNest}
 VERSION=${VERSION:-latest}
 DOMAIN=${DOMAIN:-}
 SKIP_CLIENTS=${SKIP_CLIENTS:-}

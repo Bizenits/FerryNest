@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/opensync/opensync/internal/hub"
-	"github.com/opensync/opensync/internal/legacy"
+	"github.com/Bizenits/FerryNest/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/legacy"
 )
 
 // LegacyFolder is a folder of an existing Syncthing installation.

@@ -18,10 +18,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/devid"
-	"github.com/opensync/opensync/internal/hub"
-	"github.com/opensync/opensync/internal/i18n"
-	"github.com/opensync/opensync/internal/pake"
+	"github.com/Bizenits/FerryNest/internal/devid"
+	"github.com/Bizenits/FerryNest/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/pake"
 )
 
 type Client struct {

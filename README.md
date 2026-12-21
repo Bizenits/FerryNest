@@ -28,7 +28,7 @@ Syncthing 的同步能力一流，但配置对普通用户极不友好：互相�
 ### 1. 部署服务端（Hub）
 
 ```bash
-curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo bash
+curl -fsSL https://github.com/Bizenits/FerryNest/releases/latest/download/install-hub.sh | sudo bash
 ```
 
 或者 Docker：

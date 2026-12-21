@@ -1,4 +1,4 @@
-module github.com/opensync/opensync
+module github.com/Bizenits/FerryNest
 
 go 1.26.0
 

@@ -5,11 +5,11 @@ import (
 	"sort"
 	"time"
 
-	"github.com/opensync/opensync/internal/hub"
-	"github.com/opensync/opensync/internal/i18n"
-	"github.com/opensync/opensync/internal/netpath"
-	"github.com/opensync/opensync/internal/platform"
-	"github.com/opensync/opensync/internal/stclient"
+	"github.com/Bizenits/FerryNest/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/netpath"
+	"github.com/Bizenits/FerryNest/internal/platform"
+	"github.com/Bizenits/FerryNest/internal/stclient"
 )
 
 type Overall struct {

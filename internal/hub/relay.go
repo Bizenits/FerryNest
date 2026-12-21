@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/opensync/opensync/internal/devid"
+	"github.com/Bizenits/FerryNest/internal/devid"
 )
 
 // Relay implements the Syncthing relay protocol (the same wire protocol as

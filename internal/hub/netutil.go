@@ -1,7 +1,7 @@
 package hub
 
 import (
-	"github.com/opensync/opensync/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/i18n"
 	"net"
 	"net/http"
 	"os"

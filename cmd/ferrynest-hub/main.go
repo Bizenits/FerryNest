@@ -20,8 +20,8 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 
-	"github.com/opensync/opensync/internal/compat"
-	"github.com/opensync/opensync/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/compat"
+	"github.com/Bizenits/FerryNest/internal/hub"
 )
 
 func env(k, def string) string {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/opensync/opensync/internal/devid"
+	"github.com/Bizenits/FerryNest/internal/devid"
 )
 
 func testServer(t *testing.T) (*Server, *httptest.Server) {

@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/devid"
+	"github.com/Bizenits/FerryNest/internal/devid"
 )
 
 type Folder struct {

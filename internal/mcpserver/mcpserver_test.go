@@ -14,8 +14,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/opensync/opensync/internal/agent"
-	"github.com/opensync/opensync/internal/control"
+	"github.com/Bizenits/FerryNest/internal/agent"
+	"github.com/Bizenits/FerryNest/internal/control"
 )
 
 // fakeClient stands in for the running FerryNest client's control endpoint.

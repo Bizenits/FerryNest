@@ -1,6 +1,6 @@
 # FerryNest build entry points. Requires Go 1.26+ and Node 20+.
 VERSION ?= 1.0.0
-LDFLAGS := -s -w -X main.version=$(VERSION) -X github.com/opensync/opensync/internal/hub.Version=$(VERSION)
+LDFLAGS := -s -w -X main.version=$(VERSION) -X github.com/Bizenits/FerryNest/internal/hub.Version=$(VERSION)
 GO ?= go
 HOST_OS := $(shell go env GOOS)
 HOST_ARCH := $(shell go env GOARCH)

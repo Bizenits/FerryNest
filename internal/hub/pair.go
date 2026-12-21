@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/opensync/opensync/internal/devid"
-	"github.com/opensync/opensync/internal/pake"
+	"github.com/Bizenits/FerryNest/internal/devid"
+	"github.com/Bizenits/FerryNest/internal/pake"
 )
 
 // PairCode is a short numeric code shown on a computer that is already

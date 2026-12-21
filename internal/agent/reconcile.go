@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/hub"
-	"github.com/opensync/opensync/internal/ignore"
-	"github.com/opensync/opensync/internal/stclient"
+	"github.com/Bizenits/FerryNest/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/ignore"
+	"github.com/Bizenits/FerryNest/internal/stclient"
 )
 
 type folderSpec struct {

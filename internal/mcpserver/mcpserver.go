@@ -22,8 +22,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/opensync/opensync/internal/agent"
-	"github.com/opensync/opensync/internal/control"
+	"github.com/Bizenits/FerryNest/internal/agent"
+	"github.com/Bizenits/FerryNest/internal/control"
 )
 
 const instructions = `FerryNest keeps folders ("spaces") in sync across the user's computers, peer to peer.

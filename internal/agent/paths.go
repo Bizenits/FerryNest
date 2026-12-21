@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/opensync/opensync/internal/hub"
-	"github.com/opensync/opensync/internal/netpath"
+	"github.com/Bizenits/FerryNest/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/netpath"
 )
 
 // Multi-path selection.

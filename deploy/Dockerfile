@@ -5,7 +5,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 ARG VERSION=1.0.0
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/opensync/opensync/internal/hub.Version=${VERSION}" -o /ferrynest-hub ./cmd/ferrynest-hub
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/Bizenits/FerryNest/internal/hub.Version=${VERSION}" -o /ferrynest-hub ./cmd/ferrynest-hub
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 1000 ferrynest && mkdir /data && chown ferrynest /data

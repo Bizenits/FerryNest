@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/platform"
+	"github.com/Bizenits/FerryNest/internal/platform"
 )
 
 // RelocateSpace changes where a space lives on this computer.

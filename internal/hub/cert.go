@@ -12,7 +12,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/opensync/opensync/internal/devid"
+	"github.com/Bizenits/FerryNest/internal/devid"
 )
 
 // LoadOrCreateCert loads the hub identity certificate, creating a long-lived

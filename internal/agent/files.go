@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/i18n"
-	"github.com/opensync/opensync/internal/platform"
+	"github.com/Bizenits/FerryNest/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/platform"
 )
 
 // ---- history (versions) ----

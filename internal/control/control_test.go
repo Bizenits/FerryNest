@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/opensync/opensync/internal/agent"
+	"github.com/Bizenits/FerryNest/internal/agent"
 )
 
 type nopShell struct{}

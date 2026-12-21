@@ -13,9 +13,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/opensync/opensync/internal/devid"
-	"github.com/opensync/opensync/internal/i18n"
-	"github.com/opensync/opensync/internal/netpath"
+	"github.com/Bizenits/FerryNest/internal/devid"
+	"github.com/Bizenits/FerryNest/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/netpath"
 )
 
 // Version is set by the build.
@@ -304,7 +304,7 @@ func (s *Server) hInfo(w http.ResponseWriter, r *http.Request) (any, error) {
 	var out map[string]any
 	s.Store.Read(func(d *data) {
 		out = map[string]any{
-			"product": "opensync-hub", "name": d.Settings.HubName, "version": Version, "lan": s.Cfg.LAN,
+			"product":    "opensync-hub", // wire value kept: clients before v1.3 only accept this name "name": d.Settings.HubName, "version": Version, "lan": s.Cfg.LAN,
 			"needsSetup": len(d.Users) == 0, "registration": d.Settings.Registration,
 			"hubId": s.HubID.String(),
 		}

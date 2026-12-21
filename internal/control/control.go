@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/opensync/opensync/internal/agent"
+	"github.com/Bizenits/FerryNest/internal/agent"
 )
 
 // Info is written to <configdir>/control.json for the MCP bridge.

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/opensync/opensync/internal/devid"
+	"github.com/Bizenits/FerryNest/internal/devid"
 )
 
 // Discovery implements the Syncthing global discovery protocol (v3, "/v2/" path):

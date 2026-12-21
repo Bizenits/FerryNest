@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/agent"
-	"github.com/opensync/opensync/internal/api"
-	"github.com/opensync/opensync/internal/control"
-	"github.com/opensync/opensync/internal/platform"
+	"github.com/Bizenits/FerryNest/internal/agent"
+	"github.com/Bizenits/FerryNest/internal/api"
+	"github.com/Bizenits/FerryNest/internal/control"
+	"github.com/Bizenits/FerryNest/internal/platform"
 )
 
 type headlessShell struct{}

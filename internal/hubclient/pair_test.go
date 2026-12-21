@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/opensync/opensync/internal/devid"
-	"github.com/opensync/opensync/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/devid"
+	"github.com/Bizenits/FerryNest/internal/hub"
 )
 
 func fakeDevice(n byte) hub.DeviceInfo {

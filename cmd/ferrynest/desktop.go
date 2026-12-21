@@ -15,11 +15,11 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
-	"github.com/opensync/opensync/internal/agent"
-	"github.com/opensync/opensync/internal/api"
-	"github.com/opensync/opensync/internal/control"
-	"github.com/opensync/opensync/internal/hubclient"
-	"github.com/opensync/opensync/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/agent"
+	"github.com/Bizenits/FerryNest/internal/api"
+	"github.com/Bizenits/FerryNest/internal/control"
+	"github.com/Bizenits/FerryNest/internal/hubclient"
+	"github.com/Bizenits/FerryNest/internal/i18n"
 )
 
 const desktopAvailable = true

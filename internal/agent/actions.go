@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/hub"
-	"github.com/opensync/opensync/internal/hubclient"
-	"github.com/opensync/opensync/internal/i18n"
-	"github.com/opensync/opensync/internal/ignore"
-	"github.com/opensync/opensync/internal/platform"
+	"github.com/Bizenits/FerryNest/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/hubclient"
+	"github.com/Bizenits/FerryNest/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/ignore"
+	"github.com/Bizenits/FerryNest/internal/platform"
 )
 
 // UserError is shown to the user. Format/Args keep the untranslated message

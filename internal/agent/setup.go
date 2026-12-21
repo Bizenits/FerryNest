@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/opensync/opensync/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/hub"
 )
 
 // SetupChoice is the user's decision for one space on a newly connected

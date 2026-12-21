@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/agent"
-	"github.com/opensync/opensync/internal/i18n"
-	"github.com/opensync/opensync/internal/ignore"
-	"github.com/opensync/opensync/internal/platform"
+	"github.com/Bizenits/FerryNest/internal/agent"
+	"github.com/Bizenits/FerryNest/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/ignore"
+	"github.com/Bizenits/FerryNest/internal/platform"
 )
 
 //go:embed all:dist

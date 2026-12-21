@@ -14,4 +14,4 @@ services:
       # 有域名时取消注释，自动申请 HTTPS 证书（需开放 80/443）
       # FERRYNEST_DOMAIN: sync.example.com
       # 客户端安装包不在本地 data/downloads 时，下载按钮跳转到这里
-      FERRYNEST_DOWNLOAD_BASE: https://github.com/Bizenits/opensync/releases/latest
+      FERRYNEST_DOWNLOAD_BASE: https://github.com/Bizenits/FerryNest/releases/latest

@@ -13,10 +13,10 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/opensync/opensync/internal/agent"
-	"github.com/opensync/opensync/internal/compat"
-	"github.com/opensync/opensync/internal/hubclient"
-	"github.com/opensync/opensync/internal/platform"
+	"github.com/Bizenits/FerryNest/internal/agent"
+	"github.com/Bizenits/FerryNest/internal/compat"
+	"github.com/Bizenits/FerryNest/internal/hubclient"
+	"github.com/Bizenits/FerryNest/internal/platform"
 )
 
 var version = "1.0.0"

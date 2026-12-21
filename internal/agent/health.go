@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/opensync/opensync/internal/i18n"
-	"github.com/opensync/opensync/internal/platform"
-	"github.com/opensync/opensync/internal/stclient"
+	"github.com/Bizenits/FerryNest/internal/i18n"
+	"github.com/Bizenits/FerryNest/internal/platform"
+	"github.com/Bizenits/FerryNest/internal/stclient"
 )
 
 const historyLen = 90 // samples of 2 s = 3 minutes

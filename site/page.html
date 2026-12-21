@@ -151,7 +151,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
       <a class="hide-sm" href="#how"><span data-l="zh">怎么用</span><span data-l="en">How it works</span></a>
       <a class="hide-sm" href="#self-host"><span data-l="zh">部署</span><span data-l="en">Self-host</span></a>
       <a class="hide-sm" href="#pricing"><span data-l="zh">价格</span><span data-l="en">Pricing</span></a>
-      <a href="https://github.com/Bizenits/opensync">GitHub</a>
+      <a href="https://github.com/Bizenits/FerryNest">GitHub</a>
       <span class="langs" role="group" aria-label="Language">
         <button id="l-zh" type="button" aria-pressed="true" onclick="setLang('zh-CN')">中文</button>
         <button id="l-en" type="button" aria-pressed="false" onclick="setLang('en')">EN</button>
@@ -171,7 +171,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
         <span data-l="en">As easy as a cloud drive, but your files only travel between your own computers, never through someone else's cloud. Paste one link to add a computer. Drop in a folder and every computer keeps it in sync.</span>
       </p>
       <div class="ctas">
-        <a class="btn primary" href="https://github.com/Bizenits/opensync/releases/latest"><span data-l="zh">下载 v1.2.0</span><span data-l="en">Download v1.2.0</span></a>
+        <a class="btn primary" href="https://github.com/Bizenits/FerryNest/releases/latest"><span data-l="zh">下载 v1.2.0</span><span data-l="en">Download v1.2.0</span></a>
         <a class="btn" href="#self-host"><span data-l="zh">一条命令部署服务器</span><span data-l="en">Deploy the server in one line</span></a>
       </div>
       <div class="facts">
@@ -281,7 +281,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
     <div class="deploy">
       <div class="term">
         <div class="row"><span class="label" style="color:inherit;opacity:.7">Linux · systemd</span><button id="copy-install" type="button" onclick="copyCmd('install', this)"><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
-        <pre id="install"><span class="c">$</span> curl -fsSL https://github.com/Bizenits/opensync/releases/latest/download/install-hub.sh | sudo bash</pre>
+        <pre id="install"><span class="c">$</span> curl -fsSL https://github.com/Bizenits/FerryNest/releases/latest/download/install-hub.sh | sudo bash</pre>
         <div class="row" style="margin-top:18px"><span class="label" style="color:inherit;opacity:.7">Docker</span><button id="copy-docker" type="button" onclick="copyCmd('docker', this)"><span data-l="zh">复制</span><span data-l="en">Copy</span></button></div>
         <pre id="docker"><span class="c">$</span> docker run -d --name ferrynest-hub --network host -v ferrynest:/data ghcr.io/bizenits/ferrynest-hub</pre>
       </div>
@@ -342,7 +342,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
 <div class="wrap">
   <footer>
     <span>FerryNest <span data-l="zh">同舟</span> · v1.2.0</span>
-    <span><span data-l="zh">同步引擎 Syncthing 遵循 MPL-2.0 随附。</span><span data-l="en">Includes Syncthing under MPL-2.0.</span> <a href="https://github.com/Bizenits/opensync">GitHub</a></span>
+    <span><span data-l="zh">同步引擎 Syncthing 遵循 MPL-2.0 随附。</span><span data-l="en">Includes Syncthing under MPL-2.0.</span> <a href="https://github.com/Bizenits/FerryNest">GitHub</a></span>
   </footer>
 </div>
 

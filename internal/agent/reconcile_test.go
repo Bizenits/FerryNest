@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/opensync/opensync/internal/stclient"
+	"github.com/Bizenits/FerryNest/internal/stclient"
 )
 
 func TestFolderDiff(t *testing.T) {

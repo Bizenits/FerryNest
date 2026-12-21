@@ -9,7 +9,7 @@ VERSION=${VERSION:-1.0.0}
 TARGETS=${TARGETS:-"darwin/arm64 darwin/amd64 windows/amd64 windows/arm64 linux/amd64 linux/arm64"}
 OUT=build/release
 mkdir -p "$OUT"
-LDFLAGS="-s -w -X main.version=$VERSION -X github.com/opensync/opensync/internal/hub.Version=$VERSION"
+LDFLAGS="-s -w -X main.version=$VERSION -X github.com/Bizenits/FerryNest/internal/hub.Version=$VERSION"
 
 for t in $TARGETS; do
   os=${t%/*}; arch=${t#*/}
