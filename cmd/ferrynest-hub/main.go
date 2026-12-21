@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -53,6 +54,14 @@ func main() {
 	dlDir := flag.String("downloads", env("FERRYNEST_DOWNLOADS", ""), "client installer directory (default <data>/downloads)")
 	dlBase := flag.String("download-base", env("FERRYNEST_DOWNLOAD_BASE", ""), "download URL used when installers are not stored locally")
 	version := flag.Bool("version", false, "print version")
+	oidcIssuer := flag.String("oidc-issuer", env("FERRYNEST_OIDC_ISSUER", ""), "enterprise SSO: OpenID Connect issuer URL (https)")
+	oidcClient := flag.String("oidc-client-id", env("FERRYNEST_OIDC_CLIENT_ID", ""), "enterprise SSO: client ID")
+	oidcSecret := flag.String("oidc-client-secret", env("FERRYNEST_OIDC_CLIENT_SECRET", ""), "enterprise SSO: client secret (prefer the environment variable)")
+	oidcDomains := flag.String("oidc-allowed-domains", env("FERRYNEST_OIDC_ALLOWED_DOMAINS", ""), "enterprise SSO: comma separated email domains allowed to sign in")
+	oidcCreate := flag.Bool("oidc-auto-create", env("FERRYNEST_OIDC_AUTO_CREATE", "") == "true", "enterprise SSO: create accounts on first SSO login")
+	oidcButton := flag.String("oidc-button", env("FERRYNEST_OIDC_BUTTON", ""), "enterprise SSO: login button label")
+	enablePw := flag.Bool("enable-password-login", false, "recovery: turn password login back on, then exit")
+	resetPw := flag.String("reset-password", "", "recovery: give this user a new random password, print it, then exit")
 	flag.Parse()
 	if *version {
 		fmt.Println("ferrynest-hub", hub.Version)
@@ -78,6 +87,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("open data file: %v", err)
 	}
+	if *enablePw || *resetPw != "" {
+		recoverAccess(store, *enablePw, *resetPw)
+		return
+	}
 	cert, hubID, err := hub.LoadOrCreateCert(filepath.Join(*dataDir, "hub-cert.pem"), filepath.Join(*dataDir, "hub-key.pem"))
 	if err != nil {
 		log.Fatalf("certificate: %v", err)
@@ -85,7 +98,9 @@ func main() {
 
 	srv := &hub.Server{
 		Cfg: hub.Config{PublicHost: *publicHost, PublicURL: *publicURL, DiscoPort: port(*discoAddr),
-			RelayPort: port(*relayAddr), StunPort: port(*stunAddr), DownloadsDir: *dlDir, DownloadBase: *dlBase},
+			RelayPort: port(*relayAddr), StunPort: port(*stunAddr), DownloadsDir: *dlDir, DownloadBase: *dlBase,
+			OIDC: hub.OIDCConfig{Issuer: *oidcIssuer, ClientID: *oidcClient, ClientSecret: *oidcSecret,
+				AllowedDomains: splitList(*oidcDomains), AutoCreate: *oidcCreate, Button: *oidcButton}},
 		Store: store, HubID: hubID,
 	}
 	relayToken := store.RelayToken()
@@ -183,5 +198,33 @@ func printBanner(s *hub.Store, domain, httpAddr, hubID string) {
 		log.Printf("👉 First run: open %s in a browser to create the admin account", url)
 	} else {
 		log.Printf("👉 Admin: %s", url)
+	}
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, x := range strings.Split(s, ",") {
+		if x = strings.ToLower(strings.TrimSpace(x)); x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// recoverAccess implements -enable-password-login and -reset-password,
+// the way back in when SSO is broken (stop the hub first).
+func recoverAccess(store *hub.Store, enable bool, user string) {
+	if enable {
+		if err := hub.EnablePasswordLogin(store); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("Password login is enabled again.")
+	}
+	if user != "" {
+		pw, err := hub.ResetPassword(store, user)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("New password for %s: %s\n", user, pw)
 	}
 }

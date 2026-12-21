@@ -611,6 +611,8 @@ func overallText(lang string, o Overall) string {
 		return i18n.T(lang, "尚未连接")
 	case "revoked":
 		return i18n.T(lang, "此电脑已从账号中移除")
+	case "pending":
+		return i18n.T(lang, "等待管理员批准")
 	case "starting":
 		return i18n.T(lang, "正在启动…")
 	}
