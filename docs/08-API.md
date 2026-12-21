@@ -235,3 +235,41 @@ FerryNest 有两套 HTTP API：
 - 设备新增 `spaceIds`、`invited`、`upRate`、`downRate`、`paths`、`pathLabel`、`latencyMs`。
 
 这些新接口不对 AI 智能体开放（控制端点使用白名单）。
+
+## 四、多设备智能体（智能体设备、写入租约、暂缓接收）
+
+说明见 [12-AGENT-DEVICES.md](12-AGENT-DEVICES.md)。
+
+### Hub
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/v1/agent-links` | `{spaces: [空间ID或名称], mode?: "receiveonly"|"sendreceive", ttl?: "1h"…"30d", linkTtl?, maxUses?: 1–100, label?}` → `{code, url, label, spaces, spaceNames, mode, ttlSeconds, maxUses, uses, expiresAt, command}`。`ttl` 是设备加入后的有效期（默认 24h），`expiresAt` 是链接本身的到期时间（默认 24 小时） |
+| GET | `/api/v1/agent-links` | 当前账号仍可使用的智能体设备链接 `{links: [...]}` |
+| DELETE | `/api/v1/agent-links/{code}` | 撤销链接（已加入的设备不受影响，需要另外移除） |
+| POST | `/api/v1/spaces/{id}/lease` | `{minutes?: 1–120（默认 30）, reason?, holder?}` 取得或续期写入租约 → `{deviceId, deviceName, holder, reason, acquiredAt, expiresAt}`。只有已加入且不是“仅下载”的设备可以持有；被其它设备持有时返回 409 |
+| PATCH | `/api/v1/spaces/{id}/lease` | `{minutes?}` 续期本设备持有的租约 |
+| DELETE | `/api/v1/spaces/{id}/lease` | 释放本设备持有的租约 |
+| POST | `/api/v1/spaces/{id}/lease/break` | 解除任何人的租约：空间所有者（网页会话或其完整设备）或管理员；智能体设备不能调用 |
+
+- `GET /api/v1/links/{code}` 对智能体设备链接返回 `agent: {spaces, mode, ttlSeconds, label}`；用这种链接登录得到的设备带有 `agent: {linkCode, label, spaces, mode, expiresAt}`，并出现在 `/state` 的设备列表中。
+- 空间新增 `lease` 字段（没有租约时省略）。
+- **智能体设备令牌只能调用**：`GET /me`、`GET /state`、`POST /heartbeat`、`POST /auth/logout`、修改或移除自己（`/devices/{自己}`）、在自己范围内的空间里加入或退出自己（`/spaces/{id}/members/me`）、租约的取得 / 续期 / 释放。其它请求返回 403；范围外的空间返回 404；它看到的 `/state` 和心跳结果只包含范围内的空间和相关设备。任何人都不能把智能体设备加入范围外的空间，也不能把“仅下载”的智能体设备改成其它方式。
+- 到期的智能体设备、过期的租约和用完的链接由 Hub 每 15 秒清理一次；设备的租约不会长于设备自身的有效期。
+
+### 客户端本地 API
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/spaces/{id}/lease` | `{minutes?, reason?, holder?}` 取得或续期租约（转发到 Hub） |
+| DELETE | `/api/spaces/{id}/lease` | 释放本机的租约 |
+| POST | `/api/spaces/{id}/lease/break` | 解除别人的租约。**只对界面开放**，不在智能体控制端点的白名单上 |
+| POST | `/api/spaces/{id}/hold` | `{minutes?: 1–60（默认 15）}` 暂缓接收 → `{ok, until}`。只保存在内存中，到期或重启即恢复 |
+| DELETE | `/api/spaces/{id}/hold` | 恢复接收 |
+| POST | `/api/agent-links` | 与 Hub 的同名接口参数相同（空间可用 ID、文件夹 ID 或名称） |
+
+`GET /api/state` 新增：
+- 空间的 `fleet: {lease?, leaseMine, holdUntil?, effectiveMode, heldPaused?}`。`effectiveMode` 由唯一的函数 `effectiveFolderType` 决定：别人持有有效租约 ⇒ `receiveonly`；否则本机暂缓接收 ⇒ `sendonly`（本机为“仅下载”时保持 `receiveonly` 并暂停）；否则为本机的成员同步方式。
+- 设备与 `me` 的 `agent` 字段（智能体设备的范围与到期时间）。
+
+智能体控制端点（可管理档位）新增允许：`POST`/`DELETE /api/spaces/{id}/lease`、`POST`/`DELETE /api/spaces/{id}/hold`、`POST /api/agent-links`。

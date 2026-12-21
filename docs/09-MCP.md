@@ -106,6 +106,18 @@ Syncthing 引擎
 |---|---|
 | `join_with_link` | 用连接链接把**本机**加入用户账号。每次都需要用户在弹窗中点「允许」，无论当前是什么权限档位；只支持“添加电脑”链接，并且本机必须还没有连接其它服务器 |
 
+**多设备智能体：租约、暂缓接收、智能体设备**（见 [11-MINDPOOL.md](11-MINDPOOL.md)、[12-AGENT-DEVICES.md](12-AGENT-DEVICES.md)）
+
+| 工具 | 说明 | 档位 / 注解 |
+|---|---|---|
+| `acquire_lease` | 参数 `space`、可选 `minutes`（1–120，默认 30）、`reason`、`holder`。取得或续期空间的写入租约；持有期间其它电脑上该空间变为“仅接收”。被别人持有时失败，错误中写明持有者和到期时间 | 可管理；幂等 |
+| `release_lease` | 释放本机持有的租约。解除别人的租约只能由用户在界面中完成 | 可管理；幂等 |
+| `hold_incoming` | 参数 `space`、可选 `minutes`（1–60，默认 15）。本机暂缓应用远程改动（空间变为“仅发送”；本机为“仅下载”时改为暂停），到期或重启自动恢复 | 可管理；幂等 |
+| `release_incoming` | 结束暂缓，然后建议调用 `wait_for_sync` | 可管理；幂等 |
+| `create_agent_device_link` | 参数 `spaces`、可选 `mode`（`receiveonly` 默认 / `sendreceive`）、`ttl`（1h–30d，默认 24h）、`maxUses`（默认 1）、`label`。返回链接和 `ferrynest join` 命令 | 可管理；非破坏 |
+
+`list_spaces` / `get_space` 等返回的空间信息中新增 `fleet` 字段：`lease`（持有者、设备、是否本机、原因、到期时间）、`holdIncomingUntil`、`effectiveMode`（叠加租约与暂缓后，本机实际使用的同步方式）。
+
 **刻意不提供**：删除空间、移除设备、断开本机、修改账号与服务器设置、切换服务器。这些操作影响范围大，只能由用户在界面里亲手完成。
 
 ### 3.3 资源与提示词
