@@ -390,7 +390,7 @@ type IgnoreIn struct {
 	Space     string   `json:"space" jsonschema:"space name, id or local path"`
 	Add       []string `json:"add,omitempty" jsonschema:"ignore patterns to add, e.g. *.log or /data"`
 	Remove    []string `json:"remove,omitempty" jsonschema:"custom ignore patterns to remove"`
-	Templates []string `json:"templates,omitempty" jsonschema:"replace built-in templates: node, python, rust, go, jvm, apple, dotnet, design, git"`
+	Templates []string `json:"templates,omitempty" jsonschema:"replace built-in templates: node, python, rust, go, jvm, apple, dotnet, design, git, agent-local, secrets, ml-weights"`
 }
 
 type RestoreIn struct {
