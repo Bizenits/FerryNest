@@ -71,6 +71,11 @@ jobs:
           tag_name: ${{ env.TAG }}
           files: release/*
           generate_release_notes: true
+          # tags like v1.4.0-beta.1 are test builds: mark them as pre-releases
+          # so that "latest" (install scripts, download page) keeps pointing
+          # at the last stable version
+          prerelease: ${{ contains(env.TAG, '-') }}
+          make_latest: ${{ !contains(env.TAG, '-') }}
   docker:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -90,5 +95,5 @@ jobs:
           push: true
           build-args: VERSION=${{ github.ref_name }}
           tags: |
-            ghcr.io/${{ env.OWNER }}/ferrynest-hub:latest
+            ${{ !contains(github.ref_name, '-') && format('ghcr.io/{0}/ferrynest-hub:latest', env.OWNER) || '' }}
             ghcr.io/${{ env.OWNER }}/ferrynest-hub:${{ github.ref_name }}
