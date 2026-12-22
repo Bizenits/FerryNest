@@ -1,0 +1,20 @@
+[
+    {
+        "stepTitle": "卸载 FerryNest 服务器",
+        "items": [
+            {
+                "type": "radio",
+                "field": "wizard_delete_data",
+                "label": "服务器数据（账号、电脑、空间设置；不含任何同步的文件）",
+                "initValue": "no",
+                "options": [
+                    { "label": "保留（推荐，重新安装后继续使用，电脑不用重新连接）", "value": "no" },
+                    { "label": "删除（所有电脑都需要重新连接新的服务器）", "value": "yes" }
+                ],
+                "rules": [
+                    { "required": true, "message": "请选择是否删除服务器数据" }
+                ]
+            }
+        ]
+    }
+]

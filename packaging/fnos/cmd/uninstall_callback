@@ -1,0 +1,12 @@
+#!/bin/bash
+# Delete the server data only when the user chose so in the uninstall wizard.
+set -uo pipefail
+if [ "${wizard_delete_data:-no}" = "yes" ]; then
+    DATA_DIR="${TRIM_DATA_SHARE_PATHS:-}"
+    DATA_DIR="${DATA_DIR%%:*}"
+    if [ -n "$DATA_DIR" ] && [ -d "$DATA_DIR" ] && [ -f "$DATA_DIR/hub.json" ]; then
+        rm -rf -- "$DATA_DIR"
+        echo "已删除 FerryNest 服务器数据" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true
+    fi
+fi
+exit 0

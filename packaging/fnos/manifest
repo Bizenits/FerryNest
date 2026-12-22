@@ -1,0 +1,14 @@
+appname=ferrynest-hub
+version=0.0.0
+display_name=FerryNest 服务器
+desc=FerryNest 的自建服务器：管理账号、电脑和同步空间，并提供设备发现、中继和打洞，让你的电脑（以及电脑上的 AI 智能体）之间直接同步文件。服务器只做协调，看不到任何文件内容。<br/><br/><strong>安装后：</strong>点「打开」进入服务器网页，第一次打开时创建管理员账号；然后在每台电脑上安装 FerryNest 客户端，输入「飞牛 IP:8080」即可连接。<br/><br/><strong>从其它电脑搬过来：</strong>先停止本应用和原来的服务器，把原服务器 data 文件夹里的全部文件复制到飞牛「文件管理」里的应用共享文件夹 ferrynest-hub/data，再启动本应用。账号、空间和已连接的电脑都会保留，客户端会在局域网里自动找到新地址。<br/><br/>需要的端口：8080、8443、22067（TCP），3478、3479（UDP）。
+source=thirdparty
+platform=x86
+maintainer=FerryNest
+maintainer_url=https://github.com/Bizenits/FerryNest
+tags=Practical Efficiency
+desktop_uidir=ui
+desktop_applaunchname=ferrynest-hub.Application
+service_port=8080
+checkport=true
+ctl_stop=true

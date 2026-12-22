@@ -1,0 +1,79 @@
+#!/bin/bash
+# FerryNest Hub on fnOS: start / stop / status (called by the app center).
+# The hub runs as a background process; its data lives in the app's shared
+# folder so it can be backed up or copied in from another server.
+set -uo pipefail
+
+APPDEST="${TRIM_APPDEST:-/var/apps/ferrynest-hub/target}"
+PKGVAR="${TRIM_PKGVAR:-/var/apps/ferrynest-hub/var}"
+BIN="$APPDEST/bin/ferrynest-hub"
+LOG_FILE="$PKGVAR/hub.log"
+PID_FILE="$PKGVAR/hub.pid"
+PORT="${FERRYNEST_FNOS_PORT:-8080}"
+if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
+    DATA_DIR="${TRIM_DATA_SHARE_PATHS%%:*}"
+else
+    DATA_DIR="$PKGVAR/data"
+fi
+
+say() { echo "$(date '+%F %T') $*" >> "$LOG_FILE" 2>/dev/null || true; }
+fail() {
+    say "$1"
+    echo "$1" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true
+    echo "$1" >&2
+    exit 1
+}
+running() {
+    [ -f "$PID_FILE" ] || return 1
+    local pid; pid=$(tr -dc '0-9' < "$PID_FILE")
+    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; }
+
+start() {
+    running && return 0
+    mkdir -p "$PKGVAR" "$DATA_DIR" || fail "无法创建数据目录 $DATA_DIR"
+    [ -x "$BIN" ] || chmod +x "$BIN" 2>/dev/null || true
+    [ -x "$BIN" ] || fail "找不到服务器程序 $BIN，请重新安装。"
+    if port_open; then
+        fail "端口 $PORT 已被其它程序占用。请先停止占用它的应用，再启动 FerryNest 服务器。"
+    fi
+    # keep the log from growing forever
+    if [ -f "$LOG_FILE" ] && [ "$(stat -c %s "$LOG_FILE" 2>/dev/null || echo 0)" -gt 5242880 ]; then
+        mv -f "$LOG_FILE" "$LOG_FILE.1"
+    fi
+    say "starting (data: $DATA_DIR)"
+    FERRYNEST_DOWNLOAD_BASE="${FERRYNEST_DOWNLOAD_BASE:-https://github.com/Bizenits/FerryNest/releases/latest}" \
+        setsid "$BIN" --data "$DATA_DIR" --http ":$PORT" >> "$LOG_FILE" 2>&1 < /dev/null &
+    echo $! > "$PID_FILE"
+    for _ in $(seq 1 75); do
+        port_open && { say "running on :$PORT"; return 0; }
+        running || break
+        sleep 0.2
+    done
+    if ! running; then
+        rm -f "$PID_FILE"
+        fail "FerryNest 服务器启动失败：$(tail -n 3 "$LOG_FILE" 2>/dev/null | tr '\n' ' ')"
+    fi
+    return 0 # still starting (large data file); status follows the process
+}
+
+stop() {
+    if running; then
+        local pid; pid=$(tr -dc '0-9' < "$PID_FILE")
+        kill -TERM "$pid" 2>/dev/null
+        for _ in $(seq 1 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+        kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null
+        say "stopped"
+    fi
+    rm -f "$PID_FILE"
+    return 0
+}
+
+case "${1:-}" in
+    start) start ;;
+    stop) stop ;;
+    status) running && exit 0 || exit 3 ;;
+    restart) stop; start ;;
+    *) echo "usage: $0 start|stop|status" >&2; exit 1 ;;
+esac
