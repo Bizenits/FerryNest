@@ -12,7 +12,7 @@ cp "$STAGE/ferrynest" "$APP/Contents/MacOS/FerryNest"
 cp "$ENGINE/syncthing" "$APP/Contents/Resources/syncthing"
 cp "$ENGINE/SYNCTHING-LICENSE.txt" "$APP/Contents/Resources/"
 cp "$HERE/../../LICENSE" "$APP/Contents/Resources/LICENSE.txt"
-sed "s/__VERSION__/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
+sed "s/__VERSION__/${VERSION%%-*}/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist" # macOS wants X.Y.Z
 if command -v iconutil >/dev/null 2>&1 && command -v sips >/dev/null 2>&1; then
   set_=$STAGE/icon.iconset; mkdir -p "$set_"
   for s in 16 32 64 128 256 512; do

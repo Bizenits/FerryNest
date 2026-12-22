@@ -20,9 +20,12 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
-VIProductVersion "${VERSION}.0"
+!ifndef NUMVERSION
+  !define NUMVERSION "${VERSION}"
+!endif
+VIProductVersion "${NUMVERSION}.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "FerryNest"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${VERSION}"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${NUMVERSION}.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "FerryNest 安装程序"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "FerryNest"
 

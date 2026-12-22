@@ -6,6 +6,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION=${VERSION:-1.0.0}
+# numeric part for Windows version resources (X.Y.Z): 1.4.0-beta.1 -> 1.4.0
+NUMVERSION=${VERSION%%-*}
 TARGETS=${TARGETS:-"darwin/arm64 darwin/amd64 windows/amd64 windows/arm64 linux/amd64 linux/arm64"}
 OUT=build/release
 mkdir -p "$OUT"
@@ -19,13 +21,13 @@ for t in $TARGETS; do
   case $os in
     windows)
       # embed icon + version info if go-winres is available
-      if command -v go-winres >/dev/null 2>&1; then (cd cmd/ferrynest && go-winres simply --icon ../../packaging/windows/icon.ico --product-name FerryNest --file-description "FerryNest" --product-version "$VERSION" --file-version "$VERSION" >/dev/null); fi
+      if command -v go-winres >/dev/null 2>&1; then (cd cmd/ferrynest && go-winres simply --icon ../../packaging/windows/icon.ico --product-name FerryNest --file-description "FerryNest" --product-version "$NUMVERSION" --file-version "$NUMVERSION" >/dev/null); fi
       CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -tags desktop,production -trimpath -ldflags "$LDFLAGS -H windowsgui" -o "$stage/FerryNest.exe" ./cmd/ferrynest
       rm -f cmd/ferrynest/rsrc_windows_*.syso
       cp build/engine/$os-$arch/syncthing.exe build/engine/$os-$arch/SYNCTHING-LICENSE.txt "$stage/" && cp LICENSE "$stage/LICENSE.txt"
       (cd "$stage" && zip -qr "../../release/FerryNest-$VERSION-windows-$arch-portable.zip" .)
       if command -v makensis >/dev/null 2>&1; then
-        makensis -V2 -DVERSION="$VERSION" -DARCH="$arch" -DSTAGE="$(pwd)/$stage" -DOUTFILE="$(pwd)/$OUT/FerryNest-$VERSION-windows-$arch-setup.exe" packaging/windows/installer.nsi
+        makensis -V2 -DVERSION="$VERSION" -DNUMVERSION="$NUMVERSION" -DARCH="$arch" -DSTAGE="$(pwd)/$stage" -DOUTFILE="$(pwd)/$OUT/FerryNest-$VERSION-windows-$arch-setup.exe" packaging/windows/installer.nsi
       fi ;;
     darwin)
       CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -tags desktop,purego,production -trimpath -ldflags "$LDFLAGS" -o "$stage/ferrynest" ./cmd/ferrynest
