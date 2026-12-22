@@ -55,6 +55,7 @@ type Host struct {
 	listeners []net.Listener
 	udp       []*net.UDPConn
 	once      sync.Once
+	loops     sync.WaitGroup // writers of the data folder, waited for on Close
 }
 
 func def(v, d string) string {
@@ -177,11 +178,12 @@ func Start(o Options) (*Host, error) {
 	srv.Relay = hub.NewRelay(cert, store.RelayToken(), port(o.RelayAddr), srv.Registered)
 	srv.Stun = &hub.STUN{PublicIP: srv.PublicIP}
 
-	go store.FlushLoop(h.stop)
+	h.loops.Add(2)
+	go func() { defer h.loops.Done(); store.FlushLoop(h.stop) }()
 	go srv.FleetLoop(h.stop)
 	discoCache := filepath.Join(o.DataDir, "discovery-cache.json")
 	srv.Disco.Load(discoCache)
-	go srv.Disco.Expire(h.stop, discoCache)
+	go func() { defer h.loops.Done(); srv.Disco.Expire(h.stop, discoCache) }()
 
 	discoSrv := hub.DiscoveryServer(cert, srv.Disco)
 	h.servers = append(h.servers, discoSrv)
@@ -269,6 +271,6 @@ func (h *Host) Close() {
 			u.Close()
 		}
 		close(h.stop)
-		time.Sleep(200 * time.Millisecond) // let FlushLoop write
+		h.loops.Wait() // last writes of hub.json and the discovery cache
 	})
 }

@@ -65,6 +65,7 @@ type Embedded struct {
 	relayLn net.Listener
 	udp     *net.UDPConn
 	once    sync.Once
+	loops   sync.WaitGroup // writers of the data folder, waited for on Close
 }
 
 type lanState struct {
@@ -128,11 +129,12 @@ func StartEmbedded(dir string) (*Embedded, error) {
 	srv.Stun = &STUN{PublicIP: srv.PublicIP}
 	e.Server = srv
 
-	go store.FlushLoop(e.stop)
+	e.loops.Add(2)
+	go func() { defer e.loops.Done(); store.FlushLoop(e.stop) }()
 	go srv.FleetLoop(e.stop)
 	cache := filepath.Join(dir, "discovery-cache.json")
 	srv.Disco.Load(cache)
-	go srv.Disco.Expire(e.stop, cache)
+	go func() { defer e.loops.Done(); srv.Disco.Expire(e.stop, cache) }()
 	go func() { _ = srv.Relay.Serve(relayLn) }()
 
 	api := srv.Handler(WebHandler())
@@ -236,6 +238,7 @@ func ServeBeacon(info func() BeaconInfo) (*net.UDPConn, error) {
 func (e *Embedded) Close() {
 	e.once.Do(func() {
 		close(e.stop)
+		defer e.loops.Wait() // last writes of hub.json and the discovery cache
 		if e.udp != nil {
 			e.udp.Close()
 		}
