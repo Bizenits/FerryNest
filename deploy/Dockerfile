@@ -10,6 +10,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/Bizenits/Ferr
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 1000 ferrynest && mkdir /data && chown ferrynest /data
 COPY --from=build /ferrynest-hub /usr/local/bin/ferrynest-hub
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/ferrynest/
 USER ferrynest
 VOLUME /data
 ENV FERRYNEST_DATA=/data

@@ -22,7 +22,7 @@ for t in $TARGETS; do
       if command -v go-winres >/dev/null 2>&1; then (cd cmd/ferrynest && go-winres simply --icon ../../packaging/windows/icon.ico --product-name FerryNest --file-description "FerryNest" --product-version "$VERSION" --file-version "$VERSION" >/dev/null); fi
       CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -tags desktop,production -trimpath -ldflags "$LDFLAGS -H windowsgui" -o "$stage/FerryNest.exe" ./cmd/ferrynest
       rm -f cmd/ferrynest/rsrc_windows_*.syso
-      cp build/engine/$os-$arch/syncthing.exe build/engine/$os-$arch/SYNCTHING-LICENSE.txt "$stage/"
+      cp build/engine/$os-$arch/syncthing.exe build/engine/$os-$arch/SYNCTHING-LICENSE.txt "$stage/" && cp LICENSE "$stage/LICENSE.txt"
       (cd "$stage" && zip -qr "../../release/FerryNest-$VERSION-windows-$arch-portable.zip" .)
       if command -v makensis >/dev/null 2>&1; then
         makensis -V2 -DVERSION="$VERSION" -DARCH="$arch" -DSTAGE="$(pwd)/$stage" -DOUTFILE="$(pwd)/$OUT/FerryNest-$VERSION-windows-$arch-setup.exe" packaging/windows/installer.nsi

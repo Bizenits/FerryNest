@@ -100,4 +100,4 @@ claude mcp add ferrynest -- ferrynest mcp
 
 ## 许可
 
-FerryNest 自身代码许可待定（见 ROADMAP 待决事项）。同步引擎 Syncthing 以未修改的二进制形式随附，遵循 MPL-2.0，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+FerryNest 采用双重许可：[GNU AGPL-3.0](LICENSE)，以及面向不想承担 AGPL 义务的单位的商业授权，见 [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)。贡献代码前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)（需同意 [CLA](CLA.md)）。同步引擎 Syncthing 以未修改的二进制形式随附，遵循 MPL-2.0，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

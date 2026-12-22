@@ -7,6 +7,7 @@ mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 pkg=$STAGE/pkg; rm -rf "$pkg"; mkdir -p "$pkg/ferrynest"
 cp "$STAGE/ferrynest" "$ENGINE/syncthing" "$ENGINE/SYNCTHING-LICENSE.txt" "$pkg/ferrynest/"
+cp "$HERE/../../LICENSE" "$pkg/ferrynest/LICENSE.txt"
 cp "$HERE/ferrynest.desktop" "$HERE/../appicon.png" "$pkg/ferrynest/"
 cat > "$pkg/ferrynest/install.sh" <<'EOS'
 #!/bin/sh
@@ -14,7 +15,7 @@ cat > "$pkg/ferrynest/install.sh" <<'EOS'
 set -e
 D=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$HOME/.local/opt/ferrynest" "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps" "$HOME/.local/bin"
-cp "$D/ferrynest" "$D/syncthing" "$D/SYNCTHING-LICENSE.txt" "$HOME/.local/opt/ferrynest/"
+cp "$D/ferrynest" "$D/syncthing" "$D/SYNCTHING-LICENSE.txt" "$D/LICENSE.txt" "$HOME/.local/opt/ferrynest/"
 cp "$D/appicon.png" "$HOME/.local/share/icons/hicolor/512x512/apps/ferrynest.png"
 sed "s#/opt/ferrynest/ferrynest#$HOME/.local/opt/ferrynest/ferrynest#" "$D/ferrynest.desktop" > "$HOME/.local/share/applications/ferrynest.desktop"
 ln -sf "$HOME/.local/opt/ferrynest/ferrynest" "$HOME/.local/bin/ferrynest"
@@ -31,6 +32,7 @@ if command -v dpkg-deb >/dev/null 2>&1; then
   deb=$STAGE/deb; rm -rf "$deb"
   mkdir -p "$deb/DEBIAN" "$deb/opt/ferrynest" "$deb/usr/share/applications" "$deb/usr/share/icons/hicolor/512x512/apps" "$deb/usr/bin"
   cp "$STAGE/ferrynest" "$ENGINE/syncthing" "$ENGINE/SYNCTHING-LICENSE.txt" "$deb/opt/ferrynest/"
+  cp "$HERE/../../LICENSE" "$deb/opt/ferrynest/LICENSE.txt"
   cp "$HERE/ferrynest.desktop" "$deb/usr/share/applications/"
   cp "$HERE/../appicon.png" "$deb/usr/share/icons/hicolor/512x512/apps/ferrynest.png"
   ln -s /opt/ferrynest/ferrynest "$deb/usr/bin/ferrynest"

@@ -39,10 +39,11 @@
 ## 发布前需要 CEO 拍板的事项
 
 1. ~~产品正式名称~~：✅ 已定为 **FerryNest · 同舟**（2026-12-17；之前的 FoldFerry · 摆渡 未正式发布，原代号 OpenSync）。2026-12-21 GitHub 仓库已改名为 Bizenits/FerryNest（下载仓库为 Bizenits/FerryNest-releases，旧地址自动跳转）。待办：注册域名（建议 ferrynest.app），商标检索。
-2. **证书预算**：Apple Developer（$99/年，用于公证）；Windows EV/OV 代码签名证书（约 ¥2,000–5,000/年），不签名会触发 SmartScreen 警告，直接影响“极简”体验。
+2. **证书预算**：Apple Developer（$99/年，用于公证）；Windows OV 代码签名证书（约 $129–300/年，另需硬件令牌或云端签名；微软 Artifact Signing 个人仅限美国和加拿大；开源项目可申请 SignPath 免费签名；EV 自 2024 年起不再免除 SmartScreen 警告）。原估算：Windows EV/OV 代码签名证书（约 ¥2,000–5,000/年），不签名会触发 SmartScreen 警告，直接影响“极简”体验。
 3. **Hub 交付形态**：仅开源自部署，还是额外提供官方托管 Hub（SaaS，商业化入口）。
-4. **远程 MCP 归属**：进入开源版，还是作为托管 Hub 的增值功能（与第 3 项一起决策）。
+4. ~~远程 MCP 归属~~：✅ 已在开源版（AGPL）中实现，见第 6 项。
 5. ~~仓库可见性~~：✅ 仓库已公开，一键安装脚本和下载链接可以直接使用。
+6. ~~许可证~~：✅ 2026-12-22 定为 **AGPL-3.0 + 商业授权**（双重许可，见 LICENSE、COMMERCIAL-LICENSE.md）；外部贡献需同意 CLA.md。远程 MCP 已在开源版中实现（第 4 项随之解决），托管 Hub 和企业 Hub 的收费通过商业授权与服务实现。待办：商业授权合同和 CLA 请律师审阅。
 
 ## 商业策略（2026-12-14 CEO 决定）
 

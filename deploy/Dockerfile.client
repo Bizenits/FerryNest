@@ -17,7 +17,8 @@ ARG TARGETARCH
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/ferrynest ./cmd/ferrynest
 # the unmodified Syncthing engine, checked against the official checksums
 RUN arch=${TARGETARCH:-amd64} && scripts/fetch-engine.sh linux "$arch" \
- && cp "build/engine/linux-$arch/syncthing" "build/engine/linux-$arch/SYNCTHING-LICENSE.txt" /out/
+ && cp "build/engine/linux-$arch/syncthing" "build/engine/linux-$arch/SYNCTHING-LICENSE.txt" /out/ \
+ && cp LICENSE /out/LICENSE.txt
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata \

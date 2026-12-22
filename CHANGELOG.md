@@ -41,6 +41,7 @@
 - 修复 Hub 网页中名称含引号时可能被当作脚本执行的问题。
 
 ### 变更
+- **许可证**：FerryNest 以 GNU AGPL-3.0 发布，同时提供商业授权（见 COMMERCIAL-LICENSE.md）；外部贡献需同意 CLA.md。Hub 网页顶部新增「源代码」链接。
 - 仓库改名为 Bizenits/FerryNest，下载仓库改名为 Bizenits/FerryNest-releases（旧地址自动跳转）；Go 模块路径改为 `github.com/Bizenits/FerryNest`。
 
 ### 已知限制

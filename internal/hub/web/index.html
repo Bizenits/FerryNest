@@ -51,6 +51,7 @@ code{background:var(--primary-weak);padding:2px 6px;border-radius:6px;font-size:
 // ---------- i18n: source strings are Simplified Chinese ----------
 const L = {
  en: {
+  '源代码':'Source code',
   '请求失败 {code}':'Request failed {code}','已复制':'Copied','刚刚':'just now','{n} 分钟前':'{n} min ago','{n} 小时前':'{n} h ago','{n} 天前':'{n} days ago',
   '退出':'Sign out','下载并安装 FerryNest':'Download and install FerryNest','下载 {os} 版':'Download for {os}','管理员尚未上传 {os} 安装包':'The admin has not uploaded the {os} installer yet',
   '其它系统：':'Other systems: ','复制连接链接，然后打开 FerryNest':'Copy the connection link, then open FerryNest','客户端会自动识别剪贴板里的链接，只需点击“连接”。':'FerryNest finds the link on the clipboard: just click "Connect".',
@@ -77,6 +78,7 @@ const L = {
   '解除':'Break','解除这个空间的写入租约？':'Break the write lease on this space?'
  },
  'zh-TW': {
+  '源代码':'原始碼',
   '请求失败 {code}':'請求失敗 {code}','已复制':'已複製','刚刚':'剛剛','{n} 分钟前':'{n} 分鐘前','{n} 小时前':'{n} 小時前','{n} 天前':'{n} 天前',
   '退出':'登出','下载并安装 FerryNest':'下載並安裝 FerryNest','下载 {os} 版':'下載 {os} 版','管理员尚未上传 {os} 安装包':'管理員尚未上傳 {os} 安裝檔',
   '其它系统：':'其他系統：','复制连接链接，然后打开 FerryNest':'複製連線連結，然後開啟 FerryNest','客户端会自动识别剪贴板里的链接，只需点击“连接”。':'用戶端會自動辨識剪貼簿裡的連結，只需點選「連線」。',
@@ -129,7 +131,7 @@ const osLabel={mac:'macOS',windows:'Windows',linux:'Linux'};
 function fmtBytes(n){if(!n)return'0 B';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i?1:0)+' '+u[i]}
 function ago(ts){const s=(Date.now()-new Date(ts))/1000;if(s<90)return t('刚刚');if(s<3600)return t('{n} 分钟前',{n:Math.floor(s/60)});if(s<86400)return t('{n} 小时前',{n:Math.floor(s/3600)});return t('{n} 天前',{n:Math.floor(s/86400)})}
 const langSel = () => `<select class="lang" title="${t('语言')}" onchange="setLang(this.value)">${[['zh-CN','简体中文'],['zh-TW','繁體中文'],['en','English']].map(([c,n])=>`<option value="${c}" ${c===lang?'selected':''}>${n}</option>`).join('')}</select>`;
-const header = () => `<div class="top"><div class="brand"><div class="logo">⇅</div>${esc(info.name||'FerryNest')}</div><div class="row">${langSel()}${me?`<span class="muted">${esc(me.user.username)}</span><button class="btn sm" onclick="logout()">${t('退出')}</button>`:''}</div></div>`;
+const header = () => `<div class="top"><div class="brand"><div class="logo">⇅</div>${esc(info.name||'FerryNest')}</div><div class="row"><a class="small muted" href="https://github.com/Bizenits/FerryNest" target="_blank" rel="noopener">${t('源代码')}</a>${langSel()}${me?`<span class="muted">${esc(me.user.username)}</span><button class="btn sm" onclick="logout()">${t('退出')}</button>`:''}</div></div>`;
 
 function form(title, sub, fields, btn, onsubmit, extra='') {
   app.innerHTML = header() + `<div class="card center"><h1>${title}</h1><p class="muted">${sub}</p><form id="f">${fields.map(f=>`<label>${f[1]}</label><input name="${f[0]}" type="${f[2]||'text'}" ${f[3]||''} required>`).join('')}<button class="btn primary block big">${btn}</button><div class="err" id="err"></div></form>${extra}</div>`;
