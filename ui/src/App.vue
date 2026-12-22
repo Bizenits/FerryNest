@@ -108,7 +108,8 @@ function onDragOver(e: DragEvent) {
           <span><Icon name="down" :size="12" /> {{ rate(s.overall.downRate) }}</span>
           <span v-if="s.overall.eta > 0">{{ duration(s.overall.eta) }}</span>
         </div>
-        <div v-if="!s.hubOnline && s.hubError" class="small warnline">{{ t('服务器暂时无法连接，已配对的设备仍会继续同步') }}</div>
+        <div v-if="!s.hubOnline && s.hubError" class="small warnline">{{ t('服务器暂时无法连接，已配对的设备仍会继续同步') }}
+          <a @click.stop="go(s.account.isAdmin ? 'admin' : 'settings')">{{ t('查看原因') }}</a></div>
       </div>
     </aside>
 

@@ -38,7 +38,17 @@ type BeaconInfo struct {
 	Device  string `json:"device"`
 	Port    int    `json:"port"`
 	Version string `json:"version"`
+	// Scheme of a standalone hub's web address ("http" or "https");
+	// LAN hosts always use pinned HTTPS.
+	Scheme string `json:"scheme,omitempty"`
 }
+
+// Beacon products: a hub inside a desktop client, and a standalone hub
+// (ferrynest-hub, or the desktop app running it for this computer).
+const (
+	productLANHost = "ferrynest-lan-host"
+	productHub     = "ferrynest-hub"
+)
 
 // Embedded is a hub running inside a desktop client so that one computer
 // on the LAN can act as the server for the others – no separate machine.
@@ -148,9 +158,8 @@ func StartEmbedded(dir string) (*Embedded, error) {
 			log.Printf("LAN hub: %v", err)
 		}
 	}()
-	if udp, err := net.ListenUDP("udp4", &net.UDPAddr{Port: LANPort()}); err == nil {
+	if udp, err := ServeBeacon(e.Info); err == nil {
 		e.udp = udp
-		go e.answerQueries()
 	} else {
 		log.Printf("LAN hub: discovery port %d unavailable (%v); other computers can still connect by address", LANPort(), err)
 	}
@@ -160,8 +169,16 @@ func StartEmbedded(dir string) (*Embedded, error) {
 
 // Info describes this host for the LAN list.
 func (e *Embedded) Info() BeaconInfo {
-	bi := BeaconInfo{Product: "ferrynest-lan-host", HubID: e.Server.HubID.String(), Port: e.Port, Version: Version}
-	e.Server.Store.Read(func(d *data) {
+	bi := beaconOf(e.Server, productLANHost, e.Port)
+	if e.HostName != nil {
+		bi.Device = e.HostName()
+	}
+	return bi
+}
+
+func beaconOf(s *Server, product string, port int) BeaconInfo {
+	bi := BeaconInfo{Product: product, HubID: s.HubID.String(), Port: port, Version: Version}
+	s.Store.Read(func(d *data) {
 		bi.Name = d.Settings.HubName
 		for _, u := range d.Users {
 			if u.IsAdmin {
@@ -170,25 +187,49 @@ func (e *Embedded) Info() BeaconInfo {
 			}
 		}
 	})
-	if e.HostName != nil {
-		bi.Device = e.HostName()
-	}
 	return bi
 }
 
-func (e *Embedded) answerQueries() {
-	buf := make([]byte, 512)
-	for {
-		n, from, err := e.udp.ReadFromUDP(buf)
-		if err != nil {
-			return
-		}
-		if string(buf[:n]) != beaconQuery {
-			continue
-		}
-		b, _ := json.Marshal(e.Info())
-		_, _ = e.udp.WriteToUDP(b, from)
+// ServerBeacon describes a standalone hub whose web address is
+// scheme://<ip>:port.
+func ServerBeacon(s *Server, port int, scheme string) BeaconInfo {
+	bi := beaconOf(s, productHub, port)
+	bi.Scheme = scheme
+	return bi
+}
+
+var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+// lanSource reports whether a query comes from the local network (private,
+// link-local, loopback, or a VPN range such as Tailscale's 100.64/10).
+func lanSource(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip)
+}
+
+// ServeBeacon answers LAN queries with info() until the returned
+// connection is closed.
+func ServeBeacon(info func() BeaconInfo) (*net.UDPConn, error) {
+	udp, err := net.ListenUDP("udp4", &net.UDPAddr{Port: LANPort()})
+	if err != nil {
+		return nil, err
 	}
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, from, err := udp.ReadFromUDP(buf)
+			if err != nil {
+				return
+			}
+			// Only answer the local network: a public server must not
+			// reply to spoofed queries from the internet (reflection).
+			if string(buf[:n]) != beaconQuery || !lanSource(from.IP) {
+				continue
+			}
+			b, _ := json.Marshal(info())
+			_, _ = udp.WriteToUDP(b, from)
+		}
+	}()
+	return udp, nil
 }
 
 // Close stops the embedded hub.
@@ -210,8 +251,20 @@ type LANHost struct {
 	IP  string `json:"ip"`
 }
 
-// FindLANHosts broadcasts a query and collects answers for wait.
+// FindLANHosts lists hubs running inside desktop clients (the computers
+// offered in onboarding).
 func FindLANHosts(wait time.Duration) []LANHost {
+	return findHubs(wait, false)
+}
+
+// FindLANHubs lists every FerryNest server answering on the local network,
+// standalone hubs included (used to find a hub again by its ID).
+func FindLANHubs(wait time.Duration) []LANHost {
+	return findHubs(wait, true)
+}
+
+// findHubs broadcasts a query and collects answers for wait.
+func findHubs(wait time.Duration, standalone bool) []LANHost {
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{})
 	if err != nil {
 		return nil
@@ -263,11 +316,21 @@ func FindLANHosts(wait time.Duration) []LANHost {
 			continue
 		}
 		var bi BeaconInfo
-		if json.Unmarshal(buf[:n], &bi) != nil || bi.Product != "ferrynest-lan-host" || bi.HubID == "" || bi.Port <= 0 {
+		if json.Unmarshal(buf[:n], &bi) != nil || bi.HubID == "" || bi.Port <= 0 {
+			continue
+		}
+		scheme := "https"
+		switch {
+		case bi.Product == productLANHost:
+		case bi.Product == productHub && standalone:
+			if bi.Scheme == "http" {
+				scheme = "http"
+			}
+		default:
 			continue
 		}
 		ip := from.IP.String()
-		h := LANHost{BeaconInfo: bi, IP: ip, URL: "https://" + net.JoinHostPort(ip, strconv.Itoa(bi.Port))}
+		h := LANHost{BeaconInfo: bi, IP: ip, URL: scheme + "://" + net.JoinHostPort(ip, strconv.Itoa(bi.Port))}
 		// Prefer a real LAN address over loopback for the same host.
 		if old, ok := found[bi.HubID]; ok && !net.ParseIP(old.IP).IsLoopback() {
 			continue

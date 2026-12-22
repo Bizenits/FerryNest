@@ -203,8 +203,15 @@ func (d *Discovery) Expire(stop <-chan struct{}, savePath string) {
 
 // ServeDiscovery runs the discovery HTTPS server.
 func ServeDiscovery(addr string, cert tls.Certificate, d *Discovery) error {
-	srv := &http.Server{
-		Addr:    addr,
+	srv := DiscoveryServer(cert, d)
+	srv.Addr = addr
+	return srv.ListenAndServeTLS("", "")
+}
+
+// DiscoveryServer is the HTTPS server for discovery (serve it with
+// ServeTLS on a listener, certificate already set).
+func DiscoveryServer(cert tls.Certificate, d *Discovery) *http.Server {
+	return &http.Server{
 		Handler: http.StripPrefix("", d),
 		TLSConfig: &tls.Config{
 			Certificates: []tls.Certificate{cert},
@@ -214,7 +221,6 @@ func ServeDiscovery(addr string, cert tls.Certificate, d *Discovery) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		ErrorLog:          log.New(discardWriter{}, "", 0),
 	}
-	return srv.ListenAndServeTLS("", "")
 }
 
 type discardWriter struct{}

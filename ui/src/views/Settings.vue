@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { api } from '../api'
 import { store, act, copyText, go } from '../store'
 import { t, languages } from '../i18n'
+import HubTrouble from '../components/HubTrouble.vue'
 import Icon from '../components/Icon.vue'
 import AgentClients from '../components/AgentClients.vue'
 
@@ -103,6 +104,7 @@ const mac = computed(() => s.value.app.mac)
       <span class="badge" :class="s.hubOnline ? 'ok' : 'warn'">{{ s.hubOnline ? t('已连接') : t('连接中断') }}</span>
       <button v-if="s.account.isAdmin" class="btn" @click="go('admin')"><Icon name="server" /> {{ t('服务器管理') }}</button>
       <button v-else-if="!s.lan.host" class="btn" @click="act(() => api('POST', '/open', { url: s.account.hubUrl }))"><Icon name="open" /> {{ t('服务器网页') }}</button></div>
+    <HubTrouble v-if="!s.hubOnline && !s.lan.host" />
     <div class="line"><div class="grow"><b>{{ t('断开这台电脑') }}</b><div class="small muted">{{ t('从账号中移除并停止同步，本地文件保留') }}</div></div>
       <button class="btn danger" @click="logout">{{ t('断开') }}</button></div>
   </div>

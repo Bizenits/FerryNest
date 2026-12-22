@@ -64,6 +64,7 @@ export interface AppState {
   health: HealthItem[]
   network: { interfaces: NetInterface[]; hubLatencyMs: number; listenPort: number }
   lan: { host: boolean; hubId?: string; port?: number; addresses?: string[]; error?: string }
+  hosted: { dataDir?: string; running: boolean; port?: number; error?: string }
   setupPending: boolean
 }
 export interface Template { id: string; name: string; description: string; patterns: string[] }

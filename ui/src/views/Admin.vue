@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '../api'
 import { store, act, copyText } from '../store'
 import { bytes, ago } from '../util'
 import Icon from '../components/Icon.vue'
 import { t } from '../i18n'
+import HubTrouble from '../components/HubTrouble.vue'
 
 const s = computed(() => store.state!)
 const ov = ref<any>(null)
@@ -21,6 +22,8 @@ async function load() {
   } catch (e: any) { err.value = e.message }
 }
 onMounted(load)
+// load again once the server is back (e.g. after starting it here)
+watch(() => s.value.hubOnline, on => { if (on && !ov.value) load() })
 
 async function setting(body: any, msg = t('已保存')) { await act(() => api('PATCH', '/admin/settings', body), msg); load() }
 async function invite() {
@@ -44,7 +47,8 @@ const regs = computed(() => [
 <template>
   <h1>{{ t('服务器管理') }}</h1>
   <p class="muted sub">{{ s.lan.host ? t('这台电脑是局域网主机，在这里直接管理，不需要打开浏览器') : t('你是这台服务器的管理员') }}</p>
-  <div v-if="err" class="msg">{{ err }}</div>
+  <HubTrouble v-if="!s.lan.host" />
+  <div v-if="err && s.hubOnline" class="msg">{{ err }}</div>
 
   <div v-if="s.lan.host" class="card pad lan">
     <div class="row"><Icon name="server" :size="22" /><b class="grow">{{ t('局域网主机运行中') }}</b><span class="badge ok">{{ t('在线') }}</span></div>

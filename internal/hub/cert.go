@@ -57,3 +57,17 @@ func LoadOrCreateCert(certFile, keyFile string) (tls.Certificate, devid.ID, erro
 	}
 	return c, devid.FromCert(der), nil
 }
+
+// ReadHubID returns the hub ID of an existing certificate file without
+// creating one.
+func ReadHubID(certFile string) (devid.ID, error) {
+	b, err := os.ReadFile(certFile)
+	if err != nil {
+		return devid.ID{}, err
+	}
+	blk, _ := pem.Decode(b)
+	if blk == nil || blk.Type != "CERTIFICATE" {
+		return devid.ID{}, os.ErrInvalid
+	}
+	return devid.FromCert(blk.Bytes), nil
+}

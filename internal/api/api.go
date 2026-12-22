@@ -95,6 +95,34 @@ func (s *Server) Handler() http.Handler {
 		defer cancel()
 		return ok(s.A.StopLANHost(c))
 	})
+	// the server this computer connects to
+	h("GET /api/hub/diagnose", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 10*time.Second)
+		defer cancel()
+		return s.A.DiagnoseHub(c), nil
+	})
+	h("GET /api/hub/server-data", func(r *http.Request) (any, error) {
+		c, cancel := ctx(r, 10*time.Second)
+		defer cancel()
+		return s.A.FindServerData(c), nil
+	})
+	h("POST /api/hub/pick-server-data", func(r *http.Request) (any, error) {
+		p, err := s.A.PickFolder(i18n.T(langOf(r), "选择服务器的数据文件夹（里面有 hub.json）"))
+		return map[string]string{"path": p}, err
+	})
+	h("POST /api/hub/host", func(r *http.Request) (any, error) {
+		var req struct{ Dir string }
+		if err := read(r, &req); err != nil {
+			return nil, err
+		}
+		c, cancel := ctx(r, 20*time.Second)
+		defer cancel()
+		return ok(s.A.HostServer(c, req.Dir))
+	})
+	h("DELETE /api/hub/host", func(r *http.Request) (any, error) {
+		s.A.StopHostedServer()
+		return ok(nil)
+	})
 	h("POST /api/mac/repair", func(r *http.Request) (any, error) { return ok(s.A.RepairMacApp()) })
 	h("POST /api/pair", func(r *http.Request) (any, error) {
 		var req struct{ HubURL, HubPin, Code string }

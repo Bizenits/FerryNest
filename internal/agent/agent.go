@@ -22,6 +22,7 @@ import (
 	"github.com/Bizenits/FerryNest/internal/engine"
 	"github.com/Bizenits/FerryNest/internal/hub"
 	"github.com/Bizenits/FerryNest/internal/hubclient"
+	"github.com/Bizenits/FerryNest/internal/hubhost"
 	"github.com/Bizenits/FerryNest/internal/i18n"
 	"github.com/Bizenits/FerryNest/internal/netpath"
 	"github.com/Bizenits/FerryNest/internal/platform"
@@ -101,6 +102,10 @@ type Agent struct {
 	lan        *hub.Embedded
 	lanErr     string
 	lastRefind time.Time
+
+	// standalone server run by this app (hosted.go)
+	hosted    *hubhost.Host
+	hostedErr string
 
 	// network paths
 	ifaces    []netpath.Interface
@@ -255,6 +260,9 @@ func (a *Agent) Start(ctx context.Context) error {
 		if err := a.startLANHostLocked(); err != nil {
 			log.Printf("LAN host: %v", err)
 		}
+	}
+	if err := a.startHostedLocked(); err != nil {
+		log.Printf("server: %v", err)
 	}
 	if a.cfg.LoggedIn() {
 		a.startHubLocked()
@@ -813,6 +821,10 @@ func (a *Agent) Shutdown() {
 	if a.lan != nil {
 		a.lan.Close()
 		a.lan = nil
+	}
+	if a.hosted != nil {
+		a.hosted.Close()
+		a.hosted = nil
 	}
 	a.mu.Unlock()
 }

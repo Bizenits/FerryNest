@@ -30,6 +30,9 @@ type Config struct {
 	HubPin string `json:"hubPin,omitempty"`
 	// LANHost: this computer runs the hub for the local network itself.
 	LANHost bool `json:"lanHost,omitempty"`
+	// HostedHub: data folder of the standalone server FerryNest runs on
+	// this computer (the one that used to be started in a terminal).
+	HostedHub string `json:"hostedHub,omitempty"`
 	// SetupPending: just connected; the user still picks which spaces to
 	// sync to this computer and where.
 	SetupPending bool   `json:"setupPending,omitempty"`

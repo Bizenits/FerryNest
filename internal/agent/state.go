@@ -137,6 +137,7 @@ type AppState struct {
 	Health       []HealthItem `json:"health"`
 	Network      NetworkInfo  `json:"network"`
 	LAN          LANView      `json:"lan"`
+	Hosted       HostedView   `json:"hosted"`
 	SetupPending bool         `json:"setupPending"`
 }
 
@@ -417,6 +418,7 @@ func (a *Agent) State() AppState {
 	s.SetupPending = a.cfg.SetupPending && s.Connected
 	a.fleetStateLocked(&s)
 	s.LAN = a.lanView()
+	s.Hosted = a.hostedView()
 	s.Network = NetworkInfo{Interfaces: a.ifaces, HubLatencyMs: a.hubRTT.Milliseconds(), ListenPort: a.cfg.ListenPort}
 	if s.Network.Interfaces == nil {
 		s.Network.Interfaces = []netpath.Interface{}

@@ -372,3 +372,21 @@ FerryNest 有两套 HTTP API：
 - `GET /api/v1/state` 返回 `pending: true`，`devices` 只有它自己，`spaces` 为空，`network` 中的发现、中继、STUN 列表为空；发现服务和中继也拒绝它。
 - 同账号其它电脑的 `state` 和心跳结果里看不到它，`PUT` 空间成员时返回 409。
 - 客户端本地 API：`GET /api/state` 的 `overall.state` 为 `pending`，`overall.text` 为“等待管理员批准”。
+
+## 七、服务器断开时的诊断与在客户端里运行服务器
+
+### 客户端本地 API
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/hub/diagnose` | `{kind, host, port, local, canHost, detail, lanHost, hosted}`；`kind` 为 `ok` / `refused`（能连上那台电脑但服务器没运行）/ `timeout`（电脑关机、睡眠、换了 IP 或不在同一网络）/ `dns` / `no-network` / `error`；`local` 表示服务器地址就是这台电脑；`canHost` 表示可以由本客户端运行它 |
+| GET | `/api/hub/server-data` | 在这台电脑上找到的服务器数据文件夹（含 `hub.json`）：`[{path, hubId, name, users, modified, ours}]`，`ours` 表示正是当前连接的服务器，排在最前 |
+| POST | `/api/hub/pick-server-data` | 打开系统文件夹选择框，返回 `{path}` |
+| POST | `/api/hub/host` | `{dir}`：用该数据文件夹在本客户端里运行服务器（端口沿用当前服务器地址的端口，默认 8080/8443/22067/3478），并记住它，随客户端启动；端口被占用时返回错误 |
+| DELETE | `/api/hub/host` | 停止运行并不再随客户端启动 |
+
+`GET /api/state` 新增 `hosted: {dataDir?, running, port?, error?}`。
+
+### 局域网应答
+
+`ferrynest-hub` 默认在 UDP 21029 上应答局域网查询（`product: "ferrynest-hub"`、`hubId`、`port`、`scheme`），只应答来自局域网地址（私有、链路本地、本机及 100.64.0.0/10）的查询；客户端在服务器地址失效时按 `hubId` 找到新地址并核对 `/api/v1/hub/info` 后切换。`--no-lan-beacon` 或 `FERRYNEST_NO_LAN_BEACON=true` 关闭。新电脑引导页的“局域网中的主机”列表仍只显示客户端内的局域网主机。

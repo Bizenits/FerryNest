@@ -22,13 +22,17 @@ trap cleanup EXIT
 fail() { echo "❌ $*"; echo "--- hub log"; tail -20 "$T/hub.log"; for c in A B C; do echo "--- $c log"; tail -30 "$T/$c.log"; done; exit 1; }
 pass() { echo "✅ $*"; }
 
-"$BIN/ferrynest-hub" --data "$T/hub" --http 127.0.0.1:$HUB_HTTP --disco 127.0.0.1:28443 --relay 127.0.0.1:32067 --stun 127.0.0.1:33478 >"$T/hub.log" 2>&1 &
+"$BIN/ferrynest-hub" --data "$T/A-home/ferrynest/data" --http 127.0.0.1:$HUB_HTTP --disco 127.0.0.1:28443 --relay 127.0.0.1:32067 --stun 127.0.0.1:33478 >"$T/hub.log" 2>&1 &
 pids+=($!)
+HUB_PID=$!
 
 start_client() { # name uiPort listenPort
   mkdir -p "$T/$1-home"
-  HOME="$T/$1-home" FERRYNEST_LISTEN_PORT=$3 "$BIN/ferrynest" --headless --config-dir "$T/$1" --port "$2" >"$T/$1.log" 2>&1 &
+  # FERRYNEST_DISCO/RELAY/STUN: ports for the server if this client runs it (step 14)
+  HOME="$T/$1-home" FERRYNEST_LISTEN_PORT=$3 FERRYNEST_DISCO=127.0.0.1:28443 FERRYNEST_RELAY=127.0.0.1:32067 FERRYNEST_STUN=127.0.0.1:33478 \
+    "$BIN/ferrynest" --headless --config-dir "$T/$1" --port "$2" >>"$T/$1.log" 2>&1 &
   pids+=($!)
+  eval "PID_$1=$!"
 }
 start_client A 28385 32000
 start_client B 28386 32001
@@ -184,5 +188,24 @@ sleep 8
 r=$(api A POST "/api/spaces/$sid/checkpoints/$cp/restore" '{}'); echo "$r" | grep -q '"error"' && fail "回到检查点失败: $r"
 grep -q "^doc 1$" "$P/src/doc1.txt" || fail "回到检查点后 doc1.txt 应恢复原内容"
 wait_for "检查点恢复的内容同步到 B" 60 grep -q "^doc 1$" "$BP/src/doc1.txt"
+
+# 14. the server was started in a terminal and is gone: the client explains
+#     why, finds its data folder, runs it itself, and runs it again after
+#     the client restarts
+kill "$HUB_PID"; wait "$HUB_PID" 2>/dev/null || true
+wait_for "A 发现服务器断开" 90 sh -c "curl -s -b ferrynest=\$(cat $T/A/headless-token) http://127.0.0.1:28385/api/state | jq -e '.hubOnline == false' >/dev/null"
+d=$(api A GET /api/hub/diagnose)
+echo "$d" | jq -e '.kind == "refused" and .local and .canHost' >/dev/null || fail "诊断应为：服务器在本机但没运行: $d"
+pass "诊断：服务器就在这台电脑上，但没有运行"
+api A GET /api/hub/server-data | jq -e --arg p "$T/A-home/ferrynest/data" '.[0].path == $p and .[0].ours' >/dev/null || fail "没找到原来的服务器数据: $(api A GET /api/hub/server-data)"
+pass "自动找到原来的服务器数据文件夹"
+r=$(api A POST /api/hub/host "{\"dir\":\"$T/A-home/ferrynest/data\"}"); echo "$r" | grep -q '"error"' && fail "在客户端里启动服务器失败: $r"
+wait_for "A 重新连上由自己运行的服务器" 60 sh -c "curl -s -b ferrynest=\$(cat $T/A/headless-token) http://127.0.0.1:28385/api/state | jq -e '.hubOnline and .hosted.running' >/dev/null"
+wait_for "B 也重新连上服务器" 120 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | jq -e '.hubOnline' >/dev/null"
+kill "$PID_A"; wait "$PID_A" 2>/dev/null || true
+start_client A 28385 32000
+wait_for "A 重启后自动再次运行服务器" 90 sh -c "curl -s -b ferrynest=\$(cat $T/A/headless-token) http://127.0.0.1:28385/api/state | jq -e '.hubOnline and .hosted.running' >/dev/null"
+echo "after restart" > "$P/src/after.txt"
+wait_for "服务器换成客户端运行后同步照常" 90 grep -q "after restart" "$BP/src/after.txt"
 
 echo "🎉 全部通过"

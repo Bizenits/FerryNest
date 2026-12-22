@@ -154,12 +154,16 @@ func (a *Agent) FindLANHosts() []LANHostItem {
 	return out
 }
 
-// refindHub looks for our LAN host by its ID after its address changed
-// (new DHCP lease, other Wi-Fi). Returns true when the URL was updated.
+// refindHub looks for our server by its ID after its address changed
+// (new DHCP lease, other Wi-Fi): LAN hosts and standalone servers both
+// answer LAN queries. Returns true when the URL was updated.
 func (a *Agent) refindHub() bool {
 	a.mu.Lock()
-	pin, cur, lanHost := a.cfg.HubPin, a.cfg.HubURL, a.cfg.LANHost
-	if pin == "" || lanHost || time.Since(a.lastRefind) < 15*time.Second {
+	pin, id, cur, lanHost := a.cfg.HubPin, a.cfg.HubID, a.cfg.HubURL, a.cfg.LANHost
+	if pin != "" {
+		id = pin
+	}
+	if id == "" || lanHost || time.Since(a.lastRefind) < 15*time.Second {
 		a.mu.Unlock()
 		return false
 	}
@@ -169,15 +173,27 @@ func (a *Agent) refindHub() bool {
 	if err != nil || (u.Hostname() != "" && net.ParseIP(u.Hostname()) == nil) {
 		return false // a name, not an address: DNS takes care of it
 	}
-	for _, h := range hub.FindLANHosts(1500 * time.Millisecond) {
-		if h.HubID != pin || strings.EqualFold(h.URL, cur) {
+	for _, h := range hub.FindLANHubs(1500 * time.Millisecond) {
+		if h.HubID != id || strings.EqualFold(h.URL, cur) {
 			continue
+		}
+		if pin == "" {
+			// Not pinned (plain standalone server): check that the new
+			// address really is the same server before using it.
+			ctx, cancel := context.WithTimeout(a.rootCtx, 4*time.Second)
+			info, err := hubclient.New(h.URL, "").Info(ctx)
+			cancel()
+			if err != nil || info.HubID != id {
+				continue
+			}
+		} else if strings.HasPrefix(h.URL, "http://") {
+			continue // a pinned server never downgrades to plain HTTP
 		}
 		a.mu.Lock()
 		a.cfg.HubURL = h.URL
 		a.save()
 		a.mu.Unlock()
-		log.Printf("LAN host moved: %s → %s", cur, h.URL)
+		log.Printf("server moved: %s → %s", cur, h.URL)
 		return true
 	}
 	return false

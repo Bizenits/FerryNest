@@ -4,25 +4,20 @@
 package main
 
 import (
-	"context"
-	"crypto/tls"
 	"flag"
 	"fmt"
 	"log"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
-
-	"golang.org/x/crypto/acme/autocert"
 
 	"github.com/Bizenits/FerryNest/internal/compat"
 	"github.com/Bizenits/FerryNest/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/hubhost"
 )
 
 func env(k, def string) string {
@@ -62,6 +57,7 @@ func main() {
 	oidcButton := flag.String("oidc-button", env("FERRYNEST_OIDC_BUTTON", ""), "enterprise SSO: login button label")
 	enablePw := flag.Bool("enable-password-login", false, "recovery: turn password login back on, then exit")
 	resetPw := flag.String("reset-password", "", "recovery: give this user a new random password, print it, then exit")
+	noBeacon := flag.Bool("no-lan-beacon", env("FERRYNEST_NO_LAN_BEACON", "") == "true", "do not answer LAN queries (computers then only find the hub by its address)")
 	flag.Parse()
 	if *version {
 		fmt.Println("ferrynest-hub", hub.Version)
@@ -69,118 +65,32 @@ func main() {
 	}
 	log.SetFlags(log.LstdFlags)
 
-	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
-		log.Fatal(err)
-	}
-	if *dlDir == "" {
-		*dlDir = filepath.Join(*dataDir, "downloads")
-		_ = os.MkdirAll(*dlDir, 0o755)
-	}
-	if *domain != "" && *publicHost == "" {
-		*publicHost = *domain
-	}
-	if *domain != "" && *publicURL == "" {
-		*publicURL = "https://" + *domain
-	}
-
-	store, err := hub.OpenStore(filepath.Join(*dataDir, "hub.json"))
-	if err != nil {
-		log.Fatalf("open data file: %v", err)
-	}
 	if *enablePw || *resetPw != "" {
+		store, err := hub.OpenStore(filepath.Join(*dataDir, "hub.json"))
+		if err != nil {
+			log.Fatalf("open data file: %v", err)
+		}
 		recoverAccess(store, *enablePw, *resetPw)
 		return
 	}
-	cert, hubID, err := hub.LoadOrCreateCert(filepath.Join(*dataDir, "hub-cert.pem"), filepath.Join(*dataDir, "hub-key.pem"))
+	h, err := hubhost.Start(hubhost.Options{
+		DataDir: *dataDir, HTTPAddr: *httpAddr, DiscoAddr: *discoAddr, RelayAddr: *relayAddr, StunAddr: *stunAddr,
+		PublicHost: *publicHost, PublicURL: *publicURL, Domain: *domain, DownloadsDir: *dlDir, DownloadBase: *dlBase,
+		OIDC: hub.OIDCConfig{Issuer: *oidcIssuer, ClientID: *oidcClient, ClientSecret: *oidcSecret,
+			AllowedDomains: splitList(*oidcDomains), AutoCreate: *oidcCreate, Button: *oidcButton},
+		Beacon: !*noBeacon,
+	})
 	if err != nil {
-		log.Fatalf("certificate: %v", err)
+		log.Fatal(err)
 	}
-
-	srv := &hub.Server{
-		Cfg: hub.Config{PublicHost: *publicHost, PublicURL: *publicURL, DiscoPort: port(*discoAddr),
-			RelayPort: port(*relayAddr), StunPort: port(*stunAddr), DownloadsDir: *dlDir, DownloadBase: *dlBase,
-			OIDC: hub.OIDCConfig{Issuer: *oidcIssuer, ClientID: *oidcClient, ClientSecret: *oidcSecret,
-				AllowedDomains: splitList(*oidcDomains), AutoCreate: *oidcCreate, Button: *oidcButton}},
-		Store: store, HubID: hubID,
-	}
-	relayToken := store.RelayToken()
-	srv.Disco = hub.NewDiscovery(srv.Registered)
-	srv.Relay = hub.NewRelay(cert, relayToken, port(*relayAddr), srv.Registered)
-	srv.Stun = &hub.STUN{PublicIP: srv.PublicIP}
-
-	stop := make(chan struct{})
-	go store.FlushLoop(stop)
-	go srv.FleetLoop(stop)
-	discoCache := filepath.Join(*dataDir, "discovery-cache.json")
-	srv.Disco.Load(discoCache)
-	go srv.Disco.Expire(stop, discoCache)
-
-	// Discovery (HTTPS with client certs)
-	go func() {
-		if err := hub.ServeDiscovery(*discoAddr, cert, srv.Disco); err != nil {
-			log.Fatalf("discovery on %s: %v", *discoAddr, err)
-		}
-	}()
-	// Relay
-	rl, err := net.Listen("tcp", *relayAddr)
-	if err != nil {
-		log.Fatalf("relay on %s: %v", *relayAddr, err)
-	}
-	go func() { _ = srv.Relay.Serve(rl) }()
-	// STUN on two ports
-	if err := startSTUN(srv.Stun, *stunAddr); err != nil {
-		log.Printf("warning: STUN failed (sync still works, NAT traversal is limited): %v", err)
-	}
-
-	handler := srv.Handler(hub.WebHandler())
-	httpSrv := &http.Server{Addr: *httpAddr, Handler: handler, ReadHeaderTimeout: 15 * time.Second}
-	go func() {
-		var err error
-		if *domain != "" {
-			m := &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: autocert.HostWhitelist(*domain),
-				Cache: autocert.DirCache(filepath.Join(*dataDir, "acme"))}
-			go func() { _ = http.ListenAndServe(":80", m.HTTPHandler(nil)) }()
-			httpsSrv := &http.Server{Addr: ":443", Handler: handler, TLSConfig: &tls.Config{GetCertificate: m.GetCertificate},
-				ReadHeaderTimeout: 15 * time.Second}
-			err = httpsSrv.ListenAndServeTLS("", "")
-		} else {
-			err = httpSrv.ListenAndServe()
-		}
-		if err != nil && err != http.ErrServerClosed {
-			log.Fatalf("web server: %v", err)
-		}
-	}()
-
+	store, hubID := h.Store, h.Server.HubID
 	printBanner(store, *domain, *httpAddr, hubID.String())
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
 	log.Println("shutting down…")
-	close(stop)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	_ = httpSrv.Shutdown(ctx)
-	time.Sleep(200 * time.Millisecond)
-}
-
-func startSTUN(s *hub.STUN, addr string) error {
-	host, p, err := net.SplitHostPort(addr)
-	if err != nil {
-		return err
-	}
-	n, _ := strconv.Atoi(p)
-	a, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP(host), Port: n})
-	if err != nil {
-		return err
-	}
-	b, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.ParseIP(host), Port: n + 1})
-	if err != nil {
-		a.Close()
-		return err
-	}
-	go s.Serve(a, b)
-	return nil
+	h.Close()
 }
 
 func printBanner(s *hub.Store, domain, httpAddr, hubID string) {
