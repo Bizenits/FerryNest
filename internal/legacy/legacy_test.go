@@ -62,3 +62,26 @@ func TestLoadAndPause(t *testing.T) {
 		t.Fatal("backup missing")
 	}
 }
+
+func TestFnOSSyncthingIsFound(t *testing.T) {
+	root := t.TempDir()
+	old := nasRoot
+	nasRoot = root
+	defer func() { nasRoot = old }()
+	dir := filepath.Join(root, "vol1", "@appdata", "syncthing")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, c := range nasCandidates() {
+		if c == dir {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("fnOS Syncthing directory not among %v", nasCandidates())
+	}
+	if u := (&Config{GUIAddress: "[::]:8384"}).baseURL(); u != "http://127.0.0.1:8384" {
+		t.Fatalf("baseURL = %s", u)
+	}
+}

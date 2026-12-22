@@ -1,0 +1,21 @@
+[
+    {
+        "stepTitle": "修改管理密码",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "留空表示不修改。"
+            },
+            {
+                "type": "password",
+                "field": "wizard_ui_password",
+                "label": "新管理密码（至少 8 位）"
+            },
+            {
+                "type": "password",
+                "field": "wizard_ui_password_confirm",
+                "label": "再输入一次"
+            }
+        ]
+    }
+]

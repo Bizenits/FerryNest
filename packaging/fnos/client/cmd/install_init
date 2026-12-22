@@ -1,0 +1,6 @@
+#!/bin/bash
+# check the wizard before anything is installed
+pw="${wizard_ui_password:-}"; again="${wizard_ui_password_confirm:-}"
+if [ "$pw" != "$again" ]; then echo "两次输入的密码不一致" > "${TRIM_TEMP_LOGFILE:-/dev/null}"; exit 1; fi
+if [ "${#pw}" -lt 8 ]; then echo "管理密码至少 8 位" > "${TRIM_TEMP_LOGFILE:-/dev/null}"; exit 1; fi
+exit 0

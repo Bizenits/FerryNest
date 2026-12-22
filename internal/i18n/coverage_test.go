@@ -22,6 +22,17 @@ var notMessages = map[string]bool{
 	"由 OpenSync 管理":  true, // pre-rename marker
 }
 
+// bilingual reports "中文 · English" text shown before the language is
+// known (login page, command line), which is written in both on purpose.
+func bilingual(s string) bool {
+	i := strings.Index(s, " · ")
+	if i < 0 || !hasCJK(s[:i]) {
+		return false
+	}
+	rest := s[i+len(" · "):]
+	return rest == "" || (rest[0] < 0x80 && unicode.IsLetter(rune(rest[0])))
+}
+
 func hasCJK(s string) bool {
 	for _, r := range s {
 		if unicode.Is(unicode.Han, r) {
@@ -47,7 +58,7 @@ func sourceStrings(t *testing.T) []string {
 			}
 			ast.Inspect(f, func(n ast.Node) bool {
 				if bl, ok := n.(*ast.BasicLit); ok && bl.Kind == token.STRING {
-					if s, err := strconv.Unquote(bl.Value); err == nil && hasCJK(s) && !notMessages[s] && !strings.Contains(s, "Managed by FerryNest") && !strings.Contains(s, "Open the web UI") {
+					if s, err := strconv.Unquote(bl.Value); err == nil && hasCJK(s) && !notMessages[s] && !bilingual(s) && !strings.Contains(s, "Managed by FerryNest") && !strings.Contains(s, "Open the web UI") {
 						set[s] = true
 					}
 				}

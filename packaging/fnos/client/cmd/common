@@ -1,0 +1,22 @@
+# shared by the lifecycle scripts (sourced)
+APPDEST="${TRIM_APPDEST:-/var/apps/ferrynest/target}"
+PKGVAR="${TRIM_PKGVAR:-/var/apps/ferrynest/var}"
+CONFIG_DIR="$PKGVAR/config"
+BIN="$APPDEST/bin/ferrynest"
+UI_PORT="${FERRYNEST_FNOS_PORT:-8385}"
+if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
+    SYNC_ROOT="${TRIM_DATA_SHARE_PATHS%%:*}"
+else
+    SYNC_ROOT="$PKGVAR/sync"
+fi
+tell() { echo "$1" > "${TRIM_TEMP_LOGFILE:-/dev/null}" 2>/dev/null || true; echo "$1" >&2; }
+
+# set_password: from the wizard; empty = keep (settings wizard)
+set_password() {
+    local pw="${wizard_ui_password:-}" again="${wizard_ui_password_confirm:-}"
+    [ -z "$pw" ] && [ -z "$again" ] && return 0
+    if [ "$pw" != "$again" ]; then tell "两次输入的密码不一致"; return 1; fi
+    if [ "${#pw}" -lt 8 ]; then tell "管理密码至少 8 位"; return 1; fi
+    mkdir -p "$CONFIG_DIR" && chmod 700 "$CONFIG_DIR"
+    printf '%s' "$pw" | "$BIN" set-ui-password --config-dir "$CONFIG_DIR" >/dev/null || { tell "无法保存管理密码"; return 1; }
+}

@@ -1,0 +1,4 @@
+#!/bin/bash
+. "$(dirname "$0")/common"
+set_password || exit 1
+exit 0

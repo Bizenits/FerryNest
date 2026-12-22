@@ -177,6 +177,9 @@ func New(version, dir string, shell Shell) (*Agent, error) {
 	}
 	if cfg.SyncRoot == "" {
 		cfg.SyncRoot = platform.DefaultSyncRoot()
+		if v := os.Getenv("FERRYNEST_SYNC_ROOT"); v != "" { // e.g. a NAS app's shared folder
+			cfg.SyncRoot = v
+		}
 		changed = true
 	}
 	if changed {

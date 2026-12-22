@@ -87,6 +87,21 @@ func Candidates() []string {
 			c = append(c, filepath.Join(s, "syncthing"))
 		}
 		c = append(c, filepath.Join(home, ".config", "syncthing"))
+		c = append(c, nasCandidates()...)
+	}
+	return c
+}
+
+// nasRoot is "/" except in tests.
+var nasRoot = "/"
+
+// nasCandidates: Syncthing installed from a NAS app center. fnOS (飞牛)
+// keeps the Syncthing app's data in /vol<N>/@appdata/syncthing.
+func nasCandidates() []string {
+	var c []string
+	for _, pat := range []string{"vol*/@appdata/syncthing", "vol*/@appdata/syncthing/config", "var/apps/syncthing/var"} {
+		m, _ := filepath.Glob(filepath.Join(nasRoot, pat))
+		c = append(c, m...)
 	}
 	return c
 }
@@ -176,6 +191,9 @@ func (c *Config) baseURL() string {
 	}
 	if strings.HasPrefix(addr, "0.0.0.0:") {
 		addr = "127.0.0.1:" + strings.TrimPrefix(addr, "0.0.0.0:")
+	}
+	if strings.HasPrefix(addr, "[::]:") || strings.HasPrefix(addr, ":") {
+		addr = "127.0.0.1:" + addr[strings.LastIndex(addr, ":")+1:]
 	}
 	scheme := "http"
 	if c.GUITLS {

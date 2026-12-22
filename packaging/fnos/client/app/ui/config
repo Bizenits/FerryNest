@@ -1,0 +1,13 @@
+{
+    ".url": {
+        "ferrynest.Application": {
+            "title": "FerryNest",
+            "icon": "images/icon_{0}.png",
+            "type": "url",
+            "protocol": "http",
+            "port": "8385",
+            "url": "/",
+            "allUsers": false
+        }
+    }
+}

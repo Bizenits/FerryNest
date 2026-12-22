@@ -97,13 +97,14 @@ jobs:
       - run: go install github.com/tc-hib/go-winres@v0.3.3
       - name: Build Windows, Linux and hub
         run: make ui && TARGETS="windows/amd64 windows/arm64 linux/amd64 linux/arm64" VERSION=${TAG#v} packaging/build-all.sh
-      # fnOS (飞牛 NAS) app packages of the server. fnpack is downloaded from
+      # fnOS (飞牛 NAS) app packages of the server and the client. fnpack is downloaded from
       # fnnas.com; if that site is down the release still goes out without them.
       - name: fnOS packages
         continue-on-error: true
         run: |
           for a in amd64 arm64; do
-            packaging/fnos/build-fpk.sh "${TAG#v}" "$a" "build/release/ferrynest-hub-linux-$a" build/release
+            packaging/fnos/build-fpk.sh hub "${TAG#v}" "$a" "build/release/ferrynest-hub-linux-$a" build/release
+            packaging/fnos/build-fpk.sh client "${TAG#v}" "$a" "build/engine/linux-$a" build/release
           done
       - uses: actions/upload-artifact@v4
         with: { name: other, path: build/release/, if-no-files-found: error }

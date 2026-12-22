@@ -1,0 +1,14 @@
+appname=ferrynest
+version=0.0.0
+display_name=FerryNest 客户端
+desc=让这台飞牛 NAS 作为一台电脑加入 FerryNest 同步：和你的 Mac、Windows 电脑（以及电脑上的 AI 智能体）直接同步文件，文件存放在 NAS 上。<br/><br/><strong>安装后：</strong>点「打开」，用安装时设置的管理密码登录，输入服务器地址（例如服务器装在这台飞牛上就填「飞牛IP:8080」）或粘贴连接链接即可加入。<br/><br/><strong>文件放在哪：</strong>默认放在飞牛「文件管理」里的应用共享文件夹 ferrynest/sync；要同步 NAS 上已有的文件夹，在「设置」里给本应用授权该文件夹，再在 FerryNest 里选择它。<br/><br/><strong>已经装了 Syncthing 套件？</strong>FerryNest 会自动发现它，像在 Mac、Windows 上一样，原地接管它的文件夹，不用重新下载。<br/><br/>需要的端口：8385（管理网页），以及同步用的端口（自动选择）。
+source=thirdparty
+platform=x86
+maintainer=FerryNest
+maintainer_url=https://github.com/Bizenits/FerryNest
+tags=Practical Efficiency
+desktop_uidir=ui
+desktop_applaunchname=ferrynest.Application
+service_port=8385
+checkport=true
+ctl_stop=true

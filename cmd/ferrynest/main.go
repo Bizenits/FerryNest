@@ -31,8 +31,13 @@ func main() {
 		runJoin(os.Args[2:])
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "set-ui-password" {
+		runSetUIPassword(os.Args[2:])
+		return
+	}
 	headless := flag.Bool("headless", false, "run without a window (manage in the browser)")
 	port := flag.Int("port", 8385, "local port of the web UI in headless mode")
+	flag.StringVar(&listenHost, "listen", "127.0.0.1", "headless: address the web UI listens on; anything but loopback needs a password (ferrynest set-ui-password)")
 	dir := flag.String("config-dir", "", "configuration directory (default: <user config dir>/FerryNest)")
 	join := flag.String("join", "", "join with this connection link on start (unattended setups)")
 	allowFull := flag.Bool("allow-full-account", false, "with --headless --join: also accept a normal \"add computer\" link")

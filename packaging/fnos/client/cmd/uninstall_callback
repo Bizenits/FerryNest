@@ -1,0 +1,8 @@
+#!/bin/bash
+# Synced files are never deleted; the client settings only on request.
+. "$(dirname "$0")/common"
+if [ "${wizard_delete_data:-no}" = "yes" ] && [ -d "$CONFIG_DIR" ] && [ -f "$CONFIG_DIR/client.json" ]; then
+    rm -rf -- "$CONFIG_DIR"
+    tell "已删除 FerryNest 客户端设置"
+fi
+exit 0

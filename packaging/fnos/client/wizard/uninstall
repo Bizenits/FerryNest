@@ -1,0 +1,24 @@
+[
+    {
+        "stepTitle": "卸载 FerryNest 客户端",
+        "items": [
+            {
+                "type": "tips",
+                "helpText": "同步到这台 NAS 的文件不会被删除。"
+            },
+            {
+                "type": "radio",
+                "field": "wizard_delete_data",
+                "label": "客户端设置（连接的服务器、空间位置、历史版本记录）",
+                "initValue": "no",
+                "options": [
+                    { "label": "保留（推荐，重新安装后直接继续同步）", "value": "no" },
+                    { "label": "删除（重新安装后要重新连接服务器）", "value": "yes" }
+                ],
+                "rules": [
+                    { "required": true, "message": "请选择是否删除客户端设置" }
+                ]
+            }
+        ]
+    }
+]
