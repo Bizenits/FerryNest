@@ -249,6 +249,8 @@ type LANHost struct {
 	BeaconInfo
 	URL string `json:"url"`
 	IP  string `json:"ip"`
+	// IPs: every address the host answered from (it can have several).
+	IPs []string `json:"ips,omitempty"`
 }
 
 // FindLANHosts lists hubs running inside desktop clients (the computers
@@ -332,8 +334,17 @@ func findHubs(wait time.Duration, standalone bool) []LANHost {
 		ip := from.IP.String()
 		h := LANHost{BeaconInfo: bi, IP: ip, URL: scheme + "://" + net.JoinHostPort(ip, strconv.Itoa(bi.Port))}
 		// Prefer a real LAN address over loopback for the same host.
-		if old, ok := found[bi.HubID]; ok && !net.ParseIP(old.IP).IsLoopback() {
-			continue
+		if old, ok := found[bi.HubID]; ok {
+			if !containsStr(old.IPs, ip) {
+				old.IPs = append(old.IPs, ip)
+			}
+			if !net.ParseIP(old.IP).IsLoopback() {
+				found[bi.HubID] = old
+				continue
+			}
+			h.IPs = old.IPs
+		} else {
+			h.IPs = []string{ip}
 		}
 		found[bi.HubID] = h
 	}
@@ -342,4 +353,13 @@ func findHubs(wait time.Duration, standalone bool) []LANHost {
 		out = append(out, h)
 	}
 	return out
+}
+
+func containsStr(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }

@@ -177,6 +177,19 @@ func (a *Agent) refindHub() bool {
 		if h.HubID != id || strings.EqualFold(h.URL, cur) {
 			continue
 		}
+		curPort := u.Port()
+		if curPort == "" {
+			curPort = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+		}
+		moved := true
+		for _, ip := range h.IPs {
+			if ip == u.Hostname() && curPort == strconv.Itoa(h.Port) {
+				moved = false // still answers at our address: only briefly down
+			}
+		}
+		if !moved {
+			return false
+		}
 		if pin == "" {
 			// Not pinned (plain standalone server): check that the new
 			// address really is the same server before using it.

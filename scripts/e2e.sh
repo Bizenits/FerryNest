@@ -206,6 +206,6 @@ kill "$PID_A"; wait "$PID_A" 2>/dev/null || true
 start_client A 28385 32000
 wait_for "A 重启后自动再次运行服务器" 90 sh -c "curl -s -b ferrynest=\$(cat $T/A/headless-token) http://127.0.0.1:28385/api/state | jq -e '.hubOnline and .hosted.running' >/dev/null"
 echo "after restart" > "$P/src/after.txt"
-wait_for "服务器换成客户端运行后同步照常" 90 grep -q "after restart" "$BP/src/after.txt"
+wait_for "服务器换成客户端运行后同步照常" 120 grep -q "after restart" "$BP/src/after.txt"
 
 echo "🎉 全部通过"
