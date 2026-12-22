@@ -111,8 +111,11 @@ jobs:
     needs: [mac, other]
     runs-on: ubuntu-latest
     steps:
+      # only the build outputs (not e.g. the Docker build record)
       - uses: actions/download-artifact@v4
-        with: { path: release, merge-multiple: true }
+        with: { name: mac, path: release }
+      - uses: actions/download-artifact@v4
+        with: { name: other, path: release }
       - name: Checksums
         run: cd release && rm -f SHA256SUMS && sha256sum * > SHA256SUMS && ls -la
       - uses: softprops/action-gh-release@v2
