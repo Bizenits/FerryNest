@@ -1,22 +1,62 @@
 name: Release
 on:
   push: { tags: ['v*'] }
-  # Manual (re)build of an existing tag, e.g. on another macOS runner when
-  # one pool has no capacity:  gh workflow run release.yml -f tag=v1.3.1 -f runner=macos-15-intel
+  # One-click release, no local tag push needed (Actions tab > Release >
+  # Run workflow, or: gh workflow run release.yml -f tag=v1.4.0-beta.4).
+  # If the tag does not exist yet it is created on `ref` (default: main),
+  # after checking that CI passed on that commit. If it exists, the tag is
+  # rebuilt as is (e.g. on another macOS runner when one pool is full).
   workflow_dispatch:
     inputs:
-      tag: { description: 'Existing tag to build, e.g. v1.3.1', required: true }
-      runner: { description: 'macOS runner label', required: false, default: 'macos-latest' }
+      tag: { description: 'Tag to release, e.g. v1.4.0-beta.4 (test build) or v1.4.0', required: true }
+      ref: { description: 'Branch or commit for a new tag', required: false, default: 'main' }
+      runner: { description: 'macOS runner label', required: false, default: 'macos-15-intel' }
 permissions:
   contents: write
   packages: write
+  actions: read
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
 jobs:
+  # Creates the tag for a one-click release. Tags pushed with GITHUB_TOKEN do
+  # not start another run, so this run builds everything itself.
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.tag.outputs.created }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch'
+        with: { ref: '${{ inputs.ref }}', fetch-depth: 0 }
+      - id: tag
+        if: github.event_name == 'workflow_dispatch'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::tag must look like v1.4.0 or v1.4.0-beta.4, got '$TAG'"; exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            echo "tag $TAG exists, rebuilding it"; echo "created=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          sha=$(git rev-parse HEAD)
+          ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=20" \
+                 --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')
+          if [ "$ci" = "0" ]; then
+            echo "::error::CI has not passed on $sha yet; wait for it or fix it first"; exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "FerryNest ${TAG#v}" "$sha"
+          git push origin "refs/tags/$TAG"
+          echo "created=true" >> "$GITHUB_OUTPUT"
   # macOS apps (.app/.dmg need codesign + hdiutil). No Homebrew needed, so
   # any macOS runner works, Intel included (everything is cross-compiled).
   mac:
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    needs: [tag]
+    # Intel runners: the Apple-silicon pool often has no capacity; the apps
+    # are cross-compiled, so either kind builds both.
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ env.TAG }}' }
@@ -44,6 +84,7 @@ jobs:
         with: { name: mac, path: build/release/, if-no-files-found: error }
   # Windows installers, Linux packages and the hub binaries.
   other:
+    needs: [tag]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,10 +118,12 @@ jobs:
           prerelease: ${{ contains(env.TAG, '-') }}
           make_latest: ${{ !contains(env.TAG, '-') }}
   docker:
-    if: github.event_name == 'push'
+    needs: [tag]
+    if: github.event_name == 'push' || needs.tag.outputs.created == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
       - name: Lowercase image owner (ghcr.io requires lowercase)
         run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
       - uses: docker/setup-qemu-action@v3
@@ -93,7 +136,7 @@ jobs:
           file: deploy/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: VERSION=${{ github.ref_name }}
+          build-args: VERSION=${{ env.TAG }}
           tags: |
-            ${{ !contains(github.ref_name, '-') && format('ghcr.io/{0}/ferrynest-hub:latest', env.OWNER) || '' }}
-            ghcr.io/${{ env.OWNER }}/ferrynest-hub:${{ github.ref_name }}
+            ${{ !contains(env.TAG, '-') && format('ghcr.io/{0}/ferrynest-hub:latest', env.OWNER) || '' }}
+            ghcr.io/${{ env.OWNER }}/ferrynest-hub:${{ env.TAG }}

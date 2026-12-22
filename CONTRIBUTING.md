@@ -22,6 +22,20 @@ FerryNest 采用 AGPL-3.0 与商业授权的双重许可（见 [COMMERCIAL-LICEN
 I have read and agree to the FerryNest Contributor License Agreement (CLA.md).
 ```
 
+## 发布新版本（维护者）
+
+不需要在本地打标签：在 GitHub 的 Actions → Release → Run workflow 里填版本号即可，也可以用命令
+
+```
+gh workflow run release.yml -f tag=v1.4.0-beta.4
+```
+
+- 标签不存在时，流程先确认 `main`（或填写的 ref）最新提交的 CI 已通过，再在那里打标签、构建全部安装包和 Hub 镜像并发布；
+- 带 `-` 的版本（如 `v1.4.0-beta.4`）发成预发布版，不影响“最新版本”和安装脚本；不带 `-` 的才是正式版；
+- 标签已存在时只重新构建，例如换一种 macOS 构建机（`-f runner=macos-latest`）。
+
+在本地推 `v*` 标签的老办法仍然可用。
+
 ## 安全问题
 
 请不要公开提交，见 [SECURITY.md](SECURITY.md)。
