@@ -124,7 +124,19 @@ var (
 	MaxFailures = 5 // consecutive failed polls before Run gives up
 	pruneEvery  = 10 * time.Minute
 	maxScanSubs = 100
+	// SettleDeletes is how long deletions below the brake's threshold wait
+	// for more deletions before the engine may see them. Deletions that
+	// keep coming for longer are let through in pieces.
+	SettleDeletes = 30 * time.Second
 )
+
+// pendingDeletes are deletions not yet shown to the engine.
+type pendingDeletes struct {
+	since   time.Time
+	restore string // generation before the first of these deletions
+	paths   []string
+	total   int // files before the first of these deletions
+}
 
 // Guard protects one space.
 type Guard struct {
@@ -136,13 +148,17 @@ type Guard struct {
 
 	op sync.Mutex // serializes polls, checkpoints and restores
 
-	mu          sync.Mutex
-	matcher     *manifest.Matcher
-	cur         manifest.Manifest
-	curGen      string
-	hold        *Hold
-	scanSubs    map[string]bool
-	scanAll     bool
+	mu       sync.Mutex
+	matcher  *manifest.Matcher
+	cur      manifest.Manifest
+	curGen   string
+	hold     *Hold
+	scanSubs map[string]bool
+	scanAll  bool
+	// pend collects small batches of deletions for a short while before the
+	// engine may see them, so that one large delete that happens to span
+	// two polls is still caught by the brake (see SettleDeletes)
+	pend        *pendingDeletes
 	ready       bool
 	lastWalk    time.Duration
 	lastPoll    time.Time
@@ -324,6 +340,7 @@ func (g *Guard) poll(ctx context.Context, force string, scan bool) (Generation, 
 	if ch.Empty() && force == "" {
 		g.mu.Lock()
 		g.ready = true
+		g.pend = nil // nothing more was deleted: pending deletions may go
 		g.mu.Unlock()
 		if scan {
 			g.flushScan(ctx)
@@ -352,8 +369,29 @@ func (g *Guard) poll(ctx context.Context, force string, scan bool) (Generation, 
 	// 2. delete brake
 	var newHold *Hold
 	var morePart *HoldPart
+	settle := false // keep the engine from seeing these deletions for now
+	g.mu.Lock()
+	pend := g.pend
+	g.mu.Unlock()
 	if hold == nil && !g.cfg.NoBrake {
-		newHold = g.checkBrake(ctx, ch, cur.Files(), matcher)
+		dels := deletedPaths(ch, matcher)
+		total := cur.Files()
+		all := dels
+		if pend != nil {
+			all, total = append(append([]string{}, pend.paths...), dels...), pend.total
+		}
+		newHold = g.checkBrake(ctx, all, total)
+		switch {
+		case newHold != nil:
+		case len(dels) > 0 && (pend == nil || time.Since(pend.since) < SettleDeletes):
+			settle = true
+			if pend == nil {
+				pend = &pendingDeletes{since: time.Now(), total: total}
+			}
+			pend.paths = all
+		default:
+			pend = nil // no new deletions (or waited long enough): let them go
+		}
 	} else if hold != nil && ch.DeletedFiles() > 0 {
 		// already held: deletions keep accumulating in the same hold, so a
 		// later "restore" brings them back too and "sync" lets them go
@@ -390,7 +428,19 @@ func (g *Guard) poll(ctx context.Context, force string, scan bool) (Generation, 
 	}
 	if newHold != nil {
 		newHold.Restore = prev
-		g.hold = newHold
+		if g.pend != nil { // the deletions began in an earlier batch
+			newHold.Restore = g.pend.restore
+		}
+		g.hold, g.pend = newHold, nil
+	} else if g.hold == nil {
+		if settle && g.pend == nil {
+			pend.restore = prev
+		}
+		if settle {
+			g.pend = pend
+		} else {
+			g.pend = nil
+		}
 	}
 	if morePart != nil && g.hold != nil {
 		morePart.Restore = prev
@@ -409,7 +459,7 @@ func (g *Guard) poll(ctx context.Context, force string, scan bool) (Generation, 
 		}
 	}
 	// 4. only now may the engine see the change
-	if scan {
+	if scan && !settle {
 		g.flushScan(ctx)
 	}
 	g.maybePrune()
@@ -454,13 +504,19 @@ func (g *Guard) keepIDs() []string {
 // checkBrake decides whether a batch of deletions must be held. Deletions
 // the engine already knows (they came from another computer) and files
 // that merely became ignored do not count.
-func (g *Guard) checkBrake(ctx context.Context, ch manifest.Change, total int, matcher *manifest.Matcher) *Hold {
+// deletedPaths lists the files of a batch that were deleted (not files that
+// merely became ignored).
+func deletedPaths(ch manifest.Change, matcher *manifest.Matcher) []string {
 	var paths []string
 	for _, e := range ch.Deleted {
 		if !e.Dir && !matcher.Ignored(e.Path) {
 			paths = append(paths, e.Path)
 		}
 	}
+	return paths
+}
+
+func (g *Guard) checkBrake(ctx context.Context, paths []string, total int) *Hold {
 	if !g.cfg.Brake.trips(len(paths), total) {
 		return nil
 	}

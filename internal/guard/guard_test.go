@@ -447,3 +447,66 @@ func TestDeletionsDuringHoldAreRestoredToo(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteSpanningTwoPollsIsHeld(t *testing.T) {
+	ctx := context.Background()
+	g, eng, root, _ := setup(t, 200)
+	before := eng.scanCount()
+	// a large delete that a poll happens to cut in two
+	for i := 0; i < 20; i++ {
+		os.Remove(filepath.Join(root, fmt.Sprintf("docs/f%03d.txt", i)))
+	}
+	g.Poll(ctx)
+	if g.Held() != nil {
+		t.Fatal("20 of 200 alone must not trip the brake")
+	}
+	if eng.scanCount() != before {
+		t.Fatal("deletions below the threshold must wait before the engine sees them")
+	}
+	for i := 20; i < 60; i++ {
+		os.Remove(filepath.Join(root, fmt.Sprintf("docs/f%03d.txt", i)))
+	}
+	g.Poll(ctx)
+	h := g.Held()
+	if h == nil || h.Count != 60 {
+		t.Fatalf("both parts together must be held: %+v", h)
+	}
+	if eng.scanCount() != before {
+		t.Fatal("held deletions must not reach the engine")
+	}
+	if _, err := g.ResolveHold(ctx, ChoiceRestore); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"docs/f000.txt", "docs/f059.txt"} {
+		if _, err := os.Stat(filepath.Join(root, p)); err != nil {
+			t.Fatalf("%s not restored", p)
+		}
+	}
+}
+
+func TestSmallDeleteGoesOutOnceSettled(t *testing.T) {
+	ctx := context.Background()
+	g, eng, root, _ := setup(t, 20)
+	before := eng.scanCount()
+	os.Remove(filepath.Join(root, "docs/f000.txt"))
+	g.Poll(ctx)
+	if eng.scanCount() != before {
+		t.Fatal("a fresh deletion waits one quiet poll")
+	}
+	g.Poll(ctx) // nothing new
+	if eng.scanCount() != before+1 || g.Held() != nil {
+		t.Fatalf("a settled small deletion must reach the engine (scans %d)", eng.scanCount()-before)
+	}
+
+	// deletions that keep trickling in are let through after SettleDeletes
+	old := SettleDeletes
+	SettleDeletes = 0
+	defer func() { SettleDeletes = old }()
+	os.Remove(filepath.Join(root, "docs/f001.txt"))
+	g.Poll(ctx)
+	os.Remove(filepath.Join(root, "docs/f002.txt"))
+	g.Poll(ctx)
+	if eng.scanCount() < before+2 {
+		t.Fatal("trickling deletions must not be held back forever")
+	}
+}
