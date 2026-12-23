@@ -54,9 +54,15 @@ jobs:
   # any macOS runner works, Intel included (everything is cross-compiled).
   mac:
     needs: [tag]
-    # Intel runners: the Apple-silicon pool often has no capacity; the apps
-    # are cross-compiled, so either kind builds both.
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    # GitHub's macOS pools are often full for a long time (a job not picked
+    # up is cancelled after a while). The apps are cross-compiled, so either
+    # kind of runner builds both: try an Intel and an Apple-silicon runner at
+    # once and publish whatever finished.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(inputs.runner && format('["{0}"]', inputs.runner) || '["macos-15-intel","macos-latest"]') }}
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with: { ref: '${{ env.TAG }}' }
@@ -81,7 +87,7 @@ jobs:
           MAC_NOTARY_PROFILE: ${{ secrets.MAC_NOTARY_PROFILE }}
         run: make ui && TARGETS="darwin/arm64 darwin/amd64" SKIP_HUB=1 VERSION=${TAG#v} packaging/build-all.sh
       - uses: actions/upload-artifact@v4
-        with: { name: mac, path: build/release/, if-no-files-found: error }
+        with: { name: 'mac-${{ matrix.runner }}', path: build/release/, if-no-files-found: error }
   # Windows installers, Linux packages and the hub binaries.
   other:
     needs: [tag]
@@ -110,13 +116,17 @@ jobs:
         with: { name: other, path: build/release/, if-no-files-found: error }
   publish:
     needs: [mac, other]
+    # one finished macOS build is enough (see the mac job)
+    if: ${{ !cancelled() && needs.other.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       # only the build outputs (not e.g. the Docker build record)
       - uses: actions/download-artifact@v4
-        with: { name: mac, path: release }
+        with: { pattern: 'mac-*', path: release, merge-multiple: true }
       - uses: actions/download-artifact@v4
         with: { name: other, path: release }
+      - name: Need the macOS apps
+        run: ls release/*-mac-arm64.dmg release/*-mac-amd64.dmg
       - name: Checksums
         run: cd release && rm -f SHA256SUMS && sha256sum * > SHA256SUMS && ls -la
       - uses: softprops/action-gh-release@v2
