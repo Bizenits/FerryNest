@@ -22,6 +22,7 @@ import (
 	"log"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -29,6 +30,7 @@ import (
 	"github.com/Bizenits/FerryNest/internal/hub"
 	"github.com/Bizenits/FerryNest/internal/ignore"
 	"github.com/Bizenits/FerryNest/internal/manifest"
+	"github.com/Bizenits/FerryNest/internal/watch"
 )
 
 // guardRetryAfter: a failed guard is tried again after this long.
@@ -52,12 +54,20 @@ type guardRun struct {
 }
 
 type digestState struct {
-	cache  manifest.Manifest
-	digest string
-	files  int64
-	at     time.Time // when the walk that produced digest started
-	want   bool      // recompute at the next idle moment
-	seen   string    // folder status fingerprint at the last look
+	// w reports which directories changed, so a new digest only lists
+	// those again (nil: list the whole folder each time)
+	w        *watch.Watcher
+	wroot    string // the folder w watches
+	key      string // root and ignore rules the cache was made with
+	lastFull time.Time
+	cache    manifest.Manifest
+	// conflicts counts ".sync-conflict-" files in cache
+	conflicts int
+	digest    string
+	files     int64
+	at        time.Time // when the walk that produced digest started
+	want      bool      // recompute at the next idle moment
+	seen      string    // folder status fingerprint at the last look
 }
 
 func newGuardManager() *guardManager {
@@ -550,12 +560,20 @@ func (a *Agent) guardVersions(folderID string, byPath map[string]*VersionedFile)
 func (a *Agent) digestLoop(ctx context.Context) {
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
+	defer a.stopDigestWatches(nil)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
 		}
+		a.mu.Lock()
+		keep := map[string]bool{}
+		for id := range a.cfg.Spaces {
+			keep[id] = true
+		}
+		a.mu.Unlock()
+		a.stopDigestWatches(keep)
 		for _, job := range a.digestJobs() {
 			a.computeDigest(job)
 		}
@@ -613,15 +631,53 @@ func (a *Agent) digestJobs() []digestJob {
 	return jobs
 }
 
+// digestFullEvery: the whole folder is listed at least this often for the
+// digest, in case a file notification was dropped.
+var digestFullEvery = 30 * time.Minute
+
 func (a *Agent) computeDigest(j digestJob) {
 	gm := a.guards
 	gm.mu.Lock()
 	d := gm.digests[j.folder]
-	cache := d.cache
+	if d.w != nil && d.wroot != j.root {
+		d.w.Close()
+		d.w, d.wroot = nil, ""
+	}
+	if d.wroot == "" {
+		// watch before listing, so that no change falls in between
+		d.w, _ = watch.Start(j.root, manifest.IsInternal)
+		d.wroot = j.root
+	}
+	cache, w := d.cache, d.w
+	key := j.root + "\x00" + strings.Join(j.ignore, "\n")
+	full := cache == nil || w == nil || d.key != key || time.Since(d.lastFull) > digestFullEvery
 	d.want = false
 	gm.mu.Unlock()
 	start := time.Now()
-	m, err := manifest.Walk(j.root, manifest.Options{Matcher: manifest.NewMatcher(j.ignore), Cache: cache, Hash: true})
+	opt := manifest.Options{Matcher: manifest.NewMatcher(j.ignore), Cache: cache, Hash: true}
+	var m manifest.Manifest
+	var err error
+	if !full {
+		dirs, all := w.Take()
+		switch {
+		case all:
+			full = true
+		case len(dirs) == 0:
+			// nothing changed on disk: the digest still holds
+			gm.mu.Lock()
+			d.at, d.seen = start, j.seen
+			gm.mu.Unlock()
+			return
+		default:
+			m, err = manifest.Refresh(j.root, cache, dirs, opt)
+		}
+	}
+	if full {
+		if w != nil {
+			w.Take()
+		}
+		m, err = manifest.Walk(j.root, opt)
+	}
 	if err != nil {
 		return
 	}
@@ -629,12 +685,51 @@ func (a *Agent) computeDigest(j digestJob) {
 	if err != nil {
 		return
 	}
+	conflicts := 0
+	for p, e := range m {
+		if !e.Dir && strings.Contains(p[strings.LastIndexByte(p, '/')+1:], ".sync-conflict-") {
+			conflicts++
+		}
+	}
 	gm.mu.Lock()
 	changed := d.digest != dg
-	d.cache, d.digest, d.files, d.at, d.seen = m, dg, int64(m.Files()), start, j.seen
+	d.cache, d.digest, d.files, d.at, d.seen, d.key = m, dg, int64(m.Files()), start, j.seen, key
+	d.conflicts = conflicts
+	if full {
+		d.lastFull = start
+	}
 	gm.mu.Unlock()
 	if changed {
 		a.kickHeartbeat()
+	}
+}
+
+// digestConflicts returns the number of conflict files found in the last
+// listing of a space for its digest (ok false: no listing yet).
+func (a *Agent) digestConflicts(folderID string) (n int, ok bool) {
+	gm := a.guards
+	gm.mu.Lock()
+	defer gm.mu.Unlock()
+	if d := gm.digests[folderID]; d != nil && d.cache != nil {
+		return d.conflicts, true
+	}
+	return 0, false
+}
+
+// stopDigestWatches stops watching folders that are no longer spaces here
+// (all of them when keep is nil).
+func (a *Agent) stopDigestWatches(keep map[string]bool) {
+	gm := a.guards
+	gm.mu.Lock()
+	defer gm.mu.Unlock()
+	for id, d := range gm.digests {
+		if keep[id] {
+			continue
+		}
+		if d.w != nil {
+			d.w.Close()
+		}
+		delete(gm.digests, id)
 	}
 }
 

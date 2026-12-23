@@ -30,7 +30,15 @@ for t in $TARGETS; do
         makensis -V2 -DVERSION="$VERSION" -DNUMVERSION="$NUMVERSION" -DARCH="$arch" -DSTAGE="$(pwd)/$stage" -DOUTFILE="$(pwd)/$OUT/FerryNest-$VERSION-windows-$arch-setup.exe" packaging/windows/installer.nsi
       fi ;;
     darwin)
-      CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -tags desktop,purego,production -trimpath -ldflags "$LDFLAGS" -o "$stage/ferrynest" ./cmd/ferrynest
+      # On a Mac, build with cgo so file watching uses FSEvents (without cgo
+      # it would need kqueue, one open file per watched file). Elsewhere
+      # (cross builds) cgo is off and FerryNest lists folders instead.
+      if [ "$(uname -s)" = Darwin ] && command -v clang >/dev/null 2>&1; then
+        carch=$arch; [ "$arch" = amd64 ] && carch=x86_64
+        MACOSX_DEPLOYMENT_TARGET=11.0 CGO_CFLAGS="-mmacosx-version-min=11.0" CGO_LDFLAGS="-mmacosx-version-min=11.0" CGO_ENABLED=1 CC="clang -arch $carch" GOOS=darwin GOARCH=$arch go build -tags desktop,purego,production -trimpath -ldflags "$LDFLAGS" -o "$stage/ferrynest" ./cmd/ferrynest
+      else
+        CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -tags desktop,purego,production -trimpath -ldflags "$LDFLAGS" -o "$stage/ferrynest" ./cmd/ferrynest
+      fi
       packaging/macos/build-app.sh "$stage" "$VERSION" "build/engine/$os-$arch" "$OUT/FerryNest-$VERSION-mac-$arch" ;;
     linux)
       CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -tags desktop,purego,production -trimpath -ldflags "$LDFLAGS" -o "$stage/ferrynest" ./cmd/ferrynest

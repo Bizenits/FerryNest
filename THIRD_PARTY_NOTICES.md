@@ -14,6 +14,7 @@ FerryNest communicates with Syncthing only through its documented REST API. The 
 
 - Wails v3 (MIT) — desktop window, tray and dialogs
 - golang.org/x/crypto (BSD-3-Clause) — bcrypt, ACME autocert
+- github.com/syncthing/notify (MIT) — file change notifications
 - Vue 3 (MIT), Vite (MIT) — user interface
 
 See `go.sum` and `ui/package-lock.json` for the complete dependency list.

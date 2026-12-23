@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/syncthing/notify v0.0.0-20250528144937-c7027d4f7465
 	github.com/wailsapp/wails/v3 v3.1.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/sys v0.51.0

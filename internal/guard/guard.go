@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/Bizenits/FerryNest/internal/manifest"
+	"github.com/Bizenits/FerryNest/internal/watch"
 )
 
 // Scanner is the sync engine as seen by a guard.
@@ -158,15 +159,18 @@ type Guard struct {
 	// pend collects small batches of deletions for a short while before the
 	// engine may see them, so that one large delete that happens to span
 	// two polls is still caught by the brake (see SettleDeletes)
-	pend        *pendingDeletes
-	ready       bool
-	lastWalk    time.Duration
-	lastPoll    time.Time
-	lastChange  time.Time
-	lastPrune   time.Time
-	err         string
-	unprotected []string
-	gens, cps   int
+	pend     *pendingDeletes
+	ready    bool
+	lastWalk time.Duration
+	// lastFullWalk is how long listing the whole folder took last time
+	lastFullWalk time.Duration
+	watching     bool
+	lastPoll     time.Time
+	lastChange   time.Time
+	lastPrune    time.Time
+	err          string
+	unprotected  []string
+	gens, cps    int
 }
 
 // New opens the guard store of a space under dir (created if needed) and
@@ -261,42 +265,175 @@ func (g *Guard) Kick() {
 	}
 }
 
+// FullEvery: while file notifications work, the whole folder is still
+// listed this often (or 20 times the last full listing, if longer), in
+// case the system dropped a notification.
+var FullEvery = 10 * time.Minute
+
 // Run polls until ctx is done. It returns an error when polling failed
 // MaxFailures times in a row; the caller must then hand scanning back to
 // the sync engine.
+//
+// Where the system reports file changes (FSEvents, inotify,
+// ReadDirectoryChangesW), only the directories that changed are listed
+// again; otherwise the whole folder is listed every few seconds.
 func (g *Guard) Run(ctx context.Context) error {
-	fails := 0
+	w, _ := watch.Start(g.cfg.Root, manifest.IsInternal)
+	if w != nil {
+		defer w.Close()
+	}
+	g.mu.Lock()
+	g.watching = w != nil
+	g.mu.Unlock()
+	fails, full := 0, true
+	var lastFull, lastPoll time.Time
 	for {
-		_, err := g.Poll(ctx)
+		var err error
+		if !full && w != nil {
+			dirs, all := w.Take()
+			full = all
+			if !all {
+				_, err = g.PollDirs(ctx, dirs)
+			}
+		}
+		if full || w == nil {
+			// take what piled up: the full listing covers it
+			if w != nil {
+				w.Take()
+			}
+			if _, err = g.Poll(ctx); err == nil {
+				lastFull = time.Now()
+			}
+		}
+		lastPoll = time.Now()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		full = false
 		if err != nil {
 			fails++
 			if fails >= MaxFailures {
 				return err
 			}
+			full = true // a failed partial listing may have missed something
 		} else {
 			fails = 0
 		}
 		g.mu.Lock()
 		interval := max(MinInterval, 2*g.lastWalk)
+		fullEvery := max(FullEvery, 20*g.lastFullWalk)
 		g.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-g.kick:
-		case <-time.After(interval):
+		if w == nil || full {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-g.kick:
+				full = true
+			case <-time.After(interval):
+			}
+			continue
+		}
+	wait:
+		for {
+			tick := time.NewTimer(MinInterval)
+			select {
+			case <-ctx.Done():
+				tick.Stop()
+				return ctx.Err()
+			case <-g.kick:
+				tick.Stop()
+				full = true
+				break wait
+			case <-w.Changed():
+				tick.Stop()
+				// let a burst of changes settle, and don't list more often
+				// than twice the time the last listing took
+				g.mu.Lock()
+				gap := max(time.Second, 2*g.lastWalk)
+				g.mu.Unlock()
+				if d := max(watchSettle, gap-time.Since(lastPoll)); !sleepCtx(ctx, d) {
+					return ctx.Err()
+				}
+				// still changing (a large copy or delete under way): wait
+				// for a quiet moment, so one batch lands in one listing
+				for quiet := time.Now().Add(watchMaxSettle); time.Now().Before(quiet); {
+					select {
+					case <-w.Changed():
+						if !sleepCtx(ctx, watchSettle) {
+							return ctx.Err()
+						}
+						continue
+					default:
+					}
+					break
+				}
+				break wait
+			case <-tick.C:
+				switch {
+				case time.Since(lastFull) >= fullEvery:
+					full = true
+					break wait
+				case w.Pending() || g.needsPoll():
+					break wait
+				}
+			}
 		}
 	}
+}
+
+// watchSettle is how long the guard waits after a file notification for
+// more changes to arrive before it lists the changed directories.
+var watchSettle = 500 * time.Millisecond
+
+// watchMaxSettle limits how long the guard waits for changes to stop.
+var watchMaxSettle = 5 * time.Second
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+// needsPoll reports work that a later poll has to finish even when no
+// file changed: deletions waiting to settle, scans to retry.
+func (g *Guard) needsPoll() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.pend != nil || (g.hold == nil && (g.scanAll || len(g.scanSubs) > 0))
+}
+
+// Watching reports whether the guard learns about changes from the
+// system's file notifications (instead of listing the folder repeatedly).
+func (g *Guard) Watching() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.watching
 }
 
 // Poll walks the folder once, records changes and lets the engine scan
 // them (unless a batch is held). It reports whether something changed.
 func (g *Guard) Poll(ctx context.Context) (bool, error) {
+	return g.pollDirs(ctx, nil)
+}
+
+// PollDirs is Poll that lists only the given directories (relative, slash
+// separated) again and keeps the rest of the folder as last seen.
+func (g *Guard) PollDirs(ctx context.Context, dirs []string) (bool, error) {
+	if dirs == nil {
+		dirs = []string{}
+	}
+	return g.pollDirs(ctx, dirs)
+}
+
+func (g *Guard) pollDirs(ctx context.Context, dirs []string) (bool, error) {
 	g.op.Lock()
 	defer g.op.Unlock()
-	gen, changed, err := g.poll(ctx, "", true)
+	gen, changed, err := g.pollIn(ctx, "", true, dirs)
 	g.mu.Lock()
 	g.lastPoll = time.Now()
 	if err != nil {
@@ -318,6 +455,11 @@ var ErrMarkerMissing = errors.New("folder marker .stfolder is missing")
 // poll is one cycle; caller holds g.op. With force, a generation with that
 // origin is recorded even when nothing changed.
 func (g *Guard) poll(ctx context.Context, force string, scan bool) (Generation, bool, error) {
+	return g.pollIn(ctx, force, scan, nil)
+}
+
+// pollIn is poll listing only dirs again (nil: the whole folder).
+func (g *Guard) pollIn(ctx context.Context, force string, scan bool, dirs []string) (Generation, bool, error) {
 	g.mu.Lock()
 	matcher, cur, hold := g.matcher, g.cur, g.hold
 	g.mu.Unlock()
@@ -328,12 +470,22 @@ func (g *Guard) poll(ctx context.Context, force string, scan bool) (Generation, 
 		}
 	}
 	start := time.Now()
-	next, err := manifest.Walk(g.cfg.Root, manifest.Options{Matcher: matcher, Cache: cur})
+	opt := manifest.Options{Matcher: matcher, Cache: cur}
+	var next manifest.Manifest
+	var err error
+	if dirs == nil {
+		next, err = manifest.Walk(g.cfg.Root, opt)
+	} else {
+		next, err = manifest.Refresh(g.cfg.Root, cur, dirs, opt)
+	}
 	if err != nil {
 		return Generation{}, false, err
 	}
 	g.mu.Lock()
 	g.lastWalk = time.Since(start)
+	if dirs == nil {
+		g.lastFullWalk = g.lastWalk
+	}
 	g.mu.Unlock()
 
 	ch := manifest.Compare(cur, next, false)
@@ -1038,9 +1190,11 @@ type Status struct {
 	Generations       int       `json:"generations"`
 	Checkpoints       int       `json:"checkpoints"`
 	LastPoll          time.Time `json:"lastPoll"`
-	LastChange        time.Time `json:"lastChange"`
-	Error             string    `json:"error,omitempty"`
-	Brake             Brake     `json:"brake"`
+	// Watching: changes come from the system's file notifications
+	Watching   bool      `json:"watching"`
+	LastChange time.Time `json:"lastChange"`
+	Error      string    `json:"error,omitempty"`
+	Brake      Brake     `json:"brake"`
 }
 
 // Status returns a snapshot.
@@ -1049,7 +1203,7 @@ func (g *Guard) Status() Status {
 	defer g.mu.Unlock()
 	s := Status{Ready: g.ready, StorageBytes: g.store.Used(), Quota: g.cfg.Limits.Quota, MaxFileSize: g.cfg.Limits.MaxFileSize,
 		Files: g.cur.Files(), Unprotected: len(g.unprotected), Generations: g.gens, Checkpoints: g.cps,
-		LastPoll: g.lastPoll, LastChange: g.lastChange, Error: g.err, Brake: g.cfg.Brake}
+		LastPoll: g.lastPoll, LastChange: g.lastChange, Error: g.err, Brake: g.cfg.Brake, Watching: g.watching}
 	if len(g.unprotected) > 0 {
 		s.UnprotectedSample = append([]string{}, g.unprotected[:min(10, len(g.unprotected))]...)
 	}

@@ -78,6 +78,10 @@ func eta(need int64, rate float64) int {
 
 // slowStatusLoop refreshes things that are too expensive for every status
 // tick: free disk space, conflict counts, engine network errors.
+//
+// Conflict counts come from the file list kept for the sync check (see
+// computeDigest), so no folder is listed for them; only a small folder
+// that has no such list yet is listed, every 10th round.
 func (a *Agent) slowStatusLoop(ctx context.Context) {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
@@ -96,18 +100,30 @@ func (a *Agent) slowStatusLoop(ctx context.Context) {
 func (a *Agent) refreshSlowStatus(ctx context.Context, withConflicts bool) {
 	a.mu.Lock()
 	paths := map[string]string{}
+	files := map[string]int64{}
 	for id, ls := range a.cfg.Spaces {
 		paths[id] = ls.Path
+		files[id] = a.folderStatus[id].LocalFiles
+	}
+	conflicts := map[string]int{}
+	for id, n := range a.conflicts {
+		conflicts[id] = n
 	}
 	a.mu.Unlock()
 	disk := map[string][2]uint64{}
-	conflicts := map[string]int{}
 	for id, p := range paths {
 		if free, total, err := platform.DiskFree(p); err == nil {
 			disk[id] = [2]uint64{free, total}
 		}
-		if withConflicts {
-			conflicts[id] = countConflicts(p, 50000)
+		if n, ok := a.digestConflicts(id); ok {
+			conflicts[id] = n
+		} else if withConflicts && files[id] <= smallFolderFiles {
+			conflicts[id] = countConflicts(p, smallFolderFiles*2)
+		}
+	}
+	for id := range conflicts {
+		if _, ok := paths[id]; !ok {
+			delete(conflicts, id)
 		}
 	}
 	var netErrs []string
@@ -125,12 +141,14 @@ func (a *Agent) refreshSlowStatus(ctx context.Context, withConflicts bool) {
 	sort.Strings(netErrs)
 	a.mu.Lock()
 	a.disk = disk
-	if withConflicts {
-		a.conflicts = conflicts
-	}
+	a.conflicts = conflicts
 	a.netErrors = netErrs
 	a.mu.Unlock()
 }
+
+// smallFolderFiles: folders up to this size may be listed to count
+// conflicts before their sync-check list exists.
+const smallFolderFiles = 20000
 
 // countConflicts counts ".sync-conflict-" files (bounded walk).
 func countConflicts(root string, limit int) int {

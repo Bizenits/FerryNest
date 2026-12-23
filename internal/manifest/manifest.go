@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -94,10 +95,159 @@ func Walk(root string, opt Options) (Manifest, error) {
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return nil, ErrNoRoot
 	}
-	canInclude := opt.Matcher != nil && opt.Matcher.hasIncludes()
 	out := Manifest{}
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if p == root {
+	return out, walkInto(root, root, opt, out)
+}
+
+// Refresh returns cur updated for directories whose direct content changed
+// (relative, slash separated, "" = the root): what a full Walk would return
+// when nothing changed elsewhere. Each directory is read without
+// descending, except into subdirectories that are new there; children that
+// are gone take their whole subtree with them. cur is not modified.
+func Refresh(root string, cur Manifest, dirs []string, opt Options) (Manifest, error) {
+	if st, err := os.Stat(root); err != nil || !st.IsDir() {
+		return nil, ErrNoRoot
+	}
+	out := make(Manifest, len(cur))
+	for p, e := range cur {
+		out[p] = e
+	}
+	if len(dirs) == 0 {
+		return out, nil
+	}
+	set := map[string]bool{}
+	for _, d := range dirs {
+		d = strings.Trim(path.Clean("/"+filepath.ToSlash(d)), "/")
+		set[d] = true
+	}
+	// what cur knew directly inside each changed directory
+	old := map[string][]string{}
+	for p := range cur {
+		if par := parentDir(p); set[par] {
+			old[par] = append(old[par], p)
+		}
+	}
+	canInclude := opt.Matcher != nil && opt.Matcher.hasIncludes()
+	gone := map[string]bool{} // directories whose subtree goes
+	removeTree := func(p string) {
+		if e, ok := out[p]; ok && !e.Dir {
+			delete(out, p)
+			return
+		}
+		delete(out, p)
+		gone[p] = true
+	}
+	list := make([]string, 0, len(set))
+	for d := range set {
+		list = append(list, d)
+	}
+	sort.Strings(list) // parents first
+	for _, d := range list {
+		if skippedDir(d, opt.Matcher, canInclude) {
+			continue
+		}
+		abs := filepath.Join(root, filepath.FromSlash(d))
+		ents, err := os.ReadDir(abs)
+		if err != nil {
+			info, serr := os.Lstat(abs)
+			switch {
+			case serr == nil && info.IsDir():
+				// unreadable now: keep what was known
+			case serr == nil:
+				gone[d] = true // no longer a directory: its parent lists d itself
+			default:
+				removeTree(d) // gone
+			}
+			continue
+		}
+		here := map[string]bool{}
+		for _, de := range ents {
+			rel := de.Name()
+			if d != "" {
+				rel = d + "/" + rel
+			}
+			here[rel] = true
+			p := filepath.Join(abs, de.Name())
+			if opt.Matcher.Ignored(rel) {
+				removeTree(rel)
+				if de.IsDir() && canInclude && !IsInternal(rel) {
+					dropBelow(out, rel) // now, as the walk adds entries there
+					delete(gone, rel)
+					if err := walkInto(root, p, opt, out); err != nil {
+						return nil, err
+					}
+				}
+				continue
+			}
+			e, ok := entryFor(p, rel, de, opt)
+			prev, had := out[rel]
+			if !ok {
+				removeTree(rel)
+				continue
+			}
+			if had && prev.Dir != e.Dir {
+				removeTree(rel)
+				had = false
+			}
+			out[rel] = e
+			if e.Dir && !had {
+				// new directory: everything inside is new as well
+				if err := walkInto(root, p, opt, out); err != nil {
+					return nil, err
+				}
+			}
+		}
+		for _, p := range old[d] {
+			if !here[p] {
+				removeTree(p)
+			}
+		}
+	}
+	if len(gone) > 0 {
+		for q := range out {
+			for x := parentDir(q); x != ""; x = parentDir(x) {
+				if gone[x] {
+					delete(out, q)
+					break
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// skippedDir reports whether d or one of its parents is ignored in a way
+// that a walk does not descend into.
+func skippedDir(d string, m *Matcher, canInclude bool) bool {
+	for x := d; x != ""; x = parentDir(x) {
+		if m.Ignored(x) && (!canInclude || IsInternal(x)) {
+			return true
+		}
+	}
+	return false
+}
+
+func parentDir(p string) string {
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		return p[:i]
+	}
+	return ""
+}
+
+// dropBelow drops everything below directory p.
+func dropBelow(m Manifest, p string) {
+	pre := p + "/"
+	for q := range m {
+		if strings.HasPrefix(q, pre) {
+			delete(m, q)
+		}
+	}
+}
+
+func walkInto(root, start string, opt Options, out Manifest) error {
+	canInclude := opt.Matcher != nil && opt.Matcher.hasIncludes()
+	return filepath.WalkDir(start, func(p string, d fs.DirEntry, err error) error {
+		if p == start {
 			return err
 		}
 		if err != nil {
@@ -117,42 +267,46 @@ func Walk(root string, opt Options) (Manifest, error) {
 			}
 			return nil
 		}
-		info, ierr := d.Info()
-		if ierr != nil {
-			return nil
+		if e, ok := entryFor(p, rel, d, opt); ok {
+			out[rel] = e
 		}
-		e := Entry{Path: rel, ModTime: info.ModTime().UnixNano(), Mode: uint32(info.Mode().Perm())}
-		switch {
-		case d.IsDir():
-			e.Dir, e.ModTime = true, 0 // directory times change with their content: not tracked
-		case info.Mode()&fs.ModeSymlink != 0:
-			target, lerr := os.Readlink(p)
-			if lerr != nil {
-				return nil
-			}
-			e.Link, e.Size, e.ModTime = filepath.ToSlash(target), int64(len(target)), 0
-			e.SHA256 = hashString(e.Link)
-		case info.Mode().IsRegular():
-			e.Size = info.Size()
-			if c, ok := opt.Cache[rel]; ok && c.SHA256 != "" && c.SameStat(e) {
-				e.SHA256 = c.SHA256
-			} else if opt.Hash && (opt.HashLimit <= 0 || e.Size <= opt.HashLimit) {
-				h, herr := HashFile(p)
-				if herr != nil {
-					return nil
-				}
-				e.SHA256 = h
-			}
-		default:
-			return nil // devices, sockets…: not synced
-		}
-		out[rel] = e
 		return nil
 	})
-	if err != nil {
-		return nil, err
+}
+
+// entryFor describes one directory entry; ok is false for what is not
+// synced (devices, sockets) or could not be read.
+func entryFor(p, rel string, d fs.DirEntry, opt Options) (Entry, bool) {
+	info, ierr := d.Info()
+	if ierr != nil {
+		return Entry{}, false
 	}
-	return out, nil
+	e := Entry{Path: rel, ModTime: info.ModTime().UnixNano(), Mode: uint32(info.Mode().Perm())}
+	switch {
+	case d.IsDir():
+		e.Dir, e.ModTime = true, 0 // directory times change with their content: not tracked
+	case info.Mode()&fs.ModeSymlink != 0:
+		target, lerr := os.Readlink(p)
+		if lerr != nil {
+			return Entry{}, false
+		}
+		e.Link, e.Size, e.ModTime = filepath.ToSlash(target), int64(len(target)), 0
+		e.SHA256 = hashString(e.Link)
+	case info.Mode().IsRegular():
+		e.Size = info.Size()
+		if c, ok := opt.Cache[rel]; ok && c.SHA256 != "" && c.SameStat(e) {
+			e.SHA256 = c.SHA256
+		} else if opt.Hash && (opt.HashLimit <= 0 || e.Size <= opt.HashLimit) {
+			h, herr := HashFile(p)
+			if herr != nil {
+				return Entry{}, false
+			}
+			e.SHA256 = h
+		}
+	default:
+		return Entry{}, false
+	}
+	return e, true
 }
 
 func (m *Matcher) hasIncludes() bool {
