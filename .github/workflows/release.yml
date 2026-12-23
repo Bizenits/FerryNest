@@ -10,7 +10,7 @@ on:
     inputs:
       tag: { description: 'Tag to release, e.g. v1.4.0-beta.4 (test build) or v1.4.0', required: true }
       ref: { description: 'Branch or commit for a new tag', required: false, default: 'main' }
-      runner: { description: 'macOS runner label', required: false, default: 'macos-15-intel' }
+      runner: { description: 'macOS runner label (empty: try Intel and Apple silicon at once)', required: false, default: '' }
 permissions:
   contents: write
   packages: write
