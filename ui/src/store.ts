@@ -38,13 +38,18 @@ export async function refresh() {
 export function startPolling() {
   refresh()
   loadTemplates()
-  let busy = false
+  // Every 1.2 s while the window is visible; when it is hidden (closed to
+  // the tray, minimized) every 10 s, so a long sync costs nothing on screen.
+  let busy = false, last = 0
   setInterval(async () => {
-    if (busy) return
+    const every = document.hidden ? 10000 : 1200
+    if (busy || Date.now() - last < every - 100) return
     busy = true
+    last = Date.now()
     await refresh()
     busy = false
   }, 1200)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = 0; refresh() } })
 }
 
 export function go(name: string, id = '') {

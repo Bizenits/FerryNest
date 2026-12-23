@@ -92,6 +92,17 @@ type Agent struct {
 	lastRateAt   time.Time
 	activity     []Activity
 	lastOverall  string
+	lastShellAt  time.Time // last tray/status update (throttled while syncing)
+	lastState    string
+
+	// engine status cache: FolderSummary events replace most polling of
+	// the expensive /rest/db/status and /rest/db/completion endpoints
+	summaryAt     map[string]time.Time // folder → last FolderSummary event
+	errorsAt      map[string]time.Time // folder → last /rest/folder/errors
+	engFolders    []stclient.Obj       // cached /rest/config/folders
+	engFoldersAt  time.Time
+	engFoldersGen int
+	engFoldersCW  uint64 // stclient.ConfigWrites() when cached
 
 	approvals []*Approval
 
@@ -500,7 +511,7 @@ func (a *Agent) sendHeartbeat(ctx context.Context) {
 func (a *Agent) statusLoop(ctx context.Context) {
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
-	tick := 0
+	var last, lastCompletion time.Time
 	for {
 		select {
 		case <-ctx.Done():
@@ -508,9 +519,75 @@ func (a *Agent) statusLoop(ctx context.Context) {
 		case <-t.C:
 		case <-a.statusKick:
 		}
-		tick++
-		a.refreshStatus(ctx, tick%3 == 0)
+		// While files stream in, events ask for a refresh many times a
+		// second. Refresh at most once a second: the engine's status
+		// queries are expensive and slow the sync itself down.
+		if d := time.Since(last); d < time.Second {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(time.Second - d):
+			}
+			select { // the kick that came meanwhile is served now
+			case <-a.statusKick:
+			default:
+			}
+		}
+		last = time.Now()
+		withCompletion := time.Since(lastCompletion) >= completionEvery
+		if withCompletion {
+			lastCompletion = last
+		}
+		a.refreshStatus(ctx, withCompletion)
 	}
+}
+
+const (
+	completionEvery  = 10 * time.Second // per-device completion (expensive)
+	summaryFresh     = 30 * time.Second // FolderSummary events replace db/status this long
+	foldersCacheTime = 30 * time.Second
+)
+
+// engineFolders returns the engine's folder configuration, cached.
+func (a *Agent) engineFolders(ctx context.Context, st *stclient.Client) ([]stclient.Obj, error) {
+	a.mu.Lock()
+	if a.engFolders != nil && a.engFoldersGen == a.engineGen && a.engFoldersCW == stclient.ConfigWrites() &&
+		time.Since(a.engFoldersAt) < foldersCacheTime {
+		f := a.engFolders
+		a.mu.Unlock()
+		return f, nil
+	}
+	gen, cw := a.engineGen, stclient.ConfigWrites()
+	a.mu.Unlock()
+	f, err := st.Folders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	a.engFolders, a.engFoldersAt, a.engFoldersGen, a.engFoldersCW = f, time.Now(), gen, cw
+	a.mu.Unlock()
+	return f, nil
+}
+
+// applyFolderSummary stores the status a FolderSummary event carries.
+func (a *Agent) applyFolderSummary(data json.RawMessage) {
+	var ev struct {
+		Folder  string                `json:"folder"`
+		Summary stclient.FolderStatus `json:"summary"`
+	}
+	if json.Unmarshal(data, &ev) != nil || ev.Folder == "" {
+		return
+	}
+	a.mu.Lock()
+	if a.summaryAt == nil {
+		a.summaryAt = map[string]time.Time{}
+	}
+	a.summaryAt[ev.Folder] = time.Now()
+	if a.folderStatus == nil {
+		a.folderStatus = map[string]stclient.FolderStatus{}
+	}
+	a.folderStatus[ev.Folder] = ev.Summary
+	a.mu.Unlock()
 }
 
 func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
@@ -550,7 +627,7 @@ func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
 		a.conns = conns
 		a.mu.Unlock()
 	}
-	folders, err := st.Folders(c)
+	folders, err := a.engineFolders(c, st)
 	if err != nil {
 		return
 	}
@@ -558,16 +635,36 @@ func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
 	errs := map[string][]stclient.FolderError{}
 	comp := map[string]map[string]float64{}
 	need := map[string]map[string]int64{}
+	a.mu.Lock()
+	cached := map[string]stclient.FolderStatus{}
+	for id, at := range a.summaryAt {
+		if time.Since(at) < summaryFresh {
+			if fs, ok := a.folderStatus[id]; ok {
+				cached[id] = fs
+			}
+		}
+	}
+	prevErrs := a.folderErrors
+	errorsAt := map[string]time.Time{}
+	for k, v := range a.errorsAt {
+		errorsAt[k] = v
+	}
+	a.mu.Unlock()
 	for _, f := range folders {
 		id := fmt.Sprint(f["id"])
-		fs, err := st.FolderStatus(c, id)
-		if err != nil {
-			continue
+		fs, ok := cached[id]
+		if !ok {
+			if fs, err = st.FolderStatus(c, id); err != nil {
+				continue
+			}
 		}
 		statuses[id] = fs
 		if fs.PullErrors > 0 || fs.Errors > 0 {
-			if fe, err := st.FolderErrors(c, id); err == nil {
+			if time.Since(errorsAt[id]) < 10*time.Second && prevErrs[id] != nil {
+				errs[id] = prevErrs[id]
+			} else if fe, err := st.FolderErrors(c, id); err == nil {
 				errs[id] = fe
+				errorsAt[id] = time.Now()
 			}
 		}
 		if withCompletion {
@@ -589,6 +686,7 @@ func (a *Agent) refreshStatus(ctx context.Context, withCompletion bool) {
 	a.mu.Lock()
 	a.folderStatus = statuses
 	a.folderErrors = errs
+	a.errorsAt = errorsAt
 	if withCompletion {
 		a.completion = comp
 		a.remoteNeed = need
@@ -603,7 +701,14 @@ func (a *Agent) publishStatus() {
 	summary := v.Overall.Text
 	a.mu.Lock()
 	changed := a.lastOverall != v.Overall.State+summary
-	a.lastOverall = v.Overall.State + summary
+	// the tray is redrawn on the UI thread: a new state at once, a new
+	// progress text at most every 3 seconds
+	if changed && v.Overall.State == a.lastState && time.Since(a.lastShellAt) < 3*time.Second {
+		changed = false
+	}
+	if changed {
+		a.lastOverall, a.lastState, a.lastShellAt = v.Overall.State+summary, v.Overall.State, time.Now()
+	}
 	a.mu.Unlock()
 	if changed {
 		a.shell.StatusChanged(v.Overall.State, summary)
@@ -744,12 +849,23 @@ func (a *Agent) eventLoop(ctx context.Context) {
 					}
 					a.addActivity(Activity{Time: ev.Time, FolderID: d.Folder, Path: d.Path, Action: act, Dir: "up"})
 				}
+			case "FolderSummary":
+				a.applyFolderSummary(ev.Data)
+				statusChanged = true
 			default:
 				statusChanged = true
 			}
 		}
 		if statusChanged {
 			a.kickStatus()
+		}
+		// While thousands of files arrive the engine answers every poll at
+		// once; wait a moment so events come in batches.
+		if len(evs) > 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(300 * time.Millisecond):
+			}
 		}
 	}
 }

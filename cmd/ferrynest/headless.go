@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -111,6 +112,9 @@ func runHeadlessOpen(dir string, port int, link string, openBrowser bool) {
 				log.Printf("this link needs an account: finish signing in from the web UI")
 			}
 		}()
+	}
+	if addr := os.Getenv("FERRYNEST_DEV_PPROF"); addr != "" && isLoopback(strings.Split(addr, ":")[0]) {
+		go func() { log.Printf("pprof: %v", http.ListenAndServe(addr, nil)) }() // diagnostics only, loopback only
 	}
 	token := headlessToken(dir)
 	srv := &api.Server{A: a}

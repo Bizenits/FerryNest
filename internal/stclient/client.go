@@ -5,12 +5,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"expvar"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -33,7 +35,25 @@ func (e *Error) Error() string {
 	return fmt.Sprintf("syncthing: %d %s", e.Status, strings.TrimSpace(e.Body))
 }
 
+// calls counts engine API requests by path, for diagnostics (/debug/vars
+// when FERRYNEST_DEV_PPROF is set).
+var calls = expvar.NewMap("engine_calls")
+
+var configWrites atomic.Uint64
+
+// ConfigWrites counts configuration changes made through any client, so
+// callers can cache what they read from /rest/config.
+func ConfigWrites() uint64 { return configWrites.Load() }
+
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
+	p := path
+	if i := strings.IndexByte(p, '?'); i >= 0 {
+		p = p[:i]
+	}
+	calls.Add(method+" "+p, 1)
+	if method != "GET" && strings.HasPrefix(p, "/rest/config") {
+		configWrites.Add(1)
+	}
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
