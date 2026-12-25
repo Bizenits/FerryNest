@@ -56,6 +56,9 @@ type AgentLink struct {
 	Uses       int       `json:"uses"`
 	ExpiresAt  time.Time `json:"expiresAt"` // the link itself
 	CreatedAt  time.Time `json:"createdAt"`
+	// Grant confirms the computers that join with this link in advance;
+	// links made on the web page have none (trust.go).
+	Grant *AgentGrant `json:"grant,omitempty"`
 }
 
 const (
@@ -126,12 +129,14 @@ func (s *Server) fleetRoutes(api func(string, func(http.ResponseWriter, *http.Re
 }
 
 type agentLinkReq struct {
-	Spaces  []string `json:"spaces"` // space ids or names
-	Mode    string   `json:"mode"`
-	TTL     string   `json:"ttl"`     // device lifetime after joining, e.g. "24h", "7d"
-	LinkTTL string   `json:"linkTtl"` // how long the link can be used (default: 24h, at most ttl… 30d)
-	MaxUses int      `json:"maxUses"`
-	Label   string   `json:"label"`
+	Spaces  []string    `json:"spaces"` // space ids or names
+	Mode    string      `json:"mode"`
+	TTL     string      `json:"ttl"`     // device lifetime after joining, e.g. "24h", "7d"
+	LinkTTL string      `json:"linkTtl"` // how long the link can be used (default: 24h, at most ttl… 30d)
+	MaxUses int         `json:"maxUses"`
+	Label   string      `json:"label"`
+	Grant   *AgentGrant `json:"grant"` // signed by the computer that asks
+	Cert    string      `json:"cert"`
 }
 
 // AgentLinkView is what the API returns for a link.
@@ -186,11 +191,14 @@ func (s *Server) hNewAgentLink(w http.ResponseWriter, r *http.Request, a *ctxAut
 	if len(req.Spaces) == 0 {
 		return nil, httpErr(400, "请至少选择一个空间")
 	}
+	if err := s.checkGrant(req.Grant, a, req.Cert); err != nil {
+		return nil, err
+	}
 	var out AgentLinkView
 	err = s.Store.Write(func(d *data) ([]string, error) {
 		now := time.Now()
 		l := &AgentLink{Code: RandomCode(10), UserID: a.user.ID, Label: strings.TrimSpace(req.Label), Mode: agentMode(req.Mode),
-			TTLSeconds: int64(ttl / time.Second), MaxUses: req.MaxUses, ExpiresAt: now.Add(linkTTL), CreatedAt: now}
+			TTLSeconds: int64(ttl / time.Second), MaxUses: req.MaxUses, ExpiresAt: now.Add(linkTTL), CreatedAt: now, Grant: req.Grant}
 		if a.device != nil {
 			l.CreatedBy = a.device.ID
 		}
@@ -322,6 +330,11 @@ func (s *Server) joinAgentLink(d *data, code string, info *DeviceInfo) (res *Log
 		if dv.UserID == u.ID && dv.Agent == nil {
 			return nil, nil, true, httpErr(409, "这台电脑已经作为完整设备连接到该账号，不能再作为智能体设备加入")
 		}
+		if dv.UserID != u.ID {
+			if err := takeOver(info); err != nil {
+				return nil, nil, true, err
+			}
+		}
 		d.removeDevice(dv.ID) // re-join (new scope) or switched accounts
 		bump = append(bump, dv.UserID)
 	}
@@ -331,8 +344,12 @@ func (s *Server) joinAgentLink(d *data, code string, info *DeviceInfo) (res *Log
 	}
 	scope := &AgentScope{LinkCode: l.Code, Label: l.Label, Mode: l.Mode, ExpiresAt: now.Add(time.Duration(l.TTLSeconds) * time.Second)}
 	dv := &Device{ID: newID(), UserID: u.ID, DeviceID: stid, Name: uniqueDeviceName(d, u.ID, name),
-		Platform: info.Platform, ClientVersion: info.Version, AutoJoin: true, CreatedAt: now, LastSeen: now, Agent: scope}
+		Platform: info.Platform, ClientVersion: info.Version, AutoJoin: true, CreatedAt: now, LastSeen: now, Agent: scope, Unconfirmed: true, Confirms: info.proven}
 	d.Devices = append(d.Devices, dv)
+	if l.Grant != nil && VerifyLinkSig(s.HubID.String(), stid, l.Grant.Key, info.LinkSig) {
+		dv.Trust.Grant, dv.Trust.LinkSig, dv.Unconfirmed = l.Grant, info.LinkSig, false
+	}
+	dv.Unconfirmed = d.awaitsConfirm(dv)
 	for _, sp := range spaces {
 		scope.Spaces = append(scope.Spaces, sp.ID)
 		sp.Members = append(sp.Members, &Member{DeviceID: dv.ID, Status: MemberInvited, Mode: l.Mode, UpdatedAt: now})
@@ -349,6 +366,7 @@ func (s *Server) joinAgentLink(d *data, code string, info *DeviceInfo) (res *Log
 // agentAllowed lists what an agent device token may call.
 var agentAllowed = map[string]bool{
 	"GET /api/v1/me": true, "GET /api/v1/state": true, "POST /api/v1/heartbeat": true, "POST /api/v1/auth/logout": true,
+	"POST /api/v1/trust":         true,
 	"PATCH /api/v1/devices/{id}": true, "DELETE /api/v1/devices/{id}": true,
 	"PUT /api/v1/spaces/{id}/members/{dev}": true, "DELETE /api/v1/spaces/{id}/members/{dev}": true,
 	"POST /api/v1/spaces/{id}/lease": true, "PATCH /api/v1/spaces/{id}/lease": true, "DELETE /api/v1/spaces/{id}/lease": true,

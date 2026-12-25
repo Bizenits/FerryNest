@@ -147,6 +147,13 @@ type Agent struct {
 
 	guards *guardManager // agent guard and content digests (guard.go)
 	fleet  fleetState    // holds and lease timers (fleet.go)
+
+	// computers waiting for confirmation (trust.go)
+	waiting    []NewDevice
+	asked      map[string]bool // device IDs the user was notified about
+	publishing bool
+
+	latestVersion string // newest release (update.go)
 }
 
 func New(version, dir string, shell Shell) (*Agent, error) {
@@ -269,6 +276,7 @@ func (a *Agent) Start(ctx context.Context) error {
 	}()
 	go a.slowStatusLoop(ctx)
 	go a.digestLoop(ctx)
+	go a.updateLoop(ctx)
 	a.mu.Lock()
 	if a.cfg.LANHost {
 		if err := a.startLANHostLocked(); err != nil {
@@ -424,6 +432,7 @@ func (a *Agent) applyState(st *hub.StateView) {
 			a.peers[d.ID] = d
 		}
 	}
+	a.acceptFirstLocked(st)
 	if a.cfg.SetupPending && st.Me != nil {
 		// nothing to choose (first computer, or every space already here)
 		offered := 0
@@ -460,8 +469,9 @@ func (a *Agent) handleRevoked() {
 	log.Printf("this device was removed from the account")
 	a.revoked = true
 	a.cfg.Token = ""
-	a.cfg.Spaces = map[string]*LocalSpace{}
+	a.dropSpacesLocked()
 	a.hubState = nil
+	a.waiting = nil
 	a.peers = map[string]hub.DeviceView{}
 	a.stopHubLocked()
 	a.save()

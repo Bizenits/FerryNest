@@ -164,6 +164,9 @@ func (s *Server) hPairStart(w http.ResponseWriter, r *http.Request) (any, error)
 	if req.Device == nil || devid.Normalize(req.Device.DeviceID) == "" {
 		return nil, httpErr(400, "缺少设备信息")
 	}
+	if err := s.checkProof(req.Device); err != nil {
+		return nil, err
+	}
 	clientMsg, err := base64.StdEncoding.DecodeString(req.Msg)
 	if err != nil {
 		return nil, httpErr(400, "请求格式错误")

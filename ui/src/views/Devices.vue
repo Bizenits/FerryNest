@@ -7,11 +7,13 @@ import Icon from '../components/Icon.vue'
 import AddDevice from '../components/AddDevice.vue'
 import JoinDialog from '../components/JoinDialog.vue'
 import AgentLinkDialog from '../components/AgentLinkDialog.vue'
+import NewDeviceDialog from '../components/NewDeviceDialog.vue'
 import { t } from '../i18n'
 
 const s = computed(() => store.state!)
 const adding = ref(false)
 const agentLink = ref(false)
+const confirming = ref('')
 const editing = ref('')
 const newName = ref('')
 
@@ -46,12 +48,17 @@ async function toggle(d: Device, sp: Space) {
   if (c) await act(() => api('DELETE', `/spaces/${sp.id}/members/${d.id}`), t('已停止同步到「{name}」', { name: d.name }))
   else await act(() => api('PUT', `/spaces/${sp.id}/members/${d.id}`), t('已邀请，对方会自动开始同步'))
 }
+async function setTrust() {
+  const off = !s.value.settings.trustNew
+  if (off && !confirm(t('关闭后，任何加入账号的电脑都会立刻和你的所有电脑同步。确定关闭吗？'))) return
+  await act(() => api('PATCH', '/settings', { trustNew: off }), t('已保存'))
+}
 const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接', 'wrong-peer': '不是这台电脑', unreachable: '不可达' } as Record<string, string>)[e || ''] || '不可达')
 </script>
 
 <template>
   <div class="between head">
-    <div><h1>{{ t('我的设备') }}</h1><p class="muted sub">{{ t('登录同一账号的电脑会自动互相信任、自动同步') }}</p></div>
+    <div><h1>{{ t('我的设备') }}</h1><p class="muted sub">{{ t('新电脑加入后，在任意一台已连接的电脑上确认一次，就会自动同步') }}</p></div>
     <div class="row"><button v-if="!s.me.agent" class="btn" @click="agentLink = true"><Icon name="key" /> {{ t('智能体设备链接') }}</button>
     <button class="btn primary" @click="adding = true"><Icon name="plus" /> {{ t('添加电脑') }}</button></div>
   </div>
@@ -62,17 +69,19 @@ const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接',
         <div class="dicon" :class="{ on: d.online }"><Icon name="laptop" :size="22" /></div>
         <div class="grow">
           <div v-if="editing === d.id" class="row"><input class="input" v-model="newName" @keyup.enter="saveName(d)" autofocus /><button class="btn sm primary" @click="saveName(d)">{{ t('保存') }}</button></div>
-          <div v-else class="row"><b class="ellipsis">{{ d.name }}</b><span v-if="d.isMe" class="badge blue">{{ t('本机') }}</span><span v-if="d.agent" class="badge warn" :title="d.agent.label || ''">{{ t('智能体设备') }}</span></div>
+          <div v-else class="row"><b class="ellipsis">{{ d.name }}</b><span v-if="d.isMe" class="badge blue">{{ t('本机') }}</span><span v-if="d.agent" class="badge warn" :title="d.agent.label || ''">{{ t('智能体设备') }}</span><span v-if="d.unconfirmed" class="badge warn">{{ t('等待确认') }}</span></div>
           <div class="small muted">{{ d.platform || t('未知系统') }}<template v-if="d.version"> · v{{ d.version }}</template></div>
         </div>
       </div>
       <div class="info small">
         <div v-if="d.isMe" class="row"><span class="dot on" /> {{ t('在线') }}</div>
+        <div v-else-if="d.unconfirmed" class="row"><span class="dot" /> {{ t('确认之前不会和它同步') }}</div>
         <div v-else-if="d.connected" class="row"><span class="dot on" /> {{ t('已连接') }} · <Icon :name="icon(d.connection)" :size="14" /> {{ connLabel(d.connection) }}<template v-if="d.pathLabel"> · {{ d.pathLabel }}</template><template v-if="d.latencyMs"> · {{ ms(d.latencyMs) }}</template></div>
         <div v-else-if="d.online" class="row"><span class="dot on" /> {{ t('在线，正在建立连接…') }}</div>
         <div v-else class="row muted"><span class="dot" /> {{ t('离线 · 最后在线 {when}', { when: ago(d.lastSeen) }) }}</div>
         <div v-if="d.connected && !d.isMe" class="row muted"><Icon name="up" :size="12" /> {{ rate(d.upRate) }} <Icon name="down" :size="12" /> {{ rate(d.downRate) }}</div>
         <div class="muted">{{ t('同步 {n} 个空间', { n: d.spaces }) }}</div>
+        <div v-if="d.isMe || d.unconfirmed" class="muted">{{ t('识别码') }} <span class="mono">{{ d.fingerprint }}</span></div>
         <div v-if="d.agent" class="muted">{{ modeLabel(d.agent.mode) }} · {{ t('{time} 自动移除', { time: time(d.agent.expiresAt) }) }}</div>
         <a v-if="!d.isMe && d.paths.length" class="small" @click="openPaths = openPaths === d.id ? '' : d.id">{{ openPaths === d.id ? t('收起链路') : t('{n} 条可用链路', { n: d.paths.filter(p => p.ok).length }) }}</a>
         <div v-if="openPaths === d.id" class="paths">
@@ -86,6 +95,7 @@ const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接',
         </div>
       </div>
       <div class="actions">
+        <button v-if="d.unconfirmed" class="btn sm primary" @click="confirming = d.id">{{ t('确认…') }}</button>
         <button class="btn sm ghost" @click="rename(d)">{{ t('重命名') }}</button>
         <button class="btn sm ghost danger" @click="remove(d)">{{ d.isMe ? t('断开此电脑') : t('移除') }}</button>
       </div>
@@ -101,6 +111,14 @@ const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接',
       <button class="switch" :class="{ on: s.me.autoJoin }" @click="act(() => api('PATCH', '/devices/me', { autoJoin: !s.me.autoJoin }))" />
     </div>
     <p class="small muted">{{ t('开启后，其它电脑上新建的空间也会自动出现在这台电脑上（保存到 {path}）。关闭后需要手动选择要同步的空间。', { path: s.settings.syncRoot }) }}</p>
+  </div>
+
+  <div class="card tip">
+    <div class="row"><Icon name="vpn" /><b>{{ t('新电脑需要我确认') }}</b>
+      <span class="grow" />
+      <button class="switch" :class="{ on: !s.settings.trustNew }" @click="setTrust" />
+    </div>
+    <p class="small muted">{{ t('有电脑加入账号时，先问你是不是你的电脑，确认前不会同步任何文件。即使服务器或密码落到别人手里，别人的电脑也不会自动拿到文件。') }}</p>
   </div>
 
   <template v-if="spaces.length && s.devices.length > 1">
@@ -123,6 +141,7 @@ const pathErr = (e?: string) => t(({ timeout: '超时', refused: '拒绝连接',
 
   <AddDevice v-if="adding" @close="adding = false" />
   <AgentLinkDialog v-if="agentLink" @close="agentLink = false" />
+  <NewDeviceDialog v-if="confirming" :devices="s.newDevices" :pick="confirming" @close="confirming = ''" />
   <JoinDialog v-if="joinSpace" :space="joinSpace" @close="joinSpace = null" />
 </template>
 

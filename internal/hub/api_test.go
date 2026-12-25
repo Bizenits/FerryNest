@@ -67,11 +67,11 @@ func fakeID(b byte) string {
 func TestFullFlow(t *testing.T) {
 	s, ts := testServer(t)
 	var lr LoginResponse
-	if c := call(t, ts, "POST", "/setup", "", map[string]any{"username": "ceo", "password": "secret1",
+	if c := call(t, ts, "POST", "/setup", "", map[string]any{"username": "ceo", "password": "secret1234",
 		"device": DeviceInfo{DeviceID: fakeID(1), Name: "Mac"}}, &lr); c != 200 || !lr.User.IsAdmin {
 		t.Fatalf("setup: %d %+v", c, lr)
 	}
-	if c := call(t, ts, "POST", "/setup", "", map[string]any{"username": "other", "password": "secret1"}, nil); c != 409 {
+	if c := call(t, ts, "POST", "/setup", "", map[string]any{"username": "other", "password": "secret1234"}, nil); c != 409 {
 		t.Fatalf("second setup must fail, got %d", c)
 	}
 	// create a space from device A
@@ -121,12 +121,12 @@ func TestFullFlow(t *testing.T) {
 		t.Fatal("revoked device still registered")
 	}
 	// invite-only registration
-	if c := call(t, ts, "POST", "/auth/register", "", map[string]any{"username": "kid", "password": "secret1"}, nil); c != 403 {
+	if c := call(t, ts, "POST", "/auth/register", "", map[string]any{"username": "kid", "password": "secret1234"}, nil); c != 403 {
 		t.Fatalf("register without invite should be 403, got %d", c)
 	}
 	var inv map[string]any
 	call(t, ts, "POST", "/admin/invites", lr.Token, map[string]any{}, &inv)
-	if c := call(t, ts, "POST", "/auth/register", "", map[string]any{"username": "kid", "password": "secret1", "invite": inv["code"]}, nil); c != 200 {
+	if c := call(t, ts, "POST", "/auth/register", "", map[string]any{"username": "kid", "password": "secret1234", "invite": inv["code"]}, nil); c != 200 {
 		t.Fatalf("register with invite: %d", c)
 	}
 }
@@ -134,7 +134,7 @@ func TestFullFlow(t *testing.T) {
 func TestLongPollWakes(t *testing.T) {
 	_, ts := testServer(t)
 	var lr LoginResponse
-	call(t, ts, "POST", "/setup", "", map[string]any{"username": "ceo", "password": "secret1", "device": DeviceInfo{DeviceID: fakeID(1)}}, &lr)
+	call(t, ts, "POST", "/setup", "", map[string]any{"username": "ceo", "password": "secret1234", "device": DeviceInfo{DeviceID: fakeID(1)}}, &lr)
 	var st StateView
 	call(t, ts, "GET", "/state", lr.Token, nil, &st)
 	done := make(chan uint64)

@@ -104,6 +104,7 @@ const mac = computed(() => s.value.app.mac)
       <span class="badge" :class="s.hubOnline ? 'ok' : 'warn'">{{ s.hubOnline ? t('已连接') : t('连接中断') }}</span>
       <button v-if="s.account.isAdmin" class="btn" @click="go('admin')"><Icon name="server" /> {{ t('服务器管理') }}</button>
       <button v-else-if="!s.lan.host" class="btn" @click="act(() => api('POST', '/open', { url: s.account.hubUrl }))"><Icon name="open" /> {{ t('服务器网页') }}</button></div>
+    <div v-if="s.settings.insecure" class="line"><Icon name="alert" /><div class="grow small">{{ t('到服务器的连接没有加密（HTTP），在公网上登录信息可能被别人看到。请给服务器配置域名和 HTTPS，再断开并用新地址重新连接。') }}</div></div>
     <HubTrouble v-if="!s.hubOnline && !s.lan.host" />
     <div class="line"><div class="grow"><b>{{ t('断开这台电脑') }}</b><div class="small muted">{{ t('从账号中移除并停止同步，本地文件保留') }}</div></div>
       <button class="btn danger" @click="logout">{{ t('断开') }}</button></div>
@@ -112,7 +113,10 @@ const mac = computed(() => s.value.app.mac)
   <div class="card sec">
     <h2>{{ t('关于') }}</h2>
     <div class="line"><div class="grow">{{ t('FerryNest {v} · 同步引擎 Syncthing {e} · {p}', { v: s.app.version, e: s.app.engineVersion, p: s.app.platform }) }}</div>
+      <button v-if="s.app.latest" class="btn primary" @click="act(() => api('POST', '/open', { url: s.app.latestUrl }))">{{ t('更新到 {v}', { v: s.app.latest }) }}</button>
       <button class="btn ghost" @click="showAdvanced">{{ t('高级信息') }}</button></div>
+    <div class="line"><div class="grow"><b>{{ t('有新版本时提醒我') }}</b><div class="small muted">{{ t('每天向 GitHub 查询一次最新版本号，不发送任何关于你或文件的信息；不会自动下载或安装') }}</div></div>
+      <button class="switch" :class="{ on: s.settings.updateCheck }" @click="set({ updateCheck: !s.settings.updateCheck })" /></div>
     <div v-if="adv" class="adv">
       <div class="small">{{ t('设备 ID：') }}<span class="mono selectable">{{ adv.deviceId }}</span> <a @click="copyText(adv.deviceId)">{{ t('复制') }}</a></div>
       <div class="small">{{ t('配置目录：{dir} · 监听端口 {port}', { dir: adv.configDir, port: adv.listenPort }) }}</div>

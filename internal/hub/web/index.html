@@ -58,7 +58,7 @@ const L = {
   '复制':'Copy','已安装？直接在 FerryNest 中打开':'Installed? Open it in FerryNest','完成':'Done','这台电脑会自动加入你的账号，并开始同步你的所有空间。':'This computer joins your account and starts syncing all your spaces.',
   '链接已失效':'This link has expired','把这台电脑加入 {user} 的同步':'Add this computer to {user}\'s sync','3 步完成，无需输入服务器地址或密码。':'3 steps. No server address or password needed.',
   '邀请已失效':'This invitation has expired','加入 {hub}':'Join {hub}','{who} 邀请你使用私有同步服务。创建账号后即可连接你的电脑。':'{who} invited you to a private sync service. Create an account, then connect your computers.',
-  '用户名':'Username','密码（至少 6 位）':'Password (at least 6 characters)','创建账号':'Create account','欢迎使用 FerryNest Hub':'Welcome to FerryNest Hub',
+  '用户名':'Username','密码（至少 10 位）':'Password (at least 10 characters)','初始化码（在服务器的启动日志里，或数据文件夹的 setup-code 文件中）':'Setup code (in the server’s startup log, or in the file setup-code of its data folder)','这个页面没有加密（HTTP）。在公网上，密码和登录状态可能被别人看到，请先给服务器配置域名和 HTTPS。':'This page is not encrypted (HTTP). On the internet, others could read your password and session. Give the server a domain name and HTTPS first.','等待在你的另一台电脑上确认':'waiting to be confirmed on another of your computers','创建账号':'Create account','欢迎使用 FerryNest Hub':'Welcome to FerryNest Hub',
   '这是一台全新的私有同步服务器。创建管理员账号即可开始，之后所有设置都可以在网页里完成。':'This is a brand-new private sync server. Create the admin account to begin; everything else can be done on this page.',
   '管理员用户名':'Admin username','完成初始化':'Finish setup','登录':'Sign in','登录你的私有同步服务器。':'Sign in to your private sync server.','密码':'Password',
   '还没有账号？':'No account yet? ','注册':'Sign up','创建一个新账号。':'Create a new account.','添加电脑':'Add computer','我的设备':'My computers','同步空间':'Spaces','服务器管理':'Server admin',
@@ -85,7 +85,7 @@ const L = {
   '复制':'複製','已安装？直接在 FerryNest 中打开':'已安裝？直接在 FerryNest 中開啟','完成':'完成','这台电脑会自动加入你的账号，并开始同步你的所有空间。':'這台電腦會自動加入你的帳號，並開始同步你的所有空間。',
   '链接已失效':'連結已失效','把这台电脑加入 {user} 的同步':'把這台電腦加入 {user} 的同步','3 步完成，无需输入服务器地址或密码。':'3 步完成，無需輸入伺服器位址或密碼。',
   '邀请已失效':'邀請已失效','加入 {hub}':'加入 {hub}','{who} 邀请你使用私有同步服务。创建账号后即可连接你的电脑。':'{who} 邀請你使用私有同步服務。建立帳號後即可連線你的電腦。',
-  '用户名':'使用者名稱','密码（至少 6 位）':'密碼（至少 6 個字元）','创建账号':'建立帳號','欢迎使用 FerryNest Hub':'歡迎使用 FerryNest Hub',
+  '用户名':'使用者名稱','密码（至少 10 位）':'密碼（至少 10 個字元）','初始化码（在服务器的启动日志里，或数据文件夹的 setup-code 文件中）':'初始化碼（在伺服器的啟動記錄裡，或資料資料夾的 setup-code 檔案中）','这个页面没有加密（HTTP）。在公网上，密码和登录状态可能被别人看到，请先给服务器配置域名和 HTTPS。':'這個頁面沒有加密（HTTP）。在公用網路上，密碼和登入狀態可能被別人看到，請先替伺服器設定網域和 HTTPS。','等待在你的另一台电脑上确认':'等待在你的另一台電腦上確認','创建账号':'建立帳號','欢迎使用 FerryNest Hub':'歡迎使用 FerryNest Hub',
   '这是一台全新的私有同步服务器。创建管理员账号即可开始，之后所有设置都可以在网页里完成。':'這是一台全新的私有同步伺服器。建立管理員帳號即可開始，之後所有設定都可以在網頁裡完成。',
   '管理员用户名':'管理員使用者名稱','完成初始化':'完成初始化','登录':'登入','登录你的私有同步服务器。':'登入你的私有同步伺服器。','密码':'密碼',
   '还没有账号？':'還沒有帳號？','注册':'註冊','创建一个新账号。':'建立一個新帳號。','添加电脑':'新增電腦','我的设备':'我的裝置','同步空间':'同步空間','服务器管理':'伺服器管理',
@@ -131,7 +131,9 @@ const osLabel={mac:'macOS',windows:'Windows',linux:'Linux'};
 function fmtBytes(n){if(!n)return'0 B';const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return n.toFixed(i?1:0)+' '+u[i]}
 function ago(ts){const s=(Date.now()-new Date(ts))/1000;if(s<90)return t('刚刚');if(s<3600)return t('{n} 分钟前',{n:Math.floor(s/60)});if(s<86400)return t('{n} 小时前',{n:Math.floor(s/3600)});return t('{n} 天前',{n:Math.floor(s/86400)})}
 const langSel = () => `<select class="lang" title="${t('语言')}" onchange="setLang(this.value)">${[['zh-CN','简体中文'],['zh-TW','繁體中文'],['en','English']].map(([c,n])=>`<option value="${c}" ${c===lang?'selected':''}>${n}</option>`).join('')}</select>`;
-const header = () => `<div class="top"><div class="brand"><div class="logo">⇅</div>${esc(info.name||'FerryNest')}</div><div class="row"><a class="small muted" href="https://github.com/Bizenits/FerryNest" target="_blank" rel="noopener">${t('源代码')}</a>${langSel()}${me?`<span class="muted">${esc(me.user.username)}</span><button class="btn sm" onclick="logout()">${t('退出')}</button>`:''}</div></div>`;
+const header = () => `<div class="top"><div class="brand"><div class="logo">⇅</div>${esc(info.name||'FerryNest')}</div><div class="row"><a class="small muted" href="https://github.com/Bizenits/FerryNest" target="_blank" rel="noopener">${t('源代码')}</a>${langSel()}${me?`<span class="muted">${esc(me.user.username)}</span><button class="btn sm" onclick="logout()">${t('退出')}</button>`:''}</div></div>` + (plainPublic() ? `<div class="card" style="border-color:#e0a030">⚠️ ${t('这个页面没有加密（HTTP）。在公网上，密码和登录状态可能被别人看到，请先给服务器配置域名和 HTTPS。')}</div>` : '');
+// plain HTTP on an address other people can listen to
+function plainPublic(){const h=location.hostname;return location.protocol==='http:'&&!(/^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|\[(::1|f[cde]))/i.test(h)||!h.includes('.')&&!h.includes(':')||/\.(local|lan|home|internal|arpa|localhost|ts\.net)$/i.test(h))}
 
 function form(title, sub, fields, btn, onsubmit, extra='') {
   app.innerHTML = header() + `<div class="card center"><h1>${title}</h1><p class="muted">${sub}</p><form id="f">${fields.map(f=>`<label>${f[1]}</label><input name="${f[0]}" type="${f[2]||'text'}" ${f[3]||''} required>`).join('')}<button class="btn primary block big">${btn}</button><div class="err" id="err"></div></form>${extra}</div>`;
@@ -152,7 +154,8 @@ async function downloadsBlock(link) {
 }
 
 async function pageJoin(code) {
-  const link = location.origin + '/j/' + code;
+  const pin = location.search.match(/[?&]id=([A-Z0-9-]{52,63})/), key = location.hash.match(/^#k=[\w-]{43}$/);
+  const link = location.origin + '/j/' + code + (pin ? '?id=' + pin[1] : '') + (key ? key[0] : '');
   let li; try { li = await api('GET', '/links/' + code); } catch (e) {
     app.innerHTML = header() + `<div class="card center"><h1>${t('链接已失效')}</h1><p class="muted">${esc(e.message)}</p></div>`; return; }
   if (li.agent) {
@@ -166,14 +169,15 @@ async function pageInvite(code) {
   let iv; try { iv = await api('GET', '/invites/' + code); } catch (e) {
     app.innerHTML = header() + `<div class="card center"><h1>${t('邀请已失效')}</h1><p class="muted">${esc(e.message)}</p></div>`; return; }
   form(t('加入 {hub}',{hub:esc(iv.hubName)}), t('{who} 邀请你使用私有同步服务。创建账号后即可连接你的电脑。',{who:esc(iv.invitedBy)}),
-    [['username',t('用户名'),'text','autocomplete="username"'],['password',t('密码（至少 6 位）'),'password','autocomplete="new-password"']], t('创建账号'),
+    [['username',t('用户名'),'text','autocomplete="username"'],['password',t('密码（至少 10 位）'),'password','autocomplete="new-password"']], t('创建账号'),
     async v => { await api('POST','/auth/register',{...v, invite: code}); history.replaceState(null,'','/'); await boot(); });
 }
 
 async function pageSetup() {
+  const given = (location.hash.match(/^#setup=([\w-]+)$/) || [])[1] || '';
   form(t('欢迎使用 FerryNest Hub'), t('这是一台全新的私有同步服务器。创建管理员账号即可开始，之后所有设置都可以在网页里完成。'),
-    [['username',t('管理员用户名'),'text','autocomplete="username"'],['password',t('密码（至少 6 位）'),'password','autocomplete="new-password"']], t('完成初始化'),
-    async v => { await api('POST','/setup',v); await boot(); });
+    [...(info.setupCode ? [['code',t('初始化码（在服务器的启动日志里，或数据文件夹的 setup-code 文件中）'),'text',`autocomplete="off" value="${esc(given)}"`]] : []),['username',t('管理员用户名'),'text','autocomplete="username"'],['password',t('密码（至少 10 位）'),'password','autocomplete="new-password"']], t('完成初始化'),
+    async v => { await api('POST','/setup',v); history.replaceState(null,'',location.pathname); await boot(); });
 }
 
 async function pageLogin() {
@@ -182,7 +186,7 @@ async function pageLogin() {
     info.registration==='open' ? `<p class="small muted" style="margin-top:14px">${t('还没有账号？')}<a href="#" onclick="pageRegister();return false">${t('注册')}</a></p>` : '');
   await ssoDecorate();
 }
-function pageRegister(){form(t('注册'),t('创建一个新账号。'),[['username',t('用户名')],['password',t('密码（至少 6 位）'),'password']],t('注册'),async v=>{await api('POST','/auth/register',v);await boot()})}
+function pageRegister(){form(t('注册'),t('创建一个新账号。'),[['username',t('用户名')],['password',t('密码（至少 10 位）'),'password']],t('注册'),async v=>{await api('POST','/auth/register',v);await boot()})}
 
 let tab = 'home';
 async function pageDash() {
@@ -195,7 +199,7 @@ async function pageDash() {
     const l = await api('POST', '/links');
     body = `<div class="card"><h2>${t('在新电脑上使用')}</h2><p class="muted">${t('把下面的链接发到新电脑上打开即可（7 天内有效）。')}${st.devices.length?'':t('你还没有连接任何电脑，先在这台电脑上试试吧。')}</p>${await downloadsBlock(l.url)}</div>`;
   } else if (tab === 'devices') {
-    body = `<div class="card"><h2>${t('我的设备')} · ${st.devices.length}</h2><div class="list">${st.devices.map(d=>`<div><div><span class="dot ${d.online?'on':''}"></span><b>${esc(d.name)}</b>${pendingBadge(d)} <span class="muted small">${esc(d.platform||'')} · ${d.online?t('在线'):t('最后在线 {when}',{when:ago(d.lastSeen)})}</span>${d.agent?`<div class="small muted">${t('智能体设备')} · ${d.agent.mode==='sendreceive'?t('双向'):t('仅下载')} · ${t('{when} 自动移除',{when:new Date(d.agent.expiresAt).toLocaleString()})}${d.agent.label?' · '+esc(d.agent.label):''}</div>`:''}</div><button class="btn sm danger" onclick="removeDevice(${jsq(d.id)},${jsq(d.name)})">${t('移除')}</button></div>`).join('')||`<div class="muted">${t('暂无设备')}</div>`}</div><p class="small muted">${t('移除后，该设备会立即与其它设备断开，不再收到任何更新（本地已有文件不会被删除）。')}</p></div>` + agentLinkCard(st);
+    body = `<div class="card"><h2>${t('我的设备')} · ${st.devices.length}</h2><div class="list">${st.devices.map(d=>`<div><div><span class="dot ${d.online?'on':''}"></span><b>${esc(d.name)}</b>${pendingBadge(d)}${d.unconfirmed?` <span class="small muted">${t('等待在你的另一台电脑上确认')}</span>`:''} <span class="muted small">${esc(d.platform||'')} · ${d.online?t('在线'):t('最后在线 {when}',{when:ago(d.lastSeen)})}</span>${d.agent?`<div class="small muted">${t('智能体设备')} · ${d.agent.mode==='sendreceive'?t('双向'):t('仅下载')} · ${t('{when} 自动移除',{when:new Date(d.agent.expiresAt).toLocaleString()})}${d.agent.label?' · '+esc(d.agent.label):''}</div>`:''}</div><button class="btn sm danger" onclick="removeDevice(${jsq(d.id)},${jsq(d.name)})">${t('移除')}</button></div>`).join('')||`<div class="muted">${t('暂无设备')}</div>`}</div><p class="small muted">${t('移除后，该设备会立即与其它设备断开，不再收到任何更新（本地已有文件不会被删除）。')}</p></div>` + agentLinkCard(st);
   } else if (tab === 'spaces') {
     const dn = Object.fromEntries(st.devices.map(d=>[d.id,d.name]));
     body = `<div class="card"><h2>${t('同步空间')} · ${st.spaces.length}</h2><div class="list">${st.spaces.map(s=>`<div><div><b>${esc(s.name)}</b><div class="small muted">${s.members.map(m=>esc(dn[m.deviceId]||'?')+(m.status==='joined'?'':t('（待加入）'))).join(', ')||t('暂无设备')}</div></div><span class="small muted">${t('历史版本 {n} 天',{n:s.versioningDays})}</span>${s.lease&&new Date(s.lease.expiresAt)>new Date()?`<span class="small">${t('写入租约：{who}，到 {when}',{who:esc((s.lease.holder?s.lease.holder+' @ ':'')+s.lease.deviceName),when:new Date(s.lease.expiresAt).toLocaleTimeString()})} <button class="btn sm danger" onclick="breakLease(${jsq(s.id)})">${t('解除')}</button></span>`:''}</div>`).join('')||`<div class="muted">${t('还没有同步空间。在任意一台电脑的 FerryNest 中拖入文件夹即可创建。')}</div>`}</div></div>`;

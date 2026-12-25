@@ -5,7 +5,7 @@ import { store, refresh } from '../store'
 import { t, languages } from '../i18n'
 import Icon from '../components/Icon.vue'
 
-interface ConnectResult { done: boolean; step?: string; hubUrl: string; hubPin?: string; hubName: string; lan?: boolean; invite?: string; registration?: string }
+interface ConnectResult { done: boolean; step?: string; hubUrl: string; hubPin?: string; hubName: string; lan?: boolean; invite?: string; registration?: string; setupCode?: boolean; insecure?: boolean }
 interface LanHost { hubId: string; name: string; owner: string; device: string; url: string; ip: string; self: boolean }
 
 const link = ref('')
@@ -16,6 +16,7 @@ const step = ref<ConnectResult | null>(null)
 const username = ref('')
 const password = ref('')
 const code = ref('')
+const setupCode = ref('')
 const hosts = ref<LanHost[]>([])
 const searching = ref(true)
 const confirmHost = ref(false)
@@ -77,7 +78,7 @@ function pair() {
 function account() {
   if (!step.value) return
   return run(async () => {
-    await api('POST', '/connect/account', { step: step.value!.step, hubUrl: step.value!.hubUrl, hubPin: step.value!.hubPin || '', username: username.value, password: password.value, invite: step.value!.invite || '' })
+    await api('POST', '/connect/account', { step: step.value!.step, hubUrl: step.value!.hubUrl, hubPin: step.value!.hubPin || '', username: username.value, password: password.value, invite: step.value!.invite || '', code: setupCode.value })
     await refresh()
   })
 }
@@ -165,9 +166,12 @@ const short = (id?: string) => (id || '').slice(0, 7)
       <template v-else>
         <h1>{{ titles[step.step || 'login'][0] }}</h1>
         <p class="muted lead">{{ titles[step.step || 'login'][1] }}<br /><span class="small">{{ t('服务器：{name} · {url}', { name: step.hubName, url: step.hubUrl }) }}</span></p>
+        <div v-if="step.insecure" class="revoked">{{ t('这个服务器用的是没有加密的 HTTP，在公网上密码可能被别人看到。建议先给服务器配置域名和 HTTPS，再连接。') }}</div>
         <form @submit.prevent="account">
+          <div v-if="step.step === 'setup' && step.setupCode" class="field"><label>{{ t('初始化码') }}</label><input class="input mono" v-model="setupCode" autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX" />
+            <div class="small muted">{{ t('显示在服务器的启动日志里，也保存在数据文件夹的 setup-code 文件中。') }}</div></div>
           <div class="field"><label>{{ t('用户名') }}</label><input class="input" v-model="username" autocomplete="username" autofocus /></div>
-          <div class="field"><label>{{ step.step === 'login' ? t('密码') : t('密码（至少 6 位）') }}</label><input class="input" type="password" v-model="password" :autocomplete="step.step === 'login' ? 'current-password' : 'new-password'" /></div>
+          <div class="field"><label>{{ step.step === 'login' ? t('密码') : t('密码（至少 10 位）') }}</label><input class="input" type="password" v-model="password" :autocomplete="step.step === 'login' ? 'current-password' : 'new-password'" /></div>
           <button class="btn primary lg block" :disabled="busy">{{ busy ? t('请稍候…') : titles[step.step || 'login'][2] }}</button>
         </form>
         <div v-if="err" class="err">{{ err }}</div>

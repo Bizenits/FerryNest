@@ -10,6 +10,7 @@ export const store = reactive({
   toastKind: 'info' as 'info' | 'error',
   dropPaths: [] as string[],
   loadError: '',
+  confirming: false, // "Add computer" already asks about the new computer
 })
 
 let toastTimer: number | undefined

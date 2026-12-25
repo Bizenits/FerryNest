@@ -17,6 +17,7 @@ import CreateSpace from './components/CreateSpace.vue'
 import ApprovalDialog from './components/ApprovalDialog.vue'
 import SetupDialog from './components/SetupDialog.vue'
 import BrakeDialog from './components/BrakeDialog.vue'
+import NewDeviceDialog from './components/NewDeviceDialog.vue'
 
 const s = computed(() => store.state)
 // agent requests time out, so they come first; held deletions wait (BrakeDialog)
@@ -119,6 +120,7 @@ function onDragOver(e: DragEvent) {
       <div v-else-if="s.app.mac?.applicable && !s.app.mac.signatureOk" class="banner warn"><Icon name="alert" /> <span class="grow">{{ t('macOS 可能会阻止 FerryNest 的组件运行（应用是下载或拷贝来的）。') }}</span>
         <button class="btn sm" @click="act(() => api('POST', '/mac/repair'), t('修复完成，同步引擎已重新启动'))">{{ t('一键修复') }}</button></div>
       <div v-else-if="s.configError" class="banner warn"><Icon name="alert" /> {{ s.configError }}</div>
+      <div v-if="s.me.unconfirmed" class="banner warn"><Icon name="laptop" /> <span class="grow">{{ t('在你另一台已连接的电脑上打开 FerryNest，点“是我的电脑”，就会开始同步。这台电脑的识别码：') }}<b class="mono">{{ s.me.fingerprint }}</b></span></div>
       <Spaces v-if="store.route.name === 'spaces'" @create="openCreate" />
       <SpaceDetail v-else-if="store.route.name === 'space'" :id="store.route.id" />
       <Devices v-else-if="store.route.name === 'devices'" />
@@ -137,6 +139,7 @@ function onDragOver(e: DragEvent) {
   <CreateSpace v-if="createPath !== null && s?.connected" :initial-path="createPath" @close="createPath = null" />
   <ApprovalDialog v-if="ask" :approval="ask" />
   <BrakeDialog v-else-if="brakes.length" :approvals="brakes" />
+  <NewDeviceDialog v-else-if="s?.connected && s.newDevices?.length && !store.confirming" :devices="s.newDevices" />
   <SetupDialog v-else-if="s?.connected && s.setupPending" />
 
   <transition name="fade">

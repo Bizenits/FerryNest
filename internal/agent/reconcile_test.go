@@ -50,3 +50,35 @@ func TestIsUnder(t *testing.T) {
 		t.Fatal("isUnder")
 	}
 }
+
+// A computer that was removed and joins again continues in its old folder.
+func TestRejoinTakesOldFolder(t *testing.T) {
+	p := newPC(t, "A")
+	p.cfg.SyncRoot = t.TempDir()
+	old := filepath.Join(t.TempDir(), "work", "demo")
+	if err := os.MkdirAll(old, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "a.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p.cfg.Spaces["os-1"] = &LocalSpace{Path: old}
+	p.handleRevoked()
+	if got := p.defaultPath("os-1", "demo"); got != old {
+		t.Fatalf("got %s", got)
+	}
+	if got := p.defaultPath("os-2", "demo"); got != filepath.Join(p.cfg.SyncRoot, "demo") {
+		t.Fatalf("another space: %s", got)
+	}
+	p.cfg.Spaces["os-3"] = &LocalSpace{Path: old} // used by something else now
+	if got := p.defaultPath("os-1", "demo"); got == old {
+		t.Fatal("folder of another space suggested")
+	}
+	delete(p.cfg.Spaces, "os-3")
+	if err := os.RemoveAll(old); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.defaultPath("os-1", "demo"); got == old {
+		t.Fatal("missing folder suggested")
+	}
+}

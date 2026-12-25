@@ -9,7 +9,7 @@ import (
 func TestHeartbeatKeepsAndRelaysDigests(t *testing.T) {
 	_, ts := testServer(t)
 	var a LoginResponse
-	call(t, ts, "POST", "/setup", "", map[string]any{"username": "ceo", "password": "secret1",
+	call(t, ts, "POST", "/setup", "", map[string]any{"username": "ceo", "password": "secret1234",
 		"device": DeviceInfo{DeviceID: fakeID(1), Name: "A"}}, &a)
 	var link map[string]any
 	call(t, ts, "POST", "/links", a.Token, map[string]any{}, &link)

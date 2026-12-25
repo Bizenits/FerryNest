@@ -265,5 +265,5 @@ func (a *Agent) AgentJoinFor(ctx context.Context, link string, g AgentGrant) (*A
 	}
 	a.SkipSetup() // the user approved: sync everything to the default folder like before
 	return &AgentJoinResult{Connected: true, HubName: info.Name, Account: li.Username, AgentAccess: a.agentLevel(g),
-		Message: "Connected. Existing spaces of this account will appear and start syncing automatically."}, nil
+		Message: "Connected. Existing spaces of this account appear here. If the account already has other computers, nothing syncs until the user confirms this one on one of them (FerryNest shows a dialog there); tell the user."}, nil
 }

@@ -8,10 +8,11 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/Bizenits/FerryNest/internal/ratelimit"
 )
 
 // UIPasswordFile is the bcrypt hash of the web UI password, in the config
@@ -35,54 +36,11 @@ func SetUIPassword(path, password string) error {
 	return os.Rename(tmp, path)
 }
 
-// loginLimiter slows down password guessing: a few tries per address, then
-// a pause that doubles with every further failure; plus a global cap.
-type loginLimiter struct {
-	mu     sync.Mutex
-	fails  map[string]int
-	until  map[string]time.Time
-	recent []time.Time
-}
-
-func (l *loginLimiter) allow(ip string, now time.Time) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if now.Before(l.until[ip]) {
-		return false
-	}
-	keep := l.recent[:0]
-	for _, t := range l.recent {
-		if now.Sub(t) < time.Minute {
-			keep = append(keep, t)
-		}
-	}
-	l.recent = keep
-	return len(l.recent) < 30
-}
-
-func (l *loginLimiter) failed(ip string, now time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.recent = append(l.recent, now)
-	l.fails[ip]++
-	if n := l.fails[ip]; n >= 5 {
-		d := time.Duration(1<<min(n-5, 10)) * 30 * time.Second
-		l.until[ip] = now.Add(d)
-	}
-}
-
-func (l *loginLimiter) ok(ip string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	delete(l.fails, ip)
-	delete(l.until, ip)
-}
-
 // ProtectLAN guards a web UI that other computers open (e.g. on a NAS):
 // the password from passwordFile logs in and sets the session cookie; the
 // start-up link with ?token= keeps working.
 func ProtectLAN(h http.Handler, token, passwordFile string) http.Handler {
-	lim := &loginLimiter{fails: map[string]int{}, until: map[string]time.Time{}}
+	lim := &ratelimit.Limiter{PerMinute: 30}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		setCookie := func() {
 			http.SetCookie(w, &http.Cookie{Name: "ferrynest", Value: token, Path: "/", HttpOnly: true,
@@ -101,18 +59,18 @@ func ProtectLAN(h http.Handler, token, passwordFile string) http.Handler {
 		msg := ""
 		if r.Method == http.MethodPost && r.URL.Path == "/login" {
 			now := time.Now()
-			if !lim.allow(ip, now) {
+			if ok, _ := lim.Allow(ip, now); !ok {
 				msg = "尝试次数太多，请稍后再试 · Too many attempts, try again later"
 			} else {
 				hash, err := os.ReadFile(passwordFile)
 				pw := r.FormValue("password")
 				if err == nil && bcrypt.CompareHashAndPassword([]byte(strings.TrimSpace(string(hash))), []byte(pw)) == nil {
-					lim.ok(ip)
+					lim.OK(ip)
 					setCookie()
 					http.Redirect(w, r, "/", http.StatusFound)
 					return
 				}
-				lim.failed(ip, now)
+				lim.Failed(ip, now)
 				msg = "密码不对 · Wrong password"
 			}
 		}

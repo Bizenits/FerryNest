@@ -178,13 +178,23 @@ func (a *Agent) reconcile(ctx context.Context) error {
 	}
 
 	// 2. desired state
+	devs, err := st.Devices(ctx)
+	if err != nil {
+		return err
+	}
+	known := map[string]bool{}
+	for _, d := range devs {
+		known[fmt.Sprint(d["deviceID"])] = true
+	}
 	desiredDevices := map[string]string{}
 	desiredFolders := map[string]folderSpec{}
 	if loggedIn && state != nil && state.Me != nil {
+		// only computers the user confirmed (trust.go)
+		trusted := a.updateTrust(state, myID, known)
 		rowToST := map[string]string{}
 		for _, d := range state.Devices {
-			rowToST[d.ID] = d.DeviceID
-			if d.DeviceID != myID {
+			if trusted[d.DeviceID] != nil {
+				rowToST[d.ID] = d.DeviceID
 				desiredDevices[d.DeviceID] = d.Name
 			}
 		}
@@ -199,6 +209,7 @@ func (a *Agent) reconcile(ctx context.Context) error {
 			if me == nil {
 				if mapped { // left on another device or uninvited
 					a.mu.Lock()
+					a.rememberPathLocked(sp.FolderID)
 					delete(a.cfg.Spaces, sp.FolderID)
 					a.save()
 					a.mu.Unlock()
@@ -221,7 +232,8 @@ func (a *Agent) reconcile(ctx context.Context) error {
 			}
 			devs := []string{myID}
 			for _, m := range sp.Members {
-				if m.DeviceID != state.Me.ID && m.Status == hub.MemberJoined && rowToST[m.DeviceID] != "" {
+				if m.DeviceID != state.Me.ID && m.Status == hub.MemberJoined && rowToST[m.DeviceID] != "" &&
+					trusted[rowToST[m.DeviceID]].allows(sp.FolderID) {
 					devs = append(devs, rowToST[m.DeviceID])
 				}
 			}
@@ -250,10 +262,6 @@ func (a *Agent) reconcile(ctx context.Context) error {
 	a.applyGuards(desiredFolders)
 
 	// 3. devices
-	devs, err := st.Devices(ctx)
-	if err != nil {
-		return err
-	}
 	have := map[string]stclient.Obj{}
 	for _, d := range devs {
 		id := fmt.Sprint(d["deviceID"])
@@ -470,7 +478,6 @@ func (a *Agent) startAutoJoin(sp *hub.Space, mode string) {
 		return
 	}
 	a.joining[sp.FolderID] = true
-	root := a.cfg.SyncRoot
 	a.mu.Unlock()
 	go func() {
 		defer func() {
@@ -478,7 +485,7 @@ func (a *Agent) startAutoJoin(sp *hub.Space, mode string) {
 			delete(a.joining, sp.FolderID)
 			a.mu.Unlock()
 		}()
-		path := chooseDefaultPath(root, sp.Name)
+		path := a.defaultPath(sp.FolderID, sp.Name)
 		if err := a.joinWithPath(a.rootCtx, sp.ID, sp.FolderID, path, mode); err != nil {
 			log.Printf("auto-join space %q: %v", sp.Name, err)
 			return

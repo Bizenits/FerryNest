@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { api } from '../api'
-import { store, copyText, refresh } from '../store'
+import { store, copyText, refresh, act } from '../store'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
 import { t } from '../i18n'
@@ -41,7 +41,13 @@ onMounted(() => {
   poll = window.setInterval(check, 2000)
   tick = window.setInterval(() => (now.value = Date.now()), 1000)
 })
-onUnmounted(() => { clearInterval(poll); clearInterval(tick) })
+onUnmounted(() => { store.confirming = false; clearInterval(poll); clearInterval(tick) })
+const waiting = computed(() => s.value.newDevices?.find(x => x.name === joined.value))
+watch(waiting, w => (store.confirming = !!w), { immediate: true })
+async function allow() {
+  const w = waiting.value
+  if (w) await act(() => api('POST', '/new-devices/' + w.id + '/confirm'), t('已允许「{name}」，开始同步', { name: w.name }))
+}
 const left = computed(() => Math.max(0, Math.round((expires.value - now.value) / 1000)))
 const pretty = computed(() => code.value.replace(/(\d{3})(\d{3})/, '$1 $2'))
 async function undo() {
@@ -54,8 +60,16 @@ async function undo() {
     <div v-if="err" class="msg">{{ err }}</div>
     <template v-if="joined">
       <div class="done"><Icon name="check" :size="34" /><h2>{{ t('「{name}」已加入', { name: joined }) }}</h2>
-        <p class="muted">{{ t('它会显示要同步哪些空间、保存到哪里，确认后开始同步。') }}</p>
-        <p class="small muted">{{ t('不是你的电脑？') }}<a @click="undo">{{ t('立即移除') }}</a></p></div>
+        <template v-if="waiting">
+          <p class="muted">{{ t('最后一步：确认这是你的电脑。那台电脑上会显示同样的识别码。') }}</p>
+          <p class="fp mono">{{ waiting.fingerprint }}</p>
+          <p v-if="waiting.unknown" class="msg">{{ t('注意：这台电脑加入时，服务器还让它信任了 {n} 台这里不认识的电脑。这可能说明服务器被别人控制了，建议先移除它并检查服务器。', { n: waiting.unknown }) }}</p>
+          <div class="acts"><button class="btn danger" @click="undo">{{ t('不是，移除它') }}</button><button class="btn primary" @click="allow">{{ waiting.unknown ? t('仍然允许') : t('是我的电脑') }}</button></div>
+        </template>
+        <template v-else>
+          <p class="muted">{{ t('它会显示要同步哪些空间、保存到哪里，确认后开始同步。') }}</p>
+          <p class="small muted">{{ t('不是你的电脑？') }}<a @click="undo">{{ t('立即移除') }}</a></p>
+        </template></div>
     </template>
     <template v-else>
       <ol class="steps">
@@ -91,5 +105,7 @@ async function undo() {
 .link { display: flex; align-items: center; gap: 10px; background: var(--hover); border-radius: 10px; padding: 10px 12px; word-break: break-all; }
 .done { text-align: center; color: var(--ok); padding: 10px 0; }
 .done h2 { color: var(--text); margin: 10px 0 6px; }
+.fp { font-size: 22px; font-weight: 700; color: var(--text); margin: 6px 0 14px; }
+.acts { display: flex; gap: 10px; justify-content: center; }
 .msg { color: var(--danger); margin-bottom: 10px; }
 </style>

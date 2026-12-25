@@ -129,7 +129,7 @@ func TestMCPTools(t *testing.T) {
 	_, ts := testServer(t)
 	cl := func(m, p, tok string, b, o any) int { return call(t, ts, m, p, tok, b, o) }
 	var a LoginResponse
-	cl("POST", "/setup", "", map[string]any{"username": "admin", "password": "secret1", "device": DeviceInfo{DeviceID: fakeID(1), Name: "Mac"}}, &a)
+	cl("POST", "/setup", "", map[string]any{"username": "admin", "password": "secret1234", "device": DeviceInfo{DeviceID: fakeID(1), Name: "Mac"}}, &a)
 	var link struct{ Code string }
 	cl("POST", "/links", a.Token, map[string]any{}, &link)
 	var b LoginResponse

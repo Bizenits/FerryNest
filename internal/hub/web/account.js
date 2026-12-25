@@ -6,6 +6,7 @@
 // token, app and user names are chosen by other people.
 const L2 = {
  en: {
+  '修改密码':'Change password','修改后，其它浏览器会退出登录，还没用过的连接链接和配对码也会失效。已连接的电脑不受影响。':'Other browsers are signed out, and connection links and pairing codes that were not used yet stop working. Connected computers are not affected.','现在的密码':'Current password','新密码（至少 10 位）':'New password (at least 10 characters)','密码已修改':'Password changed',
   '账号':'Account','用单位账号登录':'Sign in with your organization account','或':'or',
   '单位账号登录失败，请重试或联系管理员':'Organization sign-in failed. Try again or contact the admin.','已取消单位账号登录':'Organization sign-in was cancelled.',
   '该邮箱域名不允许登录此服务器':'This email domain may not sign in to this server.','此单位账号还没有对应的用户，请联系管理员':'This organization account has no user on this server yet. Contact the admin.',
@@ -26,6 +27,7 @@ const L2 = {
   '当前账号：{user}':'Signed in as {user}','允许':'Allow','等待管理员批准':'waiting for admin approval'
  },
  'zh-TW': {
+  '修改密码':'修改密碼','修改后，其它浏览器会退出登录，还没用过的连接链接和配对码也会失效。已连接的电脑不受影响。':'修改後，其他瀏覽器會登出，還沒用過的連線連結和配對碼也會失效。已連線的電腦不受影響。','现在的密码':'目前的密碼','新密码（至少 10 位）':'新密碼（至少 10 個字元）','密码已修改':'密碼已修改',
   '账号':'帳號','用单位账号登录':'用單位帳號登入','或':'或',
   '单位账号登录失败，请重试或联系管理员':'單位帳號登入失敗，請重試或聯絡管理員','已取消单位账号登录':'已取消單位帳號登入',
   '该邮箱域名不允许登录此服务器':'此電子郵件網域不允許登入這台伺服器','此单位账号还没有对应的用户，请联系管理员':'此單位帳號還沒有對應的使用者，請聯絡管理員',
@@ -98,7 +100,14 @@ async function pageAccount() {
       <div id="newTok"></div><div class="list" style="margin-top:10px">${tokens}</div></div>
     <div class="card"><h2>${t('已授权的应用')}</h2><p class="muted small">${t('通过 OAuth 连接的应用，例如 Claude.ai 的自定义连接器。')}</p><div class="list">${apps}</div></div>
     ${m.sso ? `<div class="card"><h2>${t('单位账号')}</h2><p class="muted small">${t('绑定后可以用单位账号登录这个账号。')}</p><a class="btn" href="/api/v1/auth/oidc/start?link=1">${t('绑定单位账号')}</a></div>` : ''}
+    ${m.password === false ? '' : `<div class="card"><h2>${t('修改密码')}</h2><p class="muted small">${t('修改后，其它浏览器会退出登录，还没用过的连接链接和配对码也会失效。已连接的电脑不受影响。')}</p>
+      <div class="row"><input id="pwOld" type="password" autocomplete="current-password" placeholder="${t('现在的密码')}" style="flex:1;min-width:160px"><input id="pwNew" type="password" autocomplete="new-password" placeholder="${t('新密码（至少 10 位）')}" style="flex:1;min-width:160px">
+      <button class="btn primary" onclick="changePassword()">${t('修改密码')}</button></div></div>`}
     <div class="card"><h2>${t('智能体操作记录')}</h2><p class="muted small">${t('智能体通过远程 MCP 执行的管理操作。')}</p><div class="list">${audit}</div></div>`;
+}
+
+async function changePassword() {
+  try { await api('POST', '/account/password', {old: $('#pwOld').value, new: $('#pwNew').value}); toast(t('密码已修改')); $('#pwOld').value = $('#pwNew').value = ''; } catch (e) { toast(e.message); }
 }
 
 async function createToken() {

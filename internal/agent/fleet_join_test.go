@@ -24,7 +24,7 @@ func (quietShell) SetAutostart(bool) error           { return nil }
 func (quietShell) StatusChanged(string, string)      {}
 func (quietShell) Attention()                        {}
 
-func testHub(t *testing.T) (*httptest.Server, string) {
+func testHubEmpty(t *testing.T) (*httptest.Server, *hub.Server) {
 	t.Helper()
 	dir := t.TempDir()
 	st, err := hub.OpenStore(filepath.Join(dir, "hub.json"))
@@ -40,9 +40,15 @@ func testHub(t *testing.T) (*httptest.Server, string) {
 	s.Relay = hub.NewRelay(cert, st.RelayToken(), 0, s.Registered)
 	s.Stun = &hub.STUN{PublicIP: s.PublicIP}
 	ts := httptest.NewServer(s.Handler(hub.WebHandler()))
-	t.Cleanup(ts.Close)
+	t.Cleanup(ts.CloseClientConnections)
+	return ts, s
+}
+
+func testHub(t *testing.T) (*httptest.Server, string) {
+	t.Helper()
+	ts, _ := testHubEmpty(t)
 	hc := hubclient.New(ts.URL, "")
-	lr, err := hc.Setup(context.Background(), "ceo", "secret1", hub.DeviceInfo{DeviceID: strings.Repeat("A", 56), Name: "Mac"})
+	lr, err := hc.Setup(context.Background(), "ceo", "secret1234", "", hub.DeviceInfo{DeviceID: strings.Repeat("A", 56), Name: "Mac"})
 	if err != nil {
 		t.Fatal(err)
 	}

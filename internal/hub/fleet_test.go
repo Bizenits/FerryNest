@@ -11,7 +11,7 @@ func fleetSetup(t *testing.T) (*Server, *httptest.Server, LoginResponse, Space, 
 	t.Helper()
 	s, ts := testServer(t)
 	var a LoginResponse
-	call(t, ts, "POST", "/setup", "", map[string]any{"username": "ceo", "password": "secret1",
+	call(t, ts, "POST", "/setup", "", map[string]any{"username": "ceo", "password": "secret1234",
 		"device": DeviceInfo{DeviceID: fakeID(1), Name: "Mac"}}, &a)
 	var p, q Space
 	call(t, ts, "POST", "/spaces", a.Token, map[string]any{"name": "proj"}, &p)

@@ -161,6 +161,7 @@ type HubInfo struct {
 	NeedsSetup   bool   `json:"needsSetup"`
 	Registration string `json:"registration"`
 	HubID        string `json:"hubId"`
+	SetupCode    bool   `json:"setupCode"`
 }
 
 func (c *Client) Info(ctx context.Context) (*HubInfo, error) {
@@ -172,6 +173,18 @@ func (c *Client) Info(ctx context.Context) (*HubInfo, error) {
 		return nil, errors.New(i18n.T(c.lang(), "这个地址不是 FerryNest 服务器"))
 	}
 	return &i, nil
+}
+
+// Challenge asks for a challenge to prove the device ID with; "" when the
+// hub is older and does not know this.
+func (c *Client) Challenge(ctx context.Context) string {
+	var r struct {
+		Challenge string `json:"challenge"`
+	}
+	if c.Do(ctx, "GET", "/auth/challenge", nil, &r) != nil {
+		return ""
+	}
+	return r.Challenge
 }
 
 func (c *Client) Join(ctx context.Context, code string, dev hub.DeviceInfo) (*hub.LoginResponse, error) {
@@ -189,9 +202,9 @@ func (c *Client) Register(ctx context.Context, user, pass, invite string, dev hu
 	return &r, c.Do(ctx, "POST", "/auth/register", map[string]any{"username": user, "password": pass, "invite": invite, "device": dev}, &r)
 }
 
-func (c *Client) Setup(ctx context.Context, user, pass string, dev hub.DeviceInfo) (*hub.LoginResponse, error) {
+func (c *Client) Setup(ctx context.Context, user, pass, code string, dev hub.DeviceInfo) (*hub.LoginResponse, error) {
 	var r hub.LoginResponse
-	return &r, c.Do(ctx, "POST", "/setup", map[string]any{"username": user, "password": pass, "device": dev}, &r)
+	return &r, c.Do(ctx, "POST", "/setup", map[string]any{"username": user, "password": pass, "code": code, "device": dev}, &r)
 }
 
 func (c *Client) State(ctx context.Context, rev uint64, wait time.Duration) (*hub.StateView, error) {
@@ -265,6 +278,7 @@ type Link struct {
 	Kind string // "join", "invite" or "" (plain server address)
 	Code string
 	Pin  string // hub ID from an "id" parameter (LAN host links)
+	Key  string // key of an agent link, after "#": never sent to the hub
 }
 
 // ParseLink understands:
@@ -300,6 +314,10 @@ func ParseLink(s string) (*Link, error) {
 		return nil, errors.New(i18n.T(i18n.App(), "无法识别的链接，请检查是否复制完整"))
 	}
 	pin := devid.Normalize(u.Query().Get("id"))
+	key := ""
+	if f, err := url.ParseQuery(u.Fragment); err == nil {
+		key = f.Get("k")
+	}
 	u.RawQuery, u.Fragment = "", ""
 	full := strings.TrimRight(u.String(), "/")
 	if m := linkRe.FindStringSubmatch(full); m != nil {
@@ -307,7 +325,7 @@ func ParseLink(s string) (*Link, error) {
 		if strings.EqualFold(m[2], "i") {
 			kind = "invite"
 		}
-		return &Link{Hub: m[1], Kind: kind, Code: strings.ToUpper(m[3]), Pin: pin}, nil
+		return &Link{Hub: m[1], Kind: kind, Code: strings.ToUpper(m[3]), Pin: pin, Key: key}, nil
 	}
 	return &Link{Hub: u.Scheme + "://" + u.Host + strings.TrimRight(u.Path, "/"), Pin: pin}, nil
 }

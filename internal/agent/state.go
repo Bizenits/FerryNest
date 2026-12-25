@@ -92,6 +92,10 @@ type DeviceItem struct {
 	Paths      []PathView `json:"paths"`
 	PathLabel  string     `json:"pathLabel,omitempty"` // e.g. "Wi-Fi", "Tailscale"
 	LatencyMs  float64    `json:"latencyMs"`
+	// Unconfirmed: this computer does not sync with it until the user
+	// confirms it (trust.go).
+	Unconfirmed bool   `json:"unconfirmed,omitempty"`
+	Fingerprint string `json:"fingerprint"`
 	// Agent is set for agent devices: their scope and expiry (fleet.go).
 	Agent *hub.AgentScope `json:"agent,omitempty"`
 }
@@ -105,6 +109,8 @@ type AppState struct {
 		OS            string             `json:"os"`
 		Lang          string             `json:"lang"`
 		Mac           platform.MacStatus `json:"mac"`
+		Latest        string             `json:"latest,omitempty"` // newer release, if there is one
+		LatestURL     string             `json:"latestUrl,omitempty"`
 	} `json:"app"`
 	Connected bool `json:"connected"`
 	Revoked   bool `json:"revoked"`
@@ -121,7 +127,11 @@ type AppState struct {
 		AutoJoin bool   `json:"autoJoin"`
 		// Agent is set when this computer joined with an agent link.
 		Agent *hub.AgentScope `json:"agent,omitempty"`
+		// Unconfirmed: waits until the user confirms it on another computer.
+		Unconfirmed bool   `json:"unconfirmed,omitempty"`
+		Fingerprint string `json:"fingerprint"`
 	} `json:"me"`
+	NewDevices  []NewDevice  `json:"newDevices"` // waiting for confirmation here
 	HubOnline   bool         `json:"hubOnline"`
 	HubError    string       `json:"hubError,omitempty"`
 	Engine      EngineState  `json:"engine"`
@@ -163,6 +173,9 @@ type SettingsView struct {
 	ListenPort    int    `json:"listenPort"`
 	MCP           string `json:"mcp"`
 	Language      string `json:"language"`
+	TrustNew      bool   `json:"trustNew"`
+	UpdateCheck   bool   `json:"updateCheck"`
+	Insecure      bool   `json:"insecure"` // plain HTTP to the server over the internet
 }
 
 // folderState maps engine folder state to a user facing state.
@@ -228,7 +241,17 @@ func (a *Agent) State() AppState {
 	s.Approvals = a.pendingApprovalsLocked()
 	s.Settings = SettingsView{SyncRoot: a.cfg.SyncRoot, MaxSendKbps: a.cfg.MaxSendKbps, MaxRecvKbps: a.cfg.MaxRecvKbps,
 		Notifications: a.cfg.NotificationsOn(), Autostart: a.shell.AutostartEnabled(),
-		CloseToTray: a.cfg.CloseToTray == nil || *a.cfg.CloseToTray, ListenPort: a.cfg.ListenPort, MCP: a.cfg.MCPLevel(), Language: a.cfg.Language}
+		CloseToTray: a.cfg.CloseToTray == nil || *a.cfg.CloseToTray, ListenPort: a.cfg.ListenPort, MCP: a.cfg.MCPLevel(), Language: a.cfg.Language,
+		TrustNew: a.trustNewLocked(), UpdateCheck: a.updateCheckOn(), Insecure: s.Connected && insecureHub(a.cfg.HubURL)}
+	if a.updateCheckOn() && newerVersion(a.latestVersion, a.Version) {
+		s.App.Latest, s.App.LatestURL = a.latestVersion, releasePage
+	}
+	s.Me.Fingerprint = Fingerprint(a.myID)
+	s.NewDevices = append([]NewDevice{}, a.waiting...)
+	waiting := map[string]bool{}
+	for _, n := range a.waiting {
+		waiting[n.deviceID] = true
+	}
 	s.Spaces = []SpaceView{}
 	s.Devices = []DeviceItem{}
 
@@ -236,6 +259,7 @@ func (a *Agent) State() AppState {
 	if st != nil && s.Connected {
 		if st.Me != nil {
 			s.Me.AutoJoin = st.Me.AutoJoin
+			s.Me.Unconfirmed = st.Me.Unconfirmed
 		}
 		rowToST := map[string]string{}
 		for _, d := range st.Devices {
@@ -331,7 +355,8 @@ func (a *Agent) State() AppState {
 			dv := a.peerView(st, d.ID)
 			item := DeviceItem{ID: d.ID, DeviceID: d.DeviceID, Name: dv.Name, Platform: dv.Platform,
 				Online: dv.Online, LastSeen: dv.LastSeen, Version: dv.ClientVersion, AutoJoin: dv.AutoJoin,
-				Spaces: joinedCount[d.ID], SpaceIDs: joinedIDs[d.ID], Invited: invitedIDs[d.ID], Paths: []PathView{}}
+				Spaces: joinedCount[d.ID], SpaceIDs: joinedIDs[d.ID], Invited: invitedIDs[d.ID], Paths: []PathView{},
+				Unconfirmed: waiting[d.DeviceID], Fingerprint: Fingerprint(d.DeviceID)}
 			if item.SpaceIDs == nil {
 				item.SpaceIDs = []string{}
 			}

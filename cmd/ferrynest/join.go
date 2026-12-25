@@ -57,6 +57,9 @@ func printJoinSummary(w io.Writer, s *agent.JoinSummary, asJSON bool) {
 	} else {
 		fmt.Fprintln(w, "  full computer of the account (every space is offered to it)")
 	}
+	if s.Unconfirmed {
+		fmt.Fprintf(w, "  NOT CONFIRMED YET: nothing syncs until you open FerryNest on a computer that is\n  already connected and click \"It is mine\". Code of this computer: %s\n", s.Fingerprint)
+	}
 	for _, sp := range s.Spaces {
 		fmt.Fprintf(w, "  space %q → %s (%s)\n", sp.Name, sp.Path, sp.Mode)
 	}

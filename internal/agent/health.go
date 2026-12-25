@@ -229,11 +229,23 @@ func (a *Agent) healthLocked(s *AppState, running bool, engErr string) []HealthI
 		add("hub", "warn", T("暂时无法连接服务器"), T("已配对的电脑之间仍会继续同步；服务器恢复后自动重连"), "settings")
 	}
 
+	if a.hubOnline && insecureHub(a.cfg.HubURL) {
+		add("hub-http", "warn", T("到服务器的连接没有加密（HTTP）"), T("文件本身始终端到端加密，但登录信息可能被别人看到。请给服务器配置域名和 HTTPS，再用新地址重新连接"), "settings")
+	}
+
+	// trust between computers (trust.go)
+	if n := len(a.waiting); n > 0 {
+		add("confirm", "warn", Tf("%d 台新电脑等待你确认", n), T("确认之前，这台电脑不会和它们同步"), "devices")
+	}
+	if s.Me.Unconfirmed {
+		add("unconfirmed", "warn", T("这台电脑还没有被确认"), T("请在另一台已连接的电脑上打开 FerryNest，点“是我的电脑”。确认之前不会同步文件"), "devices")
+	}
+
 	// devices
 	peers, connected := 0, 0
 	var offline []string
 	for _, d := range s.Devices {
-		if d.IsMe {
+		if d.IsMe || d.Unconfirmed {
 			continue
 		}
 		peers++

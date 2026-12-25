@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"os"
 	"strings"
 
 	"github.com/Bizenits/FerryNest/internal/hub"
@@ -21,10 +22,44 @@ type SetupReq struct {
 }
 
 // SuggestedPath is where a space would go by default.
-func (a *Agent) SuggestedPath(name string) string {
+func (a *Agent) SuggestedPath(id, name string) string {
+	if sp, _ := a.findSpace(id); sp != nil {
+		id = sp.FolderID
+	}
+	return a.defaultPath(id, name)
+}
+
+// rememberPathLocked keeps the place of a space that stops syncing here.
+func (a *Agent) rememberPathLocked(folderID string) {
+	if ls := a.cfg.Spaces[folderID]; ls != nil && ls.Path != "" {
+		if a.cfg.Former == nil {
+			a.cfg.Former = map[string]string{}
+		}
+		a.cfg.Former[folderID] = ls.Path
+	}
+}
+
+// dropSpacesLocked stops syncing every space here; the files stay.
+func (a *Agent) dropSpacesLocked() {
+	for id := range a.cfg.Spaces {
+		a.rememberPathLocked(id)
+	}
+	a.cfg.Spaces = map[string]*LocalSpace{}
+}
+
+// defaultPath is the folder a space had here before, if it is still there
+// and nothing else uses it, otherwise a folder in the sync root.
+func (a *Agent) defaultPath(folderID, name string) string {
 	a.mu.Lock()
-	root := a.cfg.SyncRoot
+	root, old := a.cfg.SyncRoot, a.cfg.Former[folderID]
 	a.mu.Unlock()
+	if old != "" {
+		if st, err := os.Stat(old); err == nil && st.IsDir() {
+			if p, err := a.validateNewSpacePath(old); err == nil {
+				return p
+			}
+		}
+	}
 	return chooseDefaultPath(root, name)
 }
 

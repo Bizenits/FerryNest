@@ -6,7 +6,7 @@ func TestDeviceAdmission(t *testing.T) {
 	s, ts := testServer(t)
 	cl := func(m, p, tok string, b, o any) int { return call(t, ts, m, p, tok, b, o) }
 	var a LoginResponse
-	cl("POST", "/setup", "", map[string]any{"username": "admin", "password": "secret1", "device": DeviceInfo{DeviceID: fakeID(1), Name: "Admin PC"}}, &a)
+	cl("POST", "/setup", "", map[string]any{"username": "admin", "password": "secret1234", "device": DeviceInfo{DeviceID: fakeID(1), Name: "Admin PC"}}, &a)
 	var acc map[string]any
 	if c := cl("PATCH", "/admin/access", a.Token, map[string]any{"requireApproval": true}, &acc); c != 200 || acc["requireApproval"] != true {
 		t.Fatalf("enable approval: %d %v", c, acc)

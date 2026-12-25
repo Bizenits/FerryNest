@@ -526,6 +526,7 @@ func FilterState(s *AppState, g AgentGrant) {
 		}
 	}
 	s.Spaces = spaces
+	s.NewDevices = []NewDevice{} // names and spaces the agent must not see
 	keep := func(ids []string) []string {
 		out := []string{}
 		for _, id := range ids {

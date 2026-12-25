@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -227,23 +228,38 @@ type AgentLinkReq struct {
 	LinkTTL string   `json:"linkTtl,omitempty"`
 	MaxUses int      `json:"maxUses"`
 	Label   string   `json:"label"`
+	// filled in by CreateAgentLink: confirms the new computers in advance
+	Grant *hub.AgentGrant `json:"grant,omitempty"`
+	Cert  string          `json:"cert,omitempty"`
 }
 
 // CreateAgentLink asks the hub for a scoped agent-device link.
 func (a *Agent) CreateAgentLink(ctx context.Context, req AgentLinkReq) (*hub.AgentLinkView, error) {
-	var ids []string
+	var ids, folders []string
 	for _, ref := range req.Spaces {
 		sp, _ := a.spaceByRef(ref)
 		if sp == nil {
 			return nil, uerr("空间不存在")
 		}
-		ids = append(ids, sp.ID)
+		ids, folders = append(ids, sp.ID), append(folders, sp.FolderID)
 	}
 	req.Spaces = ids
+	// The grant lasts as long as a device can live that joins at the last
+	// moment. Wrong lifetimes are refused by the hub.
+	ttl, _ := hub.ParseTTL(cmp.Or(req.TTL, "24h"))
+	linkTTL, _ := hub.ParseTTL(cmp.Or(req.LinkTTL, "24h"))
+	g, cert, linkKey, err := a.newAgentGrant(folders, time.Now().Add(ttl+linkTTL+time.Hour))
+	if err != nil {
+		return nil, uerr("无法读取这台电脑的设备密钥：%v", err)
+	}
+	req.Grant, req.Cert = g, cert
 	var v hub.AgentLinkView
 	if err := a.hubDo(ctx, "POST", "/agent-links", req, &v); err != nil {
 		return nil, err
 	}
+	// After "#": the key is for the new computer; the hub never sees it.
+	v.URL += "#k=" + linkKey
+	v.Command = "ferrynest join '" + v.URL + "'"
 	return &v, nil
 }
 
@@ -274,6 +290,10 @@ type JoinSummary struct {
 	Agent         *hub.AgentScope `json:"agent,omitempty"`
 	Spaces        []JoinedSpace   `json:"spaces"`
 	PendingSpaces []string        `json:"pendingSpaces,omitempty"`
+	// Unconfirmed: nothing syncs until the user confirms this computer on
+	// one that is already connected.
+	Unconfirmed bool   `json:"unconfirmed,omitempty"`
+	Fingerprint string `json:"fingerprint"`
 }
 
 // ErrFullAccountLink is returned for normal links without AllowFullAccount.
@@ -388,6 +408,7 @@ func (a *Agent) describeJoin(already bool) *JoinSummary {
 		return s
 	}
 	s.Device, s.Agent = st.Me.Name, st.Me.Agent
+	s.Unconfirmed, s.Fingerprint = st.Me.Unconfirmed, Fingerprint(st.Me.DeviceID)
 	for _, sp := range st.Spaces {
 		for _, m := range sp.Members {
 			if m.DeviceID != st.Me.ID {

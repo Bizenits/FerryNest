@@ -167,10 +167,14 @@ func Start(o Options) (*Host, error) {
 	if err != nil {
 		return fail(fmt.Errorf("certificate: %w", err))
 	}
+	setupCode, err := hub.EnsureSetupCode(store, o.DataDir)
+	if err != nil {
+		return fail(fmt.Errorf("setup code: %w", err))
+	}
 	srv := &hub.Server{
 		Cfg: hub.Config{PublicHost: o.PublicHost, PublicURL: o.PublicURL, DiscoPort: port(o.DiscoAddr),
 			RelayPort: port(o.RelayAddr), StunPort: port(o.StunAddr), DownloadsDir: o.DownloadsDir,
-			DownloadBase: o.DownloadBase, OIDC: o.OIDC},
+			DownloadBase: o.DownloadBase, OIDC: o.OIDC, SetupCode: setupCode},
 		Store: store, HubID: hubID,
 	}
 	h.Server, h.Store = srv, store

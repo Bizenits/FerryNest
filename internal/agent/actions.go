@@ -50,6 +50,8 @@ type ConnectResult struct {
 	LAN          bool   `json:"lan,omitempty"`
 	Invite       string `json:"invite,omitempty"`
 	Registration string `json:"registration,omitempty"`
+	SetupCode    bool   `json:"setupCode,omitempty"` // step "setup" needs the code from the server
+	Insecure     bool   `json:"insecure,omitempty"`  // plain HTTP over the internet
 }
 
 func (a *Agent) deviceInfo(ctx context.Context) (hub.DeviceInfo, error) {
@@ -87,10 +89,11 @@ func (a *Agent) Connect(ctx context.Context, link string) (*ConnectResult, error
 	if err != nil {
 		return nil, uerr("无法连接到服务器 %s：%v", l.Hub, err)
 	}
-	res := &ConnectResult{HubURL: l.Hub, HubPin: l.Pin, HubName: info.Name, LAN: info.LAN, Registration: info.Registration}
+	res := &ConnectResult{HubURL: l.Hub, HubPin: l.Pin, HubName: info.Name, LAN: info.LAN, Registration: info.Registration,
+		SetupCode: info.SetupCode, Insecure: insecureHub(l.Hub)}
 	switch {
 	case l.Kind == "join":
-		dev, err := a.deviceInfo(ctx)
+		dev, err := a.signedDevice(ctx, hc, info.HubID, l.Key)
 		if err != nil {
 			return nil, err
 		}
@@ -161,20 +164,20 @@ func (a *Agent) resolveAddress(ctx context.Context, addr string) (hubURL, pin st
 }
 
 // ConnectWithAccount finishes setup/login/register.
-func (a *Agent) ConnectWithAccount(ctx context.Context, step, hubURL, pin, username, password, invite string) error {
+func (a *Agent) ConnectWithAccount(ctx context.Context, step, hubURL, pin, username, password, invite, setupCode string) error {
 	hc := hubclient.NewPinned(hubURL, "", pin)
 	info, err := hc.Info(ctx)
 	if err != nil {
 		return uerr("无法连接到服务器：%v", err)
 	}
-	dev, err := a.deviceInfo(ctx)
+	dev, err := a.signedDevice(ctx, hc, info.HubID, "")
 	if err != nil {
 		return err
 	}
 	var lr *hub.LoginResponse
 	switch step {
 	case "setup":
-		lr, err = hc.Setup(ctx, username, password, dev)
+		lr, err = hc.Setup(ctx, username, password, setupCode, dev)
 	case "register":
 		lr, err = hc.Register(ctx, username, password, invite, dev)
 	default:
@@ -208,7 +211,7 @@ func (a *Agent) PairWithCode(ctx context.Context, hubURL, pin, code string) erro
 	if err != nil {
 		return uerr("无法连接到服务器 %s：%v", hubURL, err)
 	}
-	dev, err := a.deviceInfo(ctx)
+	dev, err := a.signedDevice(ctx, hc, info.HubID, "")
 	if err != nil {
 		return err
 	}
@@ -227,7 +230,7 @@ func (a *Agent) PairWithCode(ctx context.Context, hubURL, pin, code string) erro
 func (a *Agent) completeLogin(hubURL, pin string, info *hubclient.HubInfo, lr *hub.LoginResponse) {
 	a.mu.Lock()
 	if a.cfg.HubID != info.HubID || a.cfg.Username != lr.User.Username {
-		a.cfg.Spaces = map[string]*LocalSpace{} // different account: start clean
+		a.dropSpacesLocked() // different account: start clean
 	}
 	a.cfg.HubURL = strings.TrimRight(hubURL, "/")
 	a.cfg.HubPin = pin
@@ -243,6 +246,8 @@ func (a *Agent) completeLogin(hubURL, pin string, info *hubclient.HubInfo, lr *h
 	// Let the user choose which spaces come to this computer, and where,
 	// before anything is downloaded.
 	a.cfg.SetupPending = len(a.cfg.Spaces) == 0 && (lr.Device == nil || lr.Device.Agent == nil) // agent devices join unattended
+	a.cfg.Trust, a.cfg.TrustHub, a.cfg.TrustJoining = nil, info.HubID, true
+	a.waiting, a.asked = nil, nil
 	a.revoked = false
 	a.hubState = nil
 	a.save()
@@ -257,10 +262,11 @@ func (a *Agent) Logout(ctx context.Context) error {
 	a.mu.Lock()
 	a.stopHubLocked()
 	a.cfg.Token = ""
-	a.cfg.Spaces = map[string]*LocalSpace{}
+	a.dropSpacesLocked()
 	a.hubState = nil
 	a.revoked = false
 	a.peers = map[string]hub.DeviceView{}
+	a.waiting = nil
 	a.save()
 	a.mu.Unlock()
 	a.Kick()
@@ -464,10 +470,7 @@ func (a *Agent) JoinSpace(ctx context.Context, id, path string) error {
 		mode = me.Mode
 	}
 	if strings.TrimSpace(path) == "" {
-		a.mu.Lock()
-		root := a.cfg.SyncRoot
-		a.mu.Unlock()
-		path = chooseDefaultPath(root, sp.Name)
+		path = a.defaultPath(sp.FolderID, sp.Name)
 	} else {
 		if err := os.MkdirAll(path, 0o755); err != nil {
 			return uerr("无法创建文件夹：%v", err)
@@ -487,6 +490,7 @@ func (a *Agent) joinWithPath(ctx context.Context, spaceID, folderID, path, mode 
 	}
 	a.mu.Lock()
 	a.cfg.Spaces[folderID] = &LocalSpace{Path: path}
+	delete(a.cfg.Former, folderID)
 	a.save()
 	a.mu.Unlock()
 	if mode == "" {
@@ -509,6 +513,7 @@ func (a *Agent) LeaveSpace(ctx context.Context, id string) error {
 		return uerr("空间不存在")
 	}
 	a.mu.Lock()
+	a.rememberPathLocked(sp.FolderID)
 	delete(a.cfg.Spaces, sp.FolderID)
 	a.save()
 	a.mu.Unlock()
@@ -649,6 +654,8 @@ type SettingsReq struct {
 	DeviceName    *string `json:"deviceName"`
 	MCP           *string `json:"mcp"`
 	Language      *string `json:"language"`
+	TrustNew      *bool   `json:"trustNew"`
+	UpdateCheck   *bool   `json:"updateCheck"`
 }
 
 func (a *Agent) UpdateSettings(ctx context.Context, r SettingsReq) error {
@@ -686,6 +693,12 @@ func (a *Agent) UpdateSettings(ctx context.Context, r SettingsReq) error {
 		a.cfg.Language = i18n.Normalize(*r.Language)
 		i18n.SetApp(a.langLocked())
 		a.lastOverall = "" // re-render tray text
+	}
+	if r.UpdateCheck != nil {
+		a.cfg.UpdateCheck = r.UpdateCheck
+	}
+	if r.TrustNew != nil {
+		a.cfg.TrustNew = *r.TrustNew
 	}
 	if r.MCP != nil {
 		switch *r.MCP {

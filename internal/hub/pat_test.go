@@ -11,7 +11,7 @@ import (
 func adminWeb(t *testing.T, call func(method, path, tok string, body, out any) int) string {
 	t.Helper()
 	var lr LoginResponse
-	if c := call("POST", "/setup", "", map[string]any{"username": "admin", "password": "secret1"}, &lr); c != 200 {
+	if c := call("POST", "/setup", "", map[string]any{"username": "admin", "password": "secret1234"}, &lr); c != 200 {
 		t.Fatalf("setup: %d", c)
 	}
 	return lr.Token
@@ -25,7 +25,7 @@ func newUser(t *testing.T, cl func(method, path, tok string, body, out any) int,
 		t.Fatalf("invite: %d", c)
 	}
 	var lr LoginResponse
-	if c := cl("POST", "/auth/register", "", map[string]any{"username": name, "password": "secret1", "invite": inv.Code}, &lr); c != 200 {
+	if c := cl("POST", "/auth/register", "", map[string]any{"username": name, "password": "secret1234", "invite": inv.Code}, &lr); c != 200 {
 		t.Fatalf("register: %d", c)
 	}
 	return lr.Token

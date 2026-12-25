@@ -45,8 +45,11 @@ var Templates = []Template{
 		Patterns: []string{"(?d)bin", "(?d)obj", "(?d).vs", "(?d)packages"}, Markers: []string{"*.csproj", "*.sln"}},
 	{ID: "design", Name: "设计素材", Description: "设计软件的临时/缓存文件",
 		Patterns: []string{"(?d)*.tmp", "(?d)~*.tmp", "(?d)*.psb~", "(?d)*.sketch~", "(?d)Adobe Premiere Pro Auto-Save", "(?d)*.lck"}},
+	// Two computers writing one .git folder can damage the repository, so
+	// history stays with Git: push and pull it as usual. No "(?d)": the
+	// folder must never be deleted because its project was deleted elsewhere.
 	{ID: "git", Name: "排除 Git 仓库数据", Description: "不同步 .git 目录（各设备独立管理版本库）",
-		Patterns: []string{"(?d).git"}},
+		Patterns: []string{".git"}, Markers: []string{".git"}, DirMarkers: []string{".git"}},
 	// Per-computer state of AI agents and workbenches: local permission
 	// overrides and session databases must not follow the project around.
 	{ID: "agent-local", Name: "智能体本机配置", Description: "AI 智能体的本机设置与会话数据（.claude/settings.local.json、.octop、.mindpool）",

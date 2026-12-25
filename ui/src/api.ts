@@ -46,20 +46,27 @@ export interface Device {
   connected: boolean; connection: string; address: string; version: string; autoJoin: boolean; spaces: number
   spaceIds: string[]; invited: string[]; upRate: number; downRate: number; paths: PathInfo[]; pathLabel?: string; latencyMs: number
   agent?: AgentScope
+  unconfirmed?: boolean; fingerprint: string
+}
+/** a computer waiting for the user's confirmation (internal/agent/trust.go) */
+export interface NewDevice {
+  id: string; rowId: string; name: string; platform: string; fingerprint: string; agent: boolean
+  spaces?: string[]; until?: string; unknown?: number; old?: boolean
 }
 export interface HealthItem { id: string; level: 'ok' | 'info' | 'warn' | 'error'; title: string; detail?: string; route?: string }
 export interface NetInterface { name: string; kind: string; label: string; addrs: string[] }
 export interface AppState {
-  app: { version: string; engineVersion: string; mode: 'gui' | 'headless'; platform: string; os: string; lang: string; mac?: { applicable: boolean; quarantined: boolean; signatureOk: boolean; detail?: string } }
+  app: { version: string; engineVersion: string; mode: 'gui' | 'headless'; platform: string; os: string; lang: string; latest?: string; latestUrl?: string; mac?: { applicable: boolean; quarantined: boolean; signatureOk: boolean; detail?: string } }
   connected: boolean; revoked: boolean
   account: { hubUrl: string; hubName: string; username: string; isAdmin: boolean }
-  me: { rowId: string; deviceId: string; name: string; autoJoin: boolean; agent?: AgentScope }
+  me: { rowId: string; deviceId: string; name: string; autoJoin: boolean; agent?: AgentScope; unconfirmed?: boolean; fingerprint: string }
+  newDevices: NewDevice[]
   hubOnline: boolean; hubError?: string
   engine: { running: boolean; error?: string }
   configError?: string
   overall: { state: string; text: string; upRate: number; downRate: number; needBytes: number; eta: number; issues: number; history: { t: number; up: number; down: number }[] }
   spaces: Space[]; devices: Device[]; pendingDrop?: string[]; pendingLink?: string
-  settings: { syncRoot: string; maxSendKbps: number; maxRecvKbps: number; notifications: boolean; autostart: boolean; closeToTray: boolean; listenPort: number; mcp: 'off' | 'read' | 'manage'; language: string }
+  settings: { syncRoot: string; maxSendKbps: number; maxRecvKbps: number; notifications: boolean; autostart: boolean; closeToTray: boolean; listenPort: number; mcp: 'off' | 'read' | 'manage'; language: string; trustNew: boolean; updateCheck: boolean; insecure: boolean }
   approvals: Approval[]
   health: HealthItem[]
   network: { interfaces: NetInterface[]; hubLatencyMs: number; listenPort: number }

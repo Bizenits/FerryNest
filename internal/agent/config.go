@@ -46,17 +46,28 @@ type Config struct {
 	GUIPassword string `json:"guiPassword"`
 	ListenPort  int    `json:"listenPort"`
 
-	SyncRoot      string                 `json:"syncRoot"`
-	Spaces        map[string]*LocalSpace `json:"spaces"`
-	MaxSendKbps   int                    `json:"maxSendKbps"`
-	MaxRecvKbps   int                    `json:"maxRecvKbps"`
-	Notifications *bool                  `json:"notifications"`
-	CloseToTray   *bool                  `json:"closeToTray"`
+	SyncRoot string                 `json:"syncRoot"`
+	Spaces   map[string]*LocalSpace `json:"spaces"`
+	// Former: folder ID → where a space was on this computer before it
+	// stopped syncing here, so that joining again continues in place.
+	Former        map[string]string `json:"former,omitempty"`
+	MaxSendKbps   int               `json:"maxSendKbps"`
+	MaxRecvKbps   int               `json:"maxRecvKbps"`
+	Notifications *bool             `json:"notifications"`
+	UpdateCheck   *bool             `json:"updateCheck,omitempty"` // nil: on
+	CloseToTray   *bool             `json:"closeToTray"`
 	// MCP controls access for AI agents: "" / "off", "read" or "manage".
 	// Since per-agent grants it is the default for agents without their own
 	// level (see AgentClient).
 	MCP    string         `json:"mcp"`
 	Agents []*AgentClient `json:"agents,omitempty"`
+	// Trust in the account's other computers (trust.go). TrustHub is the
+	// hub the records belong to; TrustJoining: just joined, the computers
+	// already there are accepted once. TrustNew switches confirming off.
+	Trust        map[string]*TrustEntry `json:"trust,omitempty"`
+	TrustHub     string                 `json:"trustHub,omitempty"`
+	TrustJoining bool                   `json:"trustJoining,omitempty"`
+	TrustNew     bool                   `json:"trustNew,omitempty"`
 	// Language of the UI and messages ("" = follow the system).
 	Language string `json:"language"`
 }

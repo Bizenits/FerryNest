@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -99,6 +100,12 @@ type Device struct {
 	// (see agentlinks.go): limited to some spaces, removed at expiry.
 	Agent   *AgentScope `json:"agent,omitempty"`
 	Pending bool        `json:"pending,omitempty"` // waiting for admin approval (admission.go)
+	// Trust between computers (trust.go). Unconfirmed: joined while another
+	// computer that asks for confirmation existed, and nobody confirmed it
+	// yet. Confirms: its client asks before it syncs with a new computer.
+	Trust       TrustInfo `json:"trust,omitzero"`
+	Unconfirmed bool      `json:"unconfirmed,omitempty"`
+	Confirms    bool      `json:"confirms,omitempty"`
 }
 
 type IgnoreSpec struct {
@@ -372,6 +379,11 @@ func (d *data) tokenByHash(h string) *Token {
 }
 
 func (d *data) removeDevice(id string) {
+	if dv := d.device(id); dv != nil { // what it confirmed no longer counts
+		for _, x := range d.Devices {
+			x.Trust.Vouches = slices.DeleteFunc(append([]*Vouch(nil), x.Trust.Vouches...), func(v *Vouch) bool { return v.By == dv.DeviceID })
+		}
+	}
 	out := d.Devices[:0]
 	for _, dv := range d.Devices {
 		if dv.ID != id {

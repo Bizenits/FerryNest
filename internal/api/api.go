@@ -70,13 +70,13 @@ func (s *Server) Handler() http.Handler {
 		return s.A.Connect(c, req.Link)
 	})
 	h("POST /api/connect/account", func(r *http.Request) (any, error) {
-		var req struct{ Step, HubURL, HubPin, Username, Password, Invite string }
+		var req struct{ Step, HubURL, HubPin, Username, Password, Invite, Code string }
 		if err := read(r, &req); err != nil {
 			return nil, err
 		}
 		c, cancel := ctx(r, 40*time.Second)
 		defer cancel()
-		return ok(s.A.ConnectWithAccount(c, req.Step, req.HubURL, req.HubPin, req.Username, req.Password, req.Invite))
+		return ok(s.A.ConnectWithAccount(c, req.Step, req.HubURL, req.HubPin, req.Username, req.Password, req.Invite, req.Code))
 	})
 	h("POST /api/logout", func(r *http.Request) (any, error) {
 		c, cancel := ctx(r, 20*time.Second)
@@ -145,7 +145,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	// first-run selection
 	h("GET /api/setup/suggest", func(r *http.Request) (any, error) {
-		return map[string]string{"path": s.A.SuggestedPath(r.URL.Query().Get("name"))}, nil
+		return map[string]string{"path": s.A.SuggestedPath(r.URL.Query().Get("id"), r.URL.Query().Get("name"))}, nil
 	})
 	h("POST /api/setup", func(r *http.Request) (any, error) {
 		var req agent.SetupReq
@@ -318,6 +318,7 @@ func (s *Server) Handler() http.Handler {
 	})
 
 	// devices & settings
+	h("POST /api/new-devices/{id}/confirm", func(r *http.Request) (any, error) { return ok(s.A.ConfirmDevice(r.PathValue("id"))) })
 	h("PATCH /api/devices/{id}", func(r *http.Request) (any, error) {
 		var req struct {
 			Name     *string

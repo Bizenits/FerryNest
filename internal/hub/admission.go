@@ -165,7 +165,8 @@ func EnablePasswordLogin(st *Store) error {
 }
 
 // ResetPassword sets a new password for an existing user and returns it.
-// Used from the command line to recover an admin account.
+// Used from the command line to recover an admin account. Web sessions,
+// connection links and pairing codes of the user stop working.
 func ResetPassword(st *Store, username string) (string, error) {
 	pw := RandomString(16)
 	hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
@@ -178,6 +179,7 @@ func ResetPassword(st *Store, username string) (string, error) {
 			return nil, errors.New("no such user: " + username)
 		}
 		u.PasswordHash = string(hash)
+		dropSessions(d, u.ID, "")
 		return nil, nil
 	})
 	return pw, err

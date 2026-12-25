@@ -197,7 +197,7 @@ func TestOIDCLogin(t *testing.T) {
 
 	// an existing password user links their SSO identity while logged in
 	ab := browser()
-	resp, _ := ab.Post(ts.URL+"/api/v1/auth/login", "application/json", strings.NewReader(`{"username":"admin","password":"secret1"}`))
+	resp, _ := ab.Post(ts.URL+"/api/v1/auth/login", "application/json", strings.NewReader(`{"username":"admin","password":"secret1234"}`))
 	resp.Body.Close()
 	boss := map[string]any{"sub": "u-boss", "email": "boss@corp.example", "email_verified": true}
 	if loc := idp.login(t, ts, ab, "/api/v1/auth/oidc/start?link=1", boss, nil); loc != "/" {
@@ -228,14 +228,14 @@ func TestPasswordLoginCanBeDisabled(t *testing.T) {
 	}
 	// link the admin, then disable passwords
 	ab := browser()
-	resp, _ := ab.Post(ts.URL+"/api/v1/auth/login", "application/json", strings.NewReader(`{"username":"admin","password":"secret1"}`))
+	resp, _ := ab.Post(ts.URL+"/api/v1/auth/login", "application/json", strings.NewReader(`{"username":"admin","password":"secret1234"}`))
 	resp.Body.Close()
 	idp.login(t, ts, ab, "/api/v1/auth/oidc/start?link=1", map[string]any{"sub": "root", "email": "root@corp.example", "email_verified": true}, nil)
 	var acc map[string]any
 	if c := cl("PATCH", "/admin/access", admin, map[string]any{"disablePasswordLogin": true}, &acc); c != 200 || acc["disablePasswordLogin"] != true {
 		t.Fatalf("disable: %d %v", c, acc)
 	}
-	if c := cl("POST", "/auth/login", "", map[string]any{"username": "admin", "password": "secret1"}, nil); c != 403 {
+	if c := cl("POST", "/auth/login", "", map[string]any{"username": "admin", "password": "secret1234"}, nil); c != 403 {
 		t.Fatalf("password login still works: %d", c)
 	}
 	var m map[string]any

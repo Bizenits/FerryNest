@@ -32,6 +32,7 @@ type Config struct {
 	DownloadBase string     // fallback URL for client downloads
 	LAN          bool       // embedded hub running inside a desktop client
 	OIDC         OIDCConfig // enterprise SSO for web logins (oidc.go)
+	SetupCode    string     // needed to create the first account (security.go)
 }
 
 // Server wires store + protocols + HTTP API.
@@ -43,7 +44,8 @@ type Server struct {
 	Relay     *Relay
 	Stun      *STUN
 	publicIPs ipCache
-	ext       agentExt // tokens, OAuth, SSO, MCP (agentstore.go)
+	ext       agentExt   // tokens, OAuth, SSO, MCP (agentstore.go)
+	guard     guardState // guessing limits, device proofs (security.go)
 }
 
 type ctxAuth struct {
@@ -72,6 +74,9 @@ type DeviceView struct {
 	Status        DeviceStatus `json:"status"`
 	Agent         *AgentScope  `json:"agent,omitempty"`
 	Pending       bool         `json:"pending,omitempty"` // waiting for admin approval
+	// Unconfirmed: the user still has to confirm it on another computer.
+	Unconfirmed bool       `json:"unconfirmed,omitempty"`
+	Trust       *TrustInfo `json:"trust,omitempty"` // only in the state sent to computers
 }
 
 type NetworkView struct {
@@ -91,6 +96,7 @@ type StateView struct {
 	Spaces  []*Space     `json:"spaces"`
 	Network NetworkView  `json:"network"`
 	Pending bool         `json:"pending,omitempty"` // this computer waits for admin approval
+	Trust   bool         `json:"trust,omitempty"`   // the hub relays confirmations (trust.go)
 }
 
 type DeviceInfo struct {
@@ -98,6 +104,12 @@ type DeviceInfo struct {
 	Name     string `json:"name"`
 	Platform string `json:"platform"`
 	Version  string `json:"version"`
+	// Proof that the computer owns DeviceID (security.go); absent from
+	// clients before 1.4.
+	Proof  *DeviceProof `json:"proof,omitempty"`
+	proven bool
+	// LinkSig: device ID signed with the key of an agent link (trust.go).
+	LinkSig string `json:"linkSig,omitempty"`
 }
 
 type LoginResponse struct {
@@ -118,6 +130,18 @@ func deviceView(dv *Device, me *Device) DeviceView {
 		LastSeen: dv.LastSeen, AutoJoin: dv.AutoJoin, IsMe: me != nil && dv.ID == me.ID, Status: dv.Status, Agent: dv.Agent,
 		Pending: dv.Pending,
 	}
+}
+
+// stateDevice is deviceView with the trust part, which computers need to
+// decide for themselves whom to sync with.
+func stateDevice(d *data, dv, me *Device) DeviceView {
+	v := deviceView(dv, me)
+	v.Unconfirmed = d.awaitsConfirm(dv)
+	if me != nil {
+		t := dv.Trust
+		v.Trust = &t
+	}
+	return v
 }
 
 // ---- routing ----
@@ -156,6 +180,7 @@ func (s *Server) Handler(web http.Handler) http.Handler {
 	}
 
 	api("GET /api/v1/hub/info", s.hInfo)
+	api("GET /api/v1/auth/challenge", s.hChallenge)
 	api("POST /api/v1/setup", s.hSetup)
 	api("POST /api/v1/auth/register", s.hRegister)
 	api("POST /api/v1/auth/login", s.hLogin)
@@ -172,6 +197,7 @@ func (s *Server) Handler(web http.Handler) http.Handler {
 	authed("POST /api/v1/links", s.hNewLink)
 	authed("GET /api/v1/state", s.hState)
 	authed("POST /api/v1/heartbeat", s.hHeartbeat)
+	authed("POST /api/v1/trust", s.hTrust)
 	authed("POST /api/v1/spaces", s.hCreateSpace)
 	authed("PATCH /api/v1/spaces/{id}", s.hUpdateSpace)
 	authed("DELETE /api/v1/spaces/{id}", s.hDeleteSpace)
@@ -263,12 +289,16 @@ func registerDevice(d *data, u *User, info *DeviceInfo) (*Device, error) {
 			dv.LastSeen = time.Now()
 			return dv, nil
 		}
+		if err := takeOver(info); err != nil {
+			return nil, err
+		}
 		d.removeDevice(dv.ID) // computer switched accounts
 	}
 	dv := &Device{ID: newID(), UserID: u.ID, DeviceID: id, Name: uniqueDeviceName(d, u.ID, name),
 		Platform: info.Platform, ClientVersion: info.Version, AutoJoin: true,
-		CreatedAt: time.Now(), LastSeen: time.Now()}
+		CreatedAt: time.Now(), LastSeen: time.Now(), Unconfirmed: true, Confirms: info.proven}
 	d.Devices = append(d.Devices, dv)
+	dv.Unconfirmed = d.awaitsConfirm(dv)
 	if dv.Pending = needsApproval(d, u); dv.Pending {
 		return dv, nil // spaces are offered once an admin approves it
 	}
@@ -324,7 +354,7 @@ func (s *Server) hInfo(w http.ResponseWriter, r *http.Request) (any, error) {
 			"product": "opensync-hub", // wire value kept: clients before v1.3 only accept this name
 			"name":    d.Settings.HubName, "version": Version, "lan": s.Cfg.LAN,
 			"needsSetup": len(d.Users) == 0, "registration": d.Settings.Registration,
-			"hubId": s.HubID.String(),
+			"hubId": s.HubID.String(), "setupCode": len(d.Users) == 0 && s.Cfg.SetupCode != "",
 		}
 	})
 	return out, nil
@@ -334,6 +364,7 @@ type credentials struct {
 	Username string      `json:"username"`
 	Password string      `json:"password"`
 	Invite   string      `json:"invite"`
+	Code     string      `json:"code"` // setup code
 	Device   *DeviceInfo `json:"device"`
 }
 
@@ -342,10 +373,7 @@ func validCreds(c *credentials) error {
 	if len([]rune(c.Username)) < 2 || len([]rune(c.Username)) > 32 || strings.ContainsAny(c.Username, " /\\:@") {
 		return httpErr(400, "用户名需为 2-32 个字符，且不能包含空格或 / \\ : @")
 	}
-	if len(c.Password) < 6 {
-		return httpErr(400, "密码至少 6 位")
-	}
-	return nil
+	return validPassword(c.Password)
 }
 
 func (s *Server) hSetup(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -353,7 +381,16 @@ func (s *Server) hSetup(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err := readJSON(r, &c); err != nil {
 		return nil, err
 	}
+	if !s.Store.NeedsSetup() {
+		return nil, httpErr(409, "该服务器已完成初始化")
+	}
+	if err := s.checkSetup(r, c.Code); err != nil {
+		return nil, err
+	}
 	if err := validCreds(&c); err != nil {
+		return nil, err
+	}
+	if err := s.checkProof(c.Device); err != nil {
 		return nil, err
 	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte(c.Password), bcrypt.DefaultCost)
@@ -368,6 +405,9 @@ func (s *Server) hSetup(w http.ResponseWriter, r *http.Request) (any, error) {
 		res, err = s.loginResult(d, u, c.Device)
 		return []string{u.ID}, err
 	})
+	if err == nil {
+		s.setupDone()
+	}
 	setSessionCookie(w, r, res, err)
 	return res, err
 }
@@ -382,6 +422,9 @@ func (s *Server) hRegister(w http.ResponseWriter, r *http.Request) (any, error) 
 	}
 	if s.passwordLoginDisabled() {
 		return nil, httpErr(403, "该服务器只允许用单位账号登录")
+	}
+	if err := s.checkProof(c.Device); err != nil {
+		return nil, err
 	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte(c.Password), bcrypt.DefaultCost)
 	var res *LoginResponse
@@ -405,6 +448,13 @@ func (s *Server) hRegister(w http.ResponseWriter, r *http.Request) (any, error) 
 		}
 		if d.userByName(c.Username) != nil {
 			return nil, httpErr(409, "用户名已被占用")
+		}
+		if c.Device != nil { // before anything is changed
+			if dv := d.deviceBySTID(devid.Normalize(c.Device.DeviceID)); dv != nil {
+				if err := takeOver(c.Device); err != nil {
+					return nil, err
+				}
+			}
 		}
 		u := &User{ID: newID(), Username: c.Username, PasswordHash: string(hash), CreatedAt: time.Now()}
 		d.Users = append(d.Users, u)
@@ -434,9 +484,17 @@ func (s *Server) hLogin(w http.ResponseWriter, r *http.Request) (any, error) {
 			u = &cp
 		}
 	})
-	if u == nil || bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(c.Password)) != nil {
-		time.Sleep(300 * time.Millisecond)
+	hash := ""
+	if u != nil {
+		hash = u.PasswordHash
+	}
+	if err := s.checkPassword(r, strings.TrimSpace(c.Username), hash, c.Password); errors.Is(err, errWrongPassword) {
 		return nil, httpErr(401, "用户名或密码错误")
+	} else if err != nil {
+		return nil, err
+	}
+	if err := s.checkProof(c.Device); err != nil {
+		return nil, err
 	}
 	var res *LoginResponse
 	err := s.Store.Write(func(d *data) ([]string, error) {
@@ -463,6 +521,9 @@ func (s *Server) hJoin(w http.ResponseWriter, r *http.Request) (any, error) {
 	if req.Device == nil {
 		return nil, httpErr(400, "缺少设备信息")
 	}
+	if err := s.checkProof(req.Device); err != nil {
+		return nil, err
+	}
 	var res *LoginResponse
 	err := s.Store.Write(func(d *data) ([]string, error) {
 		if lr, bump, ok, err := s.joinAgentLink(d, req.Code, req.Device); ok {
@@ -482,9 +543,10 @@ func (s *Server) hJoin(w http.ResponseWriter, r *http.Request) (any, error) {
 		if u == nil {
 			return nil, httpErr(400, "账号不存在")
 		}
-		jc.Uses++
 		var err error
-		res, err = s.loginResult(d, u, req.Device)
+		if res, err = s.loginResult(d, u, req.Device); err == nil {
+			jc.Uses++
+		}
 		return []string{u.ID}, err
 	})
 	return res, err
@@ -569,16 +631,19 @@ func (s *Server) hChangePassword(w http.ResponseWriter, r *http.Request, a *ctxA
 	if err := readJSON(r, &req); err != nil {
 		return nil, err
 	}
-	if bcrypt.CompareHashAndPassword([]byte(a.user.PasswordHash), []byte(req.Old)) != nil {
+	if err := s.checkPassword(r, a.user.Username, a.user.PasswordHash, req.Old); errors.Is(err, errWrongPassword) {
 		return nil, httpErr(400, "原密码不正确")
+	} else if err != nil {
+		return nil, err
 	}
-	if len(req.New) < 6 {
-		return nil, httpErr(400, "新密码至少 6 位")
+	if err := validPassword(req.New); err != nil {
+		return nil, err
 	}
 	hash, _ := bcrypt.GenerateFromPassword([]byte(req.New), bcrypt.DefaultCost)
 	err := s.Store.Write(func(d *data) ([]string, error) {
 		if u := d.user(a.user.ID); u != nil {
 			u.PasswordHash = string(hash)
+			dropSessions(d, u.ID, requestToken(r))
 		}
 		return nil, nil
 	})
@@ -670,6 +735,11 @@ func (s *Server) networkView(r *http.Request, d *data) NetworkView {
 // in-process, by the computer that runs an embedded LAN hub: the first call
 // creates the owner account.
 func (s *Server) LocalLogin(username string, dev *DeviceInfo) (*LoginResponse, error) {
+	if dev != nil {
+		cp := *dev
+		cp.proven = true // this very process runs that computer's engine
+		dev = &cp
+	}
 	var res *LoginResponse
 	err := s.Store.Write(func(d *data) ([]string, error) {
 		var u *User
@@ -699,14 +769,14 @@ func (s *Server) buildState(r *http.Request, d *data, a *ctxAuth) *StateView {
 		return pendingState(s, d, a)
 	}
 	st := &StateView{Rev: d.UserRev[a.user.ID], HubName: d.Settings.HubName, HubID: s.HubID.String(),
-		User: userView(a.user), Network: s.networkView(r, d), Devices: []DeviceView{}, Spaces: []*Space{}}
+		User: userView(a.user), Network: s.networkView(r, d), Devices: []DeviceView{}, Spaces: []*Space{}, Trust: true}
 	for _, dv := range d.Devices {
 		if dv.UserID == a.user.ID && (a.device == nil || !dv.Pending) { // clients never peer with pending computers
-			st.Devices = append(st.Devices, deviceView(dv, a.device))
+			st.Devices = append(st.Devices, stateDevice(d, dv, a.device))
 		}
 	}
 	if a.device != nil {
-		v := deviceView(a.device, a.device)
+		v := stateDevice(d, a.device, a.device)
 		st.Me = &v
 	}
 	for _, sp := range d.Spaces {
@@ -1270,7 +1340,7 @@ func setSessionCookie(w http.ResponseWriter, r *http.Request, res *LoginResponse
 		return // devices use bearer tokens
 	}
 	http.SetCookie(w, &http.Cookie{Name: "os_session", Value: res.Token, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil, MaxAge: 30 * 24 * 3600})
+		SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: 30 * 24 * 3600})
 }
 
 // SetName renames the hub (used by the embedded LAN hub).

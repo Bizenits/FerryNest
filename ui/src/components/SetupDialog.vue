@@ -20,7 +20,7 @@ const sep = computed(() => (s.value.app.os === 'windows' ? '\\' : '/'))
 onMounted(async () => {
   for (const x of offered.value) {
     rows[x.id] = { sync: true, path: '' }
-    try { rows[x.id].path = (await api<{ path: string }>('GET', '/setup/suggest?name=' + encodeURIComponent(x.name))).path } catch {}
+    try { rows[x.id].path = (await api<{ path: string }>('GET', '/setup/suggest?id=' + encodeURIComponent(x.id) + '&name=' + encodeURIComponent(x.name))).path } catch {}
   }
 })
 

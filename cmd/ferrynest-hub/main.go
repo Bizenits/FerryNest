@@ -84,7 +84,7 @@ func main() {
 		log.Fatal(err)
 	}
 	store, hubID := h.Store, h.Server.HubID
-	printBanner(store, *domain, *httpAddr, hubID.String())
+	printBanner(store, *domain, *httpAddr, hubID.String(), h.Server.Cfg.SetupCode)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
@@ -93,7 +93,7 @@ func main() {
 	h.Close()
 }
 
-func printBanner(s *hub.Store, domain, httpAddr, hubID string) {
+func printBanner(s *hub.Store, domain, httpAddr, hubID, setupCode string) {
 	url := "https://" + domain
 	if domain == "" {
 		ip := "<server-ip>"
@@ -106,7 +106,8 @@ func printBanner(s *hub.Store, domain, httpAddr, hubID string) {
 	log.Printf("FerryNest Hub %s started", hub.Version)
 	log.Printf("Hub ID: %s", hubID)
 	if s.NeedsSetup() {
-		log.Printf("👉 First run: open %s in a browser to create the admin account", url)
+		log.Printf("👉 First run: open %s/#setup=%s in a browser to create the admin account", url, setupCode)
+		log.Printf("   Setup code: %s (also in the file setup-code of the data folder)", hub.FormatSetupCode(setupCode))
 	} else {
 		log.Printf("👉 Admin: %s", url)
 	}
