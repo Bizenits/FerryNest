@@ -9,6 +9,7 @@ BIN=$ROOT/build
 T=${E2E_DIR:-$(mktemp -d)}
 echo "工作目录: $T"
 export FERRYNEST_ENGINE=${FERRYNEST_ENGINE:-$BIN/engine/syncthing}
+export FERRYNEST_NO_UPDATE_CHECK=1
 export FERRYNEST_LAN_PORT=28029      # UDP discovery port (test only)
 export FERRYNEST_LAN_HUB_PORT=28480  # host's HTTPS port (test only)
 
@@ -38,6 +39,14 @@ wait_for() { # description timeout cmd...
   local d=$1 to=$2; shift 2
   for _ in $(seq 1 "$to"); do if "$@" >/dev/null 2>&1; then pass "$d"; return 0; fi; sleep 1; done
   fail "$d (超时 ${to}s)"
+}
+confirm_new() { # client: the user clicks "It is mine" for the one new computer
+  for _ in $(seq 1 60); do
+    id=$(api "$1" GET /api/state | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["newDevices"][0]["id"] if d["newDevices"] else "")')
+    [ -n "$id" ] && api "$1" POST "/api/new-devices/$id/confirm" | grep -q '"ok":true' && { pass "$1 上确认了新电脑"; return 0; }
+    sleep 1
+  done
+  fail "$1 没有询问新电脑"
 }
 ready() { api "$1" GET /api/state | grep -q '"running":true'; }
 wait_for "A 引擎就绪" 60 ready A
@@ -73,6 +82,7 @@ r=$(api B POST /api/pair "{\"hubUrl\":\"$url\",\"hubPin\":\"$hubid\",\"code\":\"
 echo "$r" | grep -q '"ok":true' || fail "配对失败: $r"
 api A GET "/api/pair-code/$code" | grep -q '"used"' || fail "A 没有看到配对完成"
 pass "B 输入配对码加入，A 看到“已加入”"
+confirm_new A
 
 # 5. B chooses where the space goes (not the default folder)
 wait_for "B 显示“选择要同步的内容”" 30 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"setupPending\":true'"

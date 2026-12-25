@@ -12,7 +12,7 @@ T=${E2E_DIR:-$(mktemp -d)}
 echo "工作目录: $T"
 HUB_HTTP=28080
 export FERRYNEST_ENGINE=${FERRYNEST_ENGINE:-$BIN/engine/syncthing}
-export FERRYNEST_DEV_NO_LOCAL=1
+export FERRYNEST_DEV_NO_LOCAL=1 FERRYNEST_NO_UPDATE_CHECK=1
 [ "${RELAY:-}" = 1 ] && export FERRYNEST_DEV_RELAY_ONLY=1
 
 pids=()
@@ -49,12 +49,29 @@ wait_for() { # description timeout cmd...
   fail "$d (超时 ${to}s)"
 }
 
+confirm() { # client name: the user clicks "It is mine" for a new computer
+  local id=""
+  for _ in $(seq 1 60); do
+    id=$(api "$1" GET /api/state | jq -r --arg n "$2" '.newDevices[]? | select(.name == $n) | .id' | head -1)
+    if [ -n "$id" ]; then
+      api "$1" POST "/api/new-devices/$id/confirm" | grep -q '"ok":true' && { pass "$1 上确认新电脑 $2"; return 0; }
+    fi
+    sleep 1
+  done
+  fail "$1 没有询问新电脑 $2"
+}
+name_of() { api "$1" GET /api/state | jq -r '.me.name'; }
+
 wait_for "客户端 A 引擎就绪" 60 sh -c "curl -s -b ferrynest=\$(cat $T/A/headless-token) http://127.0.0.1:28385/api/state | grep -q '\"running\":true'"
 wait_for "客户端 B 引擎就绪" 60 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"running\":true'"
 
 # 1. A connects to a fresh hub → setup step → creates admin account
 r=$(api A POST /api/connect '{"link":"127.0.0.1:28080"}'); echo "$r" | grep -q '"step":"setup"' || fail "全新 Hub 应进入初始化步骤: $r"
-r=$(api A POST /api/connect/account '{"step":"setup","hubUrl":"http://127.0.0.1:28080","username":"ceo","password":"secret123"}')
+r=$(api A POST /api/connect/account '{"step":"setup","hubUrl":"http://127.0.0.1:28080","username":"ceo","password":"secret12345"}')
+echo "$r" | grep -q '"error"' || fail "没有初始化码也能创建管理员: $r"
+scode=$(cat "$T/A-home/ferrynest/data/setup-code")
+grep -q "$scode" "$T/hub.log" || fail "启动日志里应显示初始化码"
+r=$(api A POST /api/connect/account "{\"step\":\"setup\",\"hubUrl\":\"http://127.0.0.1:28080\",\"username\":\"ceo\",\"password\":\"secret12345\",\"code\":\"$scode\"}")
 echo "$r" | grep -q '"ok":true' || fail "初始化管理员失败: $r"
 pass "A 在客户端内完成 Hub 初始化（管理员 ceo）"
 
@@ -75,8 +92,15 @@ pass "自动识别项目类型：$r"
 r=$(api A POST /api/spaces "{\"path\":\"$P\",\"templates\":[\"node\"]}"); echo "$r" | grep -q '"folderId"' || fail "创建空间失败: $r"
 pass "A 创建同步空间 demo"
 
-# 4. B auto-joins and receives files
+# 4. B auto-joins; it gets files only after the user confirmed it on A
 BP="$T/B-home/FerryNest/demo"
+NB=$(name_of B)
+wait_for "B 提示等待确认" 30 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | jq -e '.me.unconfirmed' >/dev/null"
+sleep 8
+[ -e "$BP/src/a.txt" ] && fail "确认之前 B 不应收到任何文件"
+pass "确认之前 B 没有收到任何文件"
+confirm A "$NB"
+wait_for "B 不再等待确认" 30 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | jq -e '.me.unconfirmed != true' >/dev/null"
 wait_for "B 自动加入并收到文件" 90 grep -q "hello from A" "$BP/src/a.txt"
 [ -e "$BP/node_modules" ] && fail "node_modules 不应被同步"
 pass "node_modules 已按模板忽略"
@@ -125,6 +149,11 @@ pass "B 弹出配对确认，用户点击“允许”"
 wait "$jpid" || { cat "$T/join.out"; fail "智能体配对失败"; }
 cat "$T/join.out"
 wait_for "B 重新加入后自动恢复同步空间" 60 sh -c "curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"connected\":true'"
+confirm A "$NB" # a computer that was removed is asked about again
+# wait until files really flow again before the next steps write on B
+echo "back again" > "$P/src/rejoined.txt"
+wait_for "B 在原来的文件夹里继续同步" 120 grep -q "back again" "$BP/src/rejoined.txt"
+[ -e "$T/B-home/FerryNest/demo (2)" ] && fail "重新加入不应另建一个文件夹"
 
 # 10. agent device: scoped link, unattended `ferrynest join` (no dialog)
 full=$(api A POST /api/link | sed -E 's/.*"url":"([^"]+)".*/\1/')
@@ -145,7 +174,8 @@ wait_for "智能体设备 C 无人值守加入并收到文件" 120 grep -q "edit
 grep -q "agent device: receiveonly" "$T/C.out" || { cat "$T/C.out"; fail "ferrynest join 应打印加入的范围"; }
 [ -e "$T/C-root/agent-notes" ] && fail "智能体设备不应收到范围外的空间"
 api A GET /api/state | grep -q '"agent":{' || fail "A 的设备列表应标出智能体设备"
-pass "智能体设备只同步链接里的空间，设备列表显示到期时间"
+api A GET /api/state | jq -e '.newDevices | length == 0' >/dev/null || fail "从 A 生成的智能体链接加入时不应再询问"
+pass "智能体设备只同步链接里的空间，设备列表显示到期时间，加入时不用再确认"
 
 # 11. write lease: while A holds it, B syncs the space receive-only
 r=$(api A POST "/api/spaces/$sid/lease" '{"minutes":5,"reason":"e2e"}'); echo "$r" | grep -q '"expiresAt"' || fail "A 取得租约失败: $r"

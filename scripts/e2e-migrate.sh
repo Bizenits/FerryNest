@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 BIN=$ROOT/build
 ST=${FERRYNEST_ENGINE:-$BIN/engine/syncthing}
-export FERRYNEST_ENGINE=$ST FERRYNEST_DEV_NO_LOCAL=1
+export FERRYNEST_ENGINE=$ST FERRYNEST_DEV_NO_LOCAL=1 FERRYNEST_NO_UPDATE_CHECK=1
 T=${E2E_DIR:-$(mktemp -d)}
 echo "工作目录: $T"
 pids=()
@@ -46,12 +46,21 @@ wait_for "旧 Syncthing（A）运行中" 30 curl -sf http://127.0.0.1:28400/rest
 start() { mkdir -p "$T/$1-home"; HOME="$T/$1-home" FERRYNEST_LISTEN_PORT=$3 FERRYNEST_LEGACY_SYNCTHING="$T/legacy-$1" "$BIN/ferrynest" --headless --config-dir "$T/$1" --port "$2" >"$T/$1.log" 2>&1 & pids+=($!); }
 start A 28385 32000; start B 28386 32001; sleep 1
 api() { local port=28385; [ "$1" = B ] && port=28386; curl -sS -X "$2" -b "ferrynest=$(cat "$T/$1/headless-token")" -H 'Content-Type: application/json' ${4:+-d "$4"} "http://127.0.0.1:$port$3"; }
+confirm_new() { # client: the user clicks "It is mine" for the one new computer
+  for _ in $(seq 1 60); do
+    id=$(api "$1" GET /api/state | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["newDevices"][0]["id"] if d["newDevices"] else "")')
+    [ -n "$id" ] && api "$1" POST "/api/new-devices/$id/confirm" | grep -q '"ok":true' && { pass "$1 上确认了新电脑"; return 0; }
+    sleep 1
+  done
+  fail "$1 没有询问新电脑"
+}
 wait_for "客户端就绪" 60 sh -c "curl -s -b ferrynest=\$(cat $T/A/headless-token) http://127.0.0.1:28385/api/state | grep -q '\"running\":true' && curl -s -b ferrynest=\$(cat $T/B/headless-token) http://127.0.0.1:28386/api/state | grep -q '\"running\":true'"
 api A POST /api/connect '{"link":"127.0.0.1:28080"}' >/dev/null
-api A POST /api/connect/account '{"step":"setup","hubUrl":"http://127.0.0.1:28080","username":"ceo","password":"secret123"}' | grep -q '"ok":true' || fail "初始化"
+api A POST /api/connect/account '{"step":"setup","hubUrl":"http://127.0.0.1:28080","username":"ceo","password":"secret12345","code":"'"$(cat "$T/hub/setup-code")"'"}' | grep -q '"ok":true' || fail "初始化"
 link=$(api A POST /api/link | sed -E 's/.*"url":"([^"]+)".*/\1/')
 api B POST /api/connect "{\"link\":\"$link\"}" | grep -q '"done":true' || fail "B 加入"
 pass "A、B 已连接到同一账号"
+confirm_new A
 
 # --- A migrates
 r=$(api A GET /api/legacy); echo "   A 扫描：$r" | cut -c1-200
