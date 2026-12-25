@@ -22,10 +22,11 @@ FerryNest 有两套 HTTP API：
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/hub/info` | `{product:"ferrynest-hub", name, version, needsSetup, registration, hubId}` |
-| POST | `/setup` | 首次初始化管理员。`{username, password, device?}` → `LoginResponse`；已初始化时返回 409 |
+| GET | `/hub/info` | `{product:"ferrynest-hub", name, version, needsSetup, setupCode, registration, hubId}`。`setupCode` 为真时，初始化需要初始化码 |
+| GET | `/auth/challenge` | `{challenge}`，5 分钟内用一次，用来证明设备身份（见下） |
+| POST | `/setup` | 首次初始化管理员。`{username, password, code, device?}` → `LoginResponse`；`code` 是初始化码，不对时返回 403；已初始化时返回 409。局域网主机不接受这个接口 |
 | POST | `/auth/register` | `{username, password, invite?, device?}` → `LoginResponse`。注册策略为 `invite` 时必须带有效邀请码 |
-| POST | `/auth/login` | `{username, password, device?}` → `LoginResponse` |
+| POST | `/auth/login` | `{username, password, device?}` → `LoginResponse`；同一来源地址对同一账号连续失败 5 次后暂停，返回 429 |
 | POST | `/join` | **连接链接加入**。`{code, device}` → `LoginResponse` |
 | GET | `/links/{code}` | 连接链接信息 `{valid, username, hubName, expiresAt}` |
 | GET | `/invites/{code}` | 邀请信息 `{valid, invitedBy, hubName}` |
@@ -33,6 +34,8 @@ FerryNest 有两套 HTTP API：
 | GET | `/download/{os}` | （不在 `/api/v1` 下）下载安装包，`os` 为 `mac`、`windows`、`linux` |
 
 `device`（`DeviceInfo`）：`{deviceId: "<Syncthing 设备 ID>", name, platform, version}`。带 `device` 时返回**设备令牌**（长期有效，移除设备即失效）；不带时返回 30 天有效的网页会话令牌，并同时写入 Cookie。
+
+`device.proof`（1.4 起）：`{challenge, cert, sig}`，用设备证书的私钥对 `ferrynest:device-proof/1`、Hub ID、`challenge`、设备 ID 签名，证明这台电脑确实拥有该设备 ID。没有证明时仍可加入，但不能把已属于其它账号的设备 ID 移过来（返回 409）。
 
 `LoginResponse`：`{token, user: {id, username, isAdmin}, device?: DeviceView, hubId}`
 
@@ -42,11 +45,12 @@ FerryNest 有两套 HTTP API：
 |---|---|---|
 | GET | `/me` | 当前用户与设备 |
 | POST | `/auth/logout` | 注销网页会话 |
-| POST | `/account/password` | `{old, new}` |
+| POST | `/account/password` | `{old, new}`，新密码至少 10 位。其它网页会话、未用的连接链接、配对码和智能体设备链接随之失效 |
 | POST | `/links` | 生成连接链接 `{code, url, expiresAt}`（7 天、最多 20 台设备） |
 | PATCH | `/devices/{id\|me}` | `{name?, autoJoin?}` |
 | DELETE | `/devices/{id\|me}` | 移除设备：吊销令牌、从所有空间移除、发现与中继拒绝该设备 |
 | POST | `/heartbeat` | 仅设备令牌可用。`{status: DeviceStatus, platform, version}` → `{devices: [DeviceView]}` |
+| POST | `/trust` | 仅设备令牌可用。上传本机证书、加入时接受的电脑名单，以及对其它电脑的确认：`{cert, peers?, vouches?: [{device, by, at, folders?, until?, sig}]}`。Hub 只保存和转发，签名由各台电脑自己验证 |
 
 ### 期望状态（客户端编排的核心）
 
@@ -236,7 +240,8 @@ FerryNest 有两套 HTTP API：
 | POST / DELETE | `/api/lan/host` | 让这台电脑作为主机 / 停止 |
 | POST | `/api/pair` | `{hubUrl, hubPin, code}` 用配对码加入 |
 | POST | `/api/pair-code`、GET `/api/pair-code/{code}` | 生成配对码 / 查询是否已被使用 |
-| GET | `/api/setup/suggest?name=` | 某个空间的默认存放位置 |
+| POST | `/api/new-devices/{id}/confirm` | 确认一台新电脑，`id` 来自 `/api/state` 的 `newDevices`；智能体不能调用 |
+| GET | `/api/setup/suggest?id=&name=` | 某个空间的默认存放位置 |
 | POST | `/api/setup` | `{spaces:[{id, sync, path}], autoJoin}` 提交首次选择 |
 | POST | `/api/setup/skip` | 全部使用默认位置 |
 | POST | `/api/spaces/{id}/relocate` | `{path, move}` 更改本机位置 |

@@ -1,5 +1,6 @@
 # FerryNest Hub
 #   docker compose up -d      然后浏览器打开 http://<服务器IP>:8080 完成初始化
+#   初始化码：docker compose logs hub | grep "Setup code"，或看 ./data/setup-code
 services:
   hub:
     image: ghcr.io/bizenits/ferrynest-hub:latest

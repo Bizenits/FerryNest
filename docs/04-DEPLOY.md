@@ -48,7 +48,7 @@ cd deploy && docker compose up -d
 
 两个可以只装一个，也可以都装在同一台飞牛上。
 
-**服务器**：安装后在应用中心点「打开」，第一次打开时创建管理员账号；客户端输入 `飞牛IP:8080` 连接。数据在飞牛「文件管理」里的应用共享文件夹 `ferrynest-hub/data`，可以直接备份。从其它电脑搬过来：先在应用中心停止 FerryNest 服务器、并停掉原来的服务器，把原来 `data` 文件夹里的全部文件复制进去，再启动。账号、空间和已连接的电脑都会保留，客户端会在局域网里按服务器标识自动找到新地址。
+**服务器**：安装后在应用中心点「打开」，第一次打开时创建管理员账号，初始化码在应用共享文件夹 `ferrynest-hub/data` 的 `setup-code` 文件里；客户端输入 `飞牛IP:8080` 连接。数据在飞牛「文件管理」里的应用共享文件夹 `ferrynest-hub/data`，可以直接备份。从其它电脑搬过来：先在应用中心停止 FerryNest 服务器、并停掉原来的服务器，把原来 `data` 文件夹里的全部文件复制进去，再启动。账号、空间和已连接的电脑都会保留，客户端会在局域网里按服务器标识自动找到新地址。
 
 **客户端**：安装时设置管理密码（至少 8 位），之后点「打开」用这个密码登录，输入服务器地址或粘贴连接链接加入。同步的文件默认放在应用共享文件夹 `ferrynest/sync`；要同步 NAS 上已有的文件夹，先在应用「设置」里给它授权，再在 FerryNest 里选择。修改管理密码：应用中心 → FerryNest 客户端 → 设置。客户端以 root 运行，这样能读写你授权的任何文件夹，也能接管下面的 Syncthing。
 
@@ -68,7 +68,15 @@ cd deploy && docker compose up -d
 
 ## 首次初始化
 
-浏览器打开 `http://<服务器IP>:8080`（或 `https://<域名>`），创建管理员账号即可。之后：
+浏览器打开 `http://<服务器IP>:8080`（或 `https://<域名>`），创建管理员账号即可。
+
+页面会要求填写**初始化码**，这样别人先发现你的新服务器也没法抢先成为管理员。初始化码只能用一次，可以在这些地方看到：
+
+- 一键脚本安装结束时会打印，并给出带初始化码的网址，直接打开即可；
+- 启动日志：`journalctl -u ferrynest-hub`，Docker 用 `docker logs ferrynest-hub`；
+- 数据目录里的 `setup-code` 文件（创建账号后自动删除）。
+
+脚本化安装可以用环境变量 `FERRYNEST_SETUP_CODE` 预先指定（至少 8 位字母或数字）。之后：
 
 - **自己的新电脑**：Hub 网页「添加电脑」→ 复制连接链接 → 在新电脑上打开。
 - **邀请家人/同事**：「服务器管理」→「生成邀请链接」→ 发给对方，对方打开链接注册即可。
@@ -100,6 +108,8 @@ cd deploy && docker compose up -d
 | `FERRYNEST_PUBLIC_HOST` | `--public-host` | 自动 | 客户端连接 Hub 用的域名/IP，默认取客户端访问时的地址 |
 | `FERRYNEST_PUBLIC_URL` | `--public-url` | 自动 | 生成连接链接用的网址（反向代理时设置） |
 | `FERRYNEST_PUBLIC_IP` | — | 自动 | 公网 IP（端口映射/NAT 后的服务器设置） |
+| `FERRYNEST_SETUP_CODE` | — | 自动生成 | 第一次创建管理员账号要填的初始化码 |
+| `FERRYNEST_TRUSTED_PROXIES` | — | 仅本机 | 反向代理不在本机时填它的地址或网段（逗号分隔），登录限速才能分清是谁在尝试 |
 | `FERRYNEST_DOWNLOAD_BASE` | `--download-base` | 无 | 本地没有安装包时，下载按钮跳转的地址 |
 | `FERRYNEST_OIDC_ISSUER` | `--oidc-issuer` | 无 | 单位账号登录（SSO）：OpenID Connect 签发者地址（https），见下文 |
 | `FERRYNEST_OIDC_CLIENT_ID` | `--oidc-client-id` | 无 | SSO：在身份提供方注册的客户端 ID |
@@ -119,6 +129,7 @@ server {
     proxy_pass http://127.0.0.1:8080;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # 登录限速按来源地址计算
     proxy_read_timeout 90s;   # 客户端使用 55 秒长轮询
     proxy_buffering off;      # 远程 MCP（/mcp）使用流式响应
   }

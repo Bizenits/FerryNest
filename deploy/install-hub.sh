@@ -74,7 +74,19 @@ rm -rf "$tmp"
 
 IP=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')
 URL=${DOMAIN:+https://$DOMAIN}; URL=${URL:-http://$IP:8080}
+# A new server has a one-time code for creating the admin account.
+CODE=
+for _ in $(seq 1 20); do
+  [ -s /var/lib/ferrynest-hub/setup-code ] && { CODE=$(cat /var/lib/ferrynest-hub/setup-code); break; }
+  sleep 0.25
+done
 echo
 echo "✅ FerryNest Hub 已启动"
-echo "👉 在浏览器打开 $URL 创建管理员账号，然后按页面提示添加电脑。"
+if [ -n "$CODE" ]; then
+  echo "👉 在浏览器打开 $URL/#setup=$CODE 创建管理员账号，然后按页面提示添加电脑。"
+  echo "   初始化码：$CODE（只能用一次，也可以在客户端里输入）"
+else
+  echo "👉 在浏览器打开 $URL"
+fi
+[ -n "$DOMAIN" ] || echo "⚠️  现在用的是没有加密的 HTTP。服务器在公网上时，请准备一个域名并用 DOMAIN=你的域名 重新运行本脚本，自动启用 HTTPS。"
 echo "   云服务器请在安全组放行：TCP 8080, 8443, 22067；UDP 3478-3479${DOMAIN:+；TCP 80, 443}"
