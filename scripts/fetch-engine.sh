@@ -2,7 +2,7 @@
 # Download the pinned Syncthing engine for a platform into build/engine/<os>-<arch>/
 #   scripts/fetch-engine.sh linux amd64
 set -euo pipefail
-ST_VERSION=${ST_VERSION:-v2.1.7}
+ST_VERSION=${ST_VERSION:-v2.2.0}
 OS=${1:?os: linux|darwin|windows}
 ARCH=${2:?arch: amd64|arm64}
 OUT=build/engine/$OS-$ARCH
