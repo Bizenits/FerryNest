@@ -1,6 +1,6 @@
 # 与 Mindpool（Octop 本地 AI 工作台）配合使用
 
-> 状态：v1.x 开发中（分支 `feat/fleet`），尚未发布。本文说明 FerryNest 这一侧的接入方式；Octop / Mindpool 的设置项名称以其当前版本为准。
+> 状态：1.4.0 起可用。本文说明 FerryNest 这一侧的接入方式；Octop / Mindpool 的设置项名称以其当前版本为准。
 
 Mindpool 是基于开源 Octop 的本地 AI 工作台，主线是“本地客户端 + 本地工作文件夹”。FerryNest 在其中的角色是**智能体的跨电脑文件同步层**：
 
