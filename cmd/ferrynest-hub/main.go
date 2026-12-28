@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -27,22 +28,28 @@ func env(k, def string) string {
 	return def
 }
 
-func port(addr string) int {
-	_, p, err := net.SplitHostPort(addr)
-	if err != nil {
+func envInt(k string) int {
+	v := os.Getenv(k)
+	if v == "" {
 		return 0
 	}
-	n, _ := strconv.Atoi(p)
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		log.Fatalf("%s=%q is not a port number", k, v)
+	}
 	return n
 }
 
 func main() {
 	compat.Env()
 	dataDir := flag.String("data", env("FERRYNEST_DATA", "./data"), "data directory")
-	httpAddr := flag.String("http", env("FERRYNEST_HTTP", ":8080"), "web/API listen address")
-	discoAddr := flag.String("disco", env("FERRYNEST_DISCO", ":8443"), "discovery listen address")
-	relayAddr := flag.String("relay", env("FERRYNEST_RELAY", ":22067"), "relay listen address")
-	stunAddr := flag.String("stun", env("FERRYNEST_STUN", ":3478"), "STUN listen address (port+1 is used too)")
+	httpAddr := flag.String("http", env("FERRYNEST_HTTP", ""), "web/API listen address (default: base port)")
+	basePort := flag.Int("base-port", envInt("FERRYNEST_BASE_PORT"), "first of five consecutive ports: web, discovery, relay (TCP), STUN (2x UDP); default 22080, or the ports this data directory was set up with")
+	legacyWeb := flag.Bool("legacy-web", env("FERRYNEST_LEGACY_WEB", "") == "true", "a server set up with 1.4.0 or earlier also answers on its old web port 8080")
+	showPorts := flag.Bool("show-ports", false, "print the ports this hub uses as WEB=… DISCO=… RELAY=… STUN=… STUN2=… and exit")
+	discoAddr := flag.String("disco", env("FERRYNEST_DISCO", ""), "discovery listen address (default: base port + 1)")
+	relayAddr := flag.String("relay", env("FERRYNEST_RELAY", ""), "relay listen address (default: base port + 2)")
+	stunAddr := flag.String("stun", env("FERRYNEST_STUN", ""), "STUN listen address (default: base port + 3; port+1 is used too)")
 	publicHost := flag.String("public-host", env("FERRYNEST_PUBLIC_HOST", ""), "host name/IP clients use to reach this hub (default: auto)")
 	publicURL := flag.String("public-url", env("FERRYNEST_PUBLIC_URL", ""), "public URL, e.g. https://sync.example.com (default: auto)")
 	domain := flag.String("domain", env("FERRYNEST_DOMAIN", ""), "domain for automatic HTTPS certificates (needs ports 80/443)")
@@ -73,18 +80,31 @@ func main() {
 		recoverAccess(store, *enablePw, *resetPw)
 		return
 	}
-	h, err := hubhost.Start(hubhost.Options{
-		DataDir: *dataDir, HTTPAddr: *httpAddr, DiscoAddr: *discoAddr, RelayAddr: *relayAddr, StunAddr: *stunAddr,
+	o := hubhost.Options{
+		DataDir: *dataDir, BasePort: *basePort, LegacyWeb: *legacyWeb, HTTPAddr: *httpAddr, DiscoAddr: *discoAddr, RelayAddr: *relayAddr, StunAddr: *stunAddr,
 		PublicHost: *publicHost, PublicURL: *publicURL, Domain: *domain, DownloadsDir: *dlDir, DownloadBase: *dlBase,
 		OIDC: hub.OIDCConfig{Issuer: *oidcIssuer, ClientID: *oidcClient, ClientSecret: *oidcSecret,
 			AllowedDomains: splitList(*oidcDomains), AutoCreate: *oidcCreate, Button: *oidcButton},
 		Beacon: !*noBeacon,
-	})
+	}
+	ports, err := hubhost.PortsFor(o)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if *showPorts {
+		fmt.Printf("WEB=%d DISCO=%d RELAY=%d STUN=%d STUN2=%d\n", ports.Web, ports.Disco, ports.Relay, ports.Stun, ports.Stun+1)
+		return
+	}
+	h, err := hubhost.Start(o)
+	var inUse *hubhost.ErrInUse
+	if errors.As(err, &inUse) {
+		log.Fatalf("%v\nIs the hub already running? Otherwise move all its ports, for example: --base-port 23080", err)
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
 	store, hubID := h.Store, h.Server.HubID
-	printBanner(store, *domain, *httpAddr, hubID.String(), h.Server.Cfg.SetupCode)
+	printBanner(store, *domain, ports, hubID.String(), h.Server.Cfg.SetupCode)
 
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
@@ -93,7 +113,7 @@ func main() {
 	h.Close()
 }
 
-func printBanner(s *hub.Store, domain, httpAddr, hubID, setupCode string) {
+func printBanner(s *hub.Store, domain string, p hub.Ports, hubID, setupCode string) {
 	url := "https://" + domain
 	if domain == "" {
 		ip := "<server-ip>"
@@ -101,10 +121,15 @@ func printBanner(s *hub.Store, domain, httpAddr, hubID, setupCode string) {
 			ip = conn.LocalAddr().(*net.UDPAddr).IP.String()
 			conn.Close()
 		}
-		url = fmt.Sprintf("http://%s:%d", ip, port(httpAddr))
+		url = fmt.Sprintf("http://%s:%d", ip, p.Web)
 	}
 	log.Printf("FerryNest Hub %s started", hub.Version)
 	log.Printf("Hub ID: %s", hubID)
+	web := strconv.Itoa(p.Web)
+	if domain != "" {
+		web = "80, 443"
+	}
+	log.Printf("Ports to open (same number outside and inside a router): TCP %s, %d, %d; UDP %d, %d", web, p.Disco, p.Relay, p.Stun, p.Stun+1)
 	if s.NeedsSetup() {
 		log.Printf("👉 First run: open %s/#setup=%s in a browser to create the admin account", url, setupCode)
 		log.Printf("   Setup code: %s (also in the file setup-code of the data folder)", hub.FormatSetupCode(setupCode))

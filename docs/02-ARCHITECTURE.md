@@ -18,10 +18,10 @@
 
 ```
                     ┌────────────────────── ferrynest-hub（用户自部署，单进程）──────────────────────┐
-                    │  HTTP API / 网页（:8080 或 :443 自动证书）  账号·设备·空间编排·连接链接·下载页      │
-                    │  Discovery（:8443/TLS）  Syncthing 全局发现协议 v3，只收录/返回已注册设备              │
-                    │  Relay（:22067/TCP）     Syncthing 中继协议，带口令，打洞失败兜底                   │
-                    │  STUN（:3478,:3479/UDP） NAT 类型探测与 QUIC 打洞                                   │
+                    │  HTTP API / 网页（:22080 或 :443 自动证书）  账号·设备·空间编排·连接链接·下载页      │
+                    │  Discovery（:22081/TLS）  Syncthing 全局发现协议 v3，只收录/返回已注册设备              │
+                    │  Relay（:22082/TCP）     Syncthing 中继协议，带口令，打洞失败兜底                   │
+                    │  STUN（:22083,:22084/UDP） NAT 类型探测与 QUIC 打洞                                   │
                     │  存储：data/hub.json（原子写）+ data/hub-cert.pem                                    │
                     └──────────────▲─────────────────▲────────────────▲────────────────────────────────┘
                      编排(HTTPS长轮询)│        发现/中继/STUN│                │
@@ -76,10 +76,10 @@ internal/ignore     忽略模板与项目类型自动识别
 **引擎网络配置（私有模式）**
 
 ```
-globalAnnounceServers = ["https://<hub>:8443/v2/?id=<HUB-ID>"]
+globalAnnounceServers = ["https://<hub>:22081/v2/?id=<HUB-ID>"]
 listenAddresses       = ["tcp://0.0.0.0:22000", "quic://0.0.0.0:22000",
-                         "relay://<hub>:22067/?id=<HUB-ID>&token=<relay-token>"]
-stunServers           = ["<hub>:3478"]
+                         "relay://<hub>:22082/?id=<HUB-ID>&token=<relay-token>"]
+stunServers           = ["<hub>:22083"]
 localAnnounceEnabled  = true      # 局域网直连优先
 natEnabled            = true      # UPnP/NAT-PMP
 urAccepted = -1, crashReportingEnabled = false, autoUpgradeIntervalH = 0
@@ -93,10 +93,10 @@ Hub 用同一张自签证书服务发现与中继，客户端以 `id=` 固定校
 
 | 端口 | 协议 | 作用 |
 |---|---|---|
-| 8080/TCP（或 443 自动证书） | HTTP(S) | API、管理网页、连接链接落地页、客户端下载 |
-| 8443/TCP | HTTPS（公告需客户端证书） | Syncthing 全局发现（只接受/只返回已注册设备） |
-| 22067/TCP | TLS/TCP | 中继（协议模式 TLS，会话模式明文转发端到端密文） |
-| 3478,3479/UDP | STUN | 外网地址探测 + NAT 类型判定 |
+| 22080/TCP（或 443 自动证书） | HTTP(S) | API、管理网页、连接链接落地页、客户端下载 |
+| 22081/TCP | HTTPS（公告需客户端证书） | Syncthing 全局发现（只接受/只返回已注册设备） |
+| 22082/TCP | TLS/TCP | 中继（协议模式 TLS，会话模式明文转发端到端密文） |
+| 22083,22084/UDP | STUN | 外网地址探测 + NAT 类型判定 |
 
 **主要 API**（`/api/v1`）
 

@@ -187,7 +187,7 @@ html[lang="en"] [data-l="en"] { display: revert; }
         <!-- hub -->
         <rect x="150" y="8" width="100" height="46" rx="10" fill="var(--water)" stroke="var(--line)"/>
         <text x="200" y="28" text-anchor="middle" font-size="12" font-weight="600" fill="var(--ink)" font-family="IBM Plex Sans, sans-serif">Hub</text>
-        <text x="200" y="44" text-anchor="middle" font-size="10" fill="var(--muted)" font-family="IBM Plex Mono, monospace">:8443 · :22067</text>
+        <text x="200" y="44" text-anchor="middle" font-size="10" fill="var(--muted)" font-family="IBM Plex Mono, monospace">:22081 · :22082</text>
         <path d="M150 40 C 100 52, 70 70, 62 96" fill="none" stroke="var(--line)" stroke-dasharray="4 4"/>
         <path d="M250 40 C 300 52, 330 70, 338 96" fill="none" stroke="var(--line)" stroke-dasharray="4 4"/>
         <!-- laptop -->
@@ -291,10 +291,10 @@ html[lang="en"] [data-l="en"] { display: revert; }
           <table class="ports">
             <thead><tr><th><span data-l="zh">端口</span><span data-l="en">Port</span></th><th><span data-l="zh">用途</span><span data-l="en">Used for</span></th></tr></thead>
             <tbody>
-              <tr><td>8080/tcp</td><td><span data-l="zh">网页与 API（有域名时用 443 自动 HTTPS）</span><span data-l="en">Web and API (443 with automatic HTTPS when you have a domain)</span></td></tr>
-              <tr><td>8443/tcp</td><td><span data-l="zh">设备发现</span><span data-l="en">Device discovery</span></td></tr>
-              <tr><td>22067/tcp</td><td><span data-l="zh">中继（打洞失败时兜底）</span><span data-l="en">Relay fallback</span></td></tr>
-              <tr><td>3478–3479/udp</td><td><span data-l="zh">STUN 打洞</span><span data-l="en">STUN for NAT traversal</span></td></tr>
+              <tr><td>22080/tcp</td><td><span data-l="zh">网页与 API（有域名时用 443 自动 HTTPS）</span><span data-l="en">Web and API (443 with automatic HTTPS when you have a domain)</span></td></tr>
+              <tr><td>22081/tcp</td><td><span data-l="zh">设备发现</span><span data-l="en">Device discovery</span></td></tr>
+              <tr><td>22082/tcp</td><td><span data-l="zh">中继（打洞失败时兜底）</span><span data-l="en">Relay fallback</span></td></tr>
+              <tr><td>22083–22084/udp</td><td><span data-l="zh">STUN 打洞</span><span data-l="en">STUN for NAT traversal</span></td></tr>
             </tbody>
           </table>
         </div>

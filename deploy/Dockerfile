@@ -15,6 +15,6 @@ USER ferrynest
 VOLUME /data
 ENV FERRYNEST_DATA=/data
 # web/API, discovery, relay, STUN (udp, two ports)
-EXPOSE 8080/tcp 8443/tcp 22067/tcp 3478/udp 3479/udp
-HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/api/v1/hub/info >/dev/null || exit 1
+EXPOSE 22080/tcp 22081/tcp 22082/tcp 22083/udp 22084/udp
+HEALTHCHECK --interval=30s --timeout=3s CMD eval "$(ferrynest-hub --show-ports)" && nc -z 127.0.0.1 "$WEB" || exit 1
 ENTRYPOINT ["/usr/local/bin/ferrynest-hub"]

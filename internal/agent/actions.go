@@ -8,11 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/Bizenits/FerryNest/internal/hub"
 	"github.com/Bizenits/FerryNest/internal/hubclient"
+	"github.com/Bizenits/FerryNest/internal/hubhost"
 	"github.com/Bizenits/FerryNest/internal/i18n"
 	"github.com/Bizenits/FerryNest/internal/ignore"
 	"github.com/Bizenits/FerryNest/internal/platform"
@@ -127,6 +129,17 @@ func (a *Agent) requireNotConnected() error {
 	return nil
 }
 
+// addressCandidates lists the hub URLs to try for an address without a
+// scheme. Without a port: a LAN host (TLS) or a server on the default port,
+// a server from 1.4.0 or earlier (8080), then the standard web ports.
+func addressCandidates(addr string) []string {
+	if _, _, err := net.SplitHostPort(addr); err == nil {
+		return []string{"https://" + addr, "http://" + addr}
+	}
+	std := net.JoinHostPort(addr, strconv.Itoa(hubhost.DefaultBasePort))
+	return []string{"https://" + std, "http://" + std, "http://" + net.JoinHostPort(addr, "8080"), "https://" + addr, "http://" + addr}
+}
+
 // resolveAddress turns what a user typed ("192.168.1.5", "nas:22080",
 // "sync.example.com") into a hub URL, trying a LAN host first.
 func (a *Agent) resolveAddress(ctx context.Context, addr string) (hubURL, pin string, ok bool) {
@@ -134,14 +147,7 @@ func (a *Agent) resolveAddress(ctx context.Context, addr string) (hubURL, pin st
 	if strings.Contains(addr, "://") {
 		return "", "", false
 	}
-	host := addr
-	var candidates []string
-	if _, _, err := net.SplitHostPort(addr); err == nil {
-		candidates = []string{"https://" + addr, "http://" + addr}
-	} else {
-		candidates = []string{"https://" + net.JoinHostPort(host, "22080"), "http://" + net.JoinHostPort(host, "8080"), "https://" + host, "http://" + host}
-	}
-	for _, c := range candidates {
+	for _, c := range addressCandidates(addr) {
 		cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		if strings.HasPrefix(c, "https://") {
 			if id, err := hubclient.PeekHubID(cctx, c); err == nil {

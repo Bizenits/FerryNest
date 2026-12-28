@@ -23,13 +23,16 @@ import (
 	"github.com/Bizenits/FerryNest/internal/hub"
 )
 
-// Options configures a hub. Empty addresses use the standard ports.
+// Options configures a hub. Empty addresses use the ports the data folder
+// was set up with, or for a new one the block at DefaultBasePort.
 type Options struct {
 	DataDir      string
-	HTTPAddr     string // default :8080
-	DiscoAddr    string // default :8443
-	RelayAddr    string // default :22067
-	StunAddr     string // default :3478 (port+1 is used too)
+	BasePort     int    // moves all ports at once (see DefaultBasePort)
+	HTTPAddr     string // web page and API
+	DiscoAddr    string // discovery
+	RelayAddr    string // relay
+	StunAddr     string // STUN (port+1 is used too)
+	LegacyWeb    bool   // a server from 1.4.0 or earlier also answers on :8080
 	PublicHost   string
 	PublicURL    string
 	Domain       string // automatic HTTPS on :80/:443
@@ -56,13 +59,6 @@ type Host struct {
 	udp       []*net.UDPConn
 	once      sync.Once
 	loops     sync.WaitGroup // writers of the data folder, waited for on Close
-}
-
-func def(v, d string) string {
-	if v == "" {
-		return d
-	}
-	return v
 }
 
 func port(addr string) int {
@@ -94,12 +90,12 @@ func HasData(dir string) bool {
 // before anything is written, so a second copy of the same server fails
 // with *ErrInUse and leaves the data untouched.
 func Start(o Options) (*Host, error) {
-	o.HTTPAddr = def(o.HTTPAddr, ":8080")
-	o.DiscoAddr = def(o.DiscoAddr, ":8443")
-	o.RelayAddr = def(o.RelayAddr, ":22067")
-	o.StunAddr = def(o.StunAddr, ":3478")
 	if o.DataDir == "" {
 		return nil, errors.New("no data folder")
+	}
+	ports, err := o.resolvePorts()
+	if err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(o.DataDir, 0o700); err != nil {
 		return nil, err
@@ -134,7 +130,6 @@ func Start(o Options) (*Host, error) {
 		return l, nil
 	}
 	var webLn, httpsLn, acmeLn net.Listener
-	var err error
 	if o.Domain != "" {
 		if httpsLn, err = listen(":443"); err != nil {
 			return fail(err)
@@ -163,6 +158,9 @@ func Start(o Options) (*Host, error) {
 	if err != nil {
 		return fail(fmt.Errorf("open data file: %w", err))
 	}
+	if err := store.SetPorts(ports); err != nil {
+		return fail(fmt.Errorf("save data file: %w", err))
+	}
 	cert, hubID, err := hub.LoadOrCreateCert(filepath.Join(o.DataDir, "hub-cert.pem"), filepath.Join(o.DataDir, "hub-key.pem"))
 	if err != nil {
 		return fail(fmt.Errorf("certificate: %w", err))
@@ -172,7 +170,7 @@ func Start(o Options) (*Host, error) {
 		return fail(fmt.Errorf("setup code: %w", err))
 	}
 	srv := &hub.Server{
-		Cfg: hub.Config{PublicHost: o.PublicHost, PublicURL: o.PublicURL, DiscoPort: port(o.DiscoAddr),
+		Cfg: hub.Config{PublicHost: o.PublicHost, PublicURL: o.PublicURL, WebPort: h.HTTPPort, DiscoPort: port(o.DiscoAddr),
 			RelayPort: port(o.RelayAddr), StunPort: port(o.StunAddr), DownloadsDir: o.DownloadsDir,
 			DownloadBase: o.DownloadBase, OIDC: o.OIDC, SetupCode: setupCode},
 		Store: store, HubID: hubID,
@@ -211,6 +209,10 @@ func Start(o Options) (*Host, error) {
 		web := &http.Server{Handler: handler, ReadHeaderTimeout: 15 * time.Second}
 		h.servers = append(h.servers, web)
 		go func() { logServe("web server", web.Serve(webLn)) }()
+		if l := o.listenLegacyWeb(ports); l != nil {
+			h.listeners = append(h.listeners, l)
+			go func() { logServe("web server (old port)", web.Serve(l)) }()
+		}
 	}
 
 	if o.Beacon {

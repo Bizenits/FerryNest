@@ -25,6 +25,7 @@ var Version = "1.0.0"
 type Config struct {
 	PublicHost   string // host name/IP clients use; default: derived from request Host
 	PublicURL    string // e.g. https://sync.example.com ; default derived from request
+	WebPort      int    // what the web/API listens on (443 with automatic HTTPS)
 	DiscoPort    int
 	RelayPort    int
 	StunPort     int
@@ -1187,6 +1188,9 @@ func (s *Server) hAdminOverview(w http.ResponseWriter, r *http.Request, a *ctxAu
 			"stunRequests": s.Stun.Requests.Load(), "version": Version, "hubId": s.HubID.String(),
 		}
 		out["network"] = s.networkView(r, d)
+		if !s.Cfg.LAN && s.Cfg.WebPort > 0 { // what to open in a firewall or forward on a router
+			out["ports"] = Ports{Web: s.Cfg.WebPort, Disco: s.Cfg.DiscoPort, Relay: s.Cfg.RelayPort, Stun: s.Cfg.StunPort}
+		}
 	})
 	return out, nil
 }

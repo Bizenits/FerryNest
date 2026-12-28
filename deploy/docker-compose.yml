@@ -1,5 +1,5 @@
 # FerryNest Hub
-#   docker compose up -d      然后浏览器打开 http://<服务器IP>:8080 完成初始化
+#   docker compose up -d      然后浏览器打开 http://<服务器IP>:22080 完成初始化
 #   初始化码：docker compose logs hub | grep "Setup code"，或看 ./data/setup-code
 services:
   hub:
@@ -9,9 +9,13 @@ services:
     restart: unless-stopped
     # host 网络：中继/STUN 能看到客户端真实地址，打洞效果最好，也免去逐个映射端口
     network_mode: host
+    # 不能用 host 网络时（Docker Desktop 等）：删掉上一行，改用下面的映射，左右端口号必须相同
+    # ports: ["22080-22082:22080-22082/tcp", "22083-22084:22083-22084/udp"]
     volumes:
       - ./data:/data
     environment:
+      # 端口被占用时整段换掉（连续 5 个端口，从这个数字开始）
+      # FERRYNEST_BASE_PORT: 23080
       # 有域名时取消注释，自动申请 HTTPS 证书（需开放 80/443）
       # FERRYNEST_DOMAIN: sync.example.com
       # 客户端安装包不在本地 data/downloads 时，下载按钮跳转到这里

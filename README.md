@@ -52,6 +52,8 @@ curl -fsSL https://github.com/Bizenits/FerryNest/releases/latest/download/instal
 
 For a server on the internet, add your domain to get HTTPS automatically: `| sudo DOMAIN=sync.example.com bash`.
 
+To reach it from the internet, allow TCP 22080-22082 and UDP 22083-22084 (with a domain, TCP 80 and 443 instead of 22080). On a router, forward each port to the same port number. See [ports](docs/13-PORTS.md) (in Chinese for now).
+
 The installer prints an address and a one-time setup code. Open the address and create your account.
 
 ### 2. Connect your computers

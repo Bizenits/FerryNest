@@ -72,9 +72,9 @@ FerryNest 有两套 HTTP API：
     "members": [{"deviceId": "<设备行ID>", "status": "joined|invited", "mode": "sendreceive|sendonly|receiveonly"}]
   }],
   "network": {
-    "discovery": ["https://hub:8443/v2/?id=<HubID>"],
-    "relays": ["relay://hub:22067/?id=<HubID>&token=…"],
-    "stun": ["hub:3478"],
+    "discovery": ["https://hub:22081/v2/?id=<HubID>"],
+    "relays": ["relay://hub:22082/?id=<HubID>&token=…"],
+    "stun": ["hub:22083"],
     "allowPublic": false
   }
 }
@@ -107,9 +107,9 @@ FerryNest 有两套 HTTP API：
 
 这些端口供同步引擎使用，不属于 HTTP API：
 
-- `:8443` 全局发现 v3：`POST /v2/` 公告（需要客户端证书），`GET /v2/?device=<ID>` 查询。
-- `:22067` 中继协议：与官方 strelaysrv 兼容，需要口令。
-- `:3478/:3479` UDP STUN。
+- `:22081` 全局发现 v3：`POST /v2/` 公告（需要客户端证书），`GET /v2/?device=<ID>` 查询。
+- `:22082` 中继协议：与官方 strelaysrv 兼容，需要口令。
+- `:22083/:22084` UDP STUN。
 
 ---
 
@@ -387,7 +387,7 @@ FerryNest 有两套 HTTP API：
 | GET | `/api/hub/diagnose` | `{kind, host, port, local, canHost, detail, lanHost, hosted}`；`kind` 为 `ok` / `refused`（能连上那台电脑但服务器没运行）/ `timeout`（电脑关机、睡眠、换了 IP 或不在同一网络）/ `dns` / `no-network` / `error`；`local` 表示服务器地址就是这台电脑；`canHost` 表示可以由本客户端运行它 |
 | GET | `/api/hub/server-data` | 在这台电脑上找到的服务器数据文件夹（含 `hub.json`）：`[{path, hubId, name, users, modified, ours}]`，`ours` 表示正是当前连接的服务器，排在最前 |
 | POST | `/api/hub/pick-server-data` | 打开系统文件夹选择框，返回 `{path}` |
-| POST | `/api/hub/host` | `{dir}`：用该数据文件夹在本客户端里运行服务器（端口沿用当前服务器地址的端口，默认 8080/8443/22067/3478），并记住它，随客户端启动；端口被占用时返回错误 |
+| POST | `/api/hub/host` | `{dir}`：用该数据文件夹在本客户端里运行服务器（端口沿用当前服务器地址的端口，其余端口沿用数据文件夹里记录的），并记住它，随客户端启动；端口被占用时返回错误 |
 | DELETE | `/api/hub/host` | 停止运行并不再随客户端启动 |
 
 `GET /api/state` 新增 `hosted: {dataDir?, running, port?, error?}`。

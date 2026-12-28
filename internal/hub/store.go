@@ -171,6 +171,7 @@ type data struct {
 	Rev       uint64            `json:"rev"`
 	UserRev   map[string]uint64 `json:"userRev"`
 	Settings  Settings          `json:"settings"`
+	Ports     *Ports            `json:"ports,omitempty"`
 	Users     []*User           `json:"users"`
 	Devices   []*Device         `json:"devices"`
 	Spaces    []*Space          `json:"spaces"`
@@ -231,6 +232,26 @@ func OpenStore(path string) (*Store, error) {
 		st.CreatedAt = time.Now()
 	}
 	return s, s.save()
+}
+
+// Ports are the default ports a hub was set up with. They are kept with
+// its data so that later versions with other defaults do not move a server
+// that computers and firewalls already know.
+type Ports struct {
+	Web   int `json:"web"`
+	Disco int `json:"disco"`
+	Relay int `json:"relay"`
+	Stun  int `json:"stun"` // UDP; the next port is used too
+}
+
+// SetPorts remembers the hub's default ports.
+func (s *Store) SetPorts(p Ports) error {
+	same := false
+	s.Read(func(d *data) { same = d.Ports != nil && *d.Ports == p })
+	if same {
+		return nil
+	}
+	return s.Write(func(d *data) ([]string, error) { d.Ports = &p; return nil, nil })
 }
 
 // Read runs fn with a read lock.

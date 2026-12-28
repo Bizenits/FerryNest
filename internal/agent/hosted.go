@@ -47,8 +47,9 @@ func (a *Agent) startHostedLocked() error {
 			defer a.mu.Unlock()
 			return a.cfg.DeviceName
 		}}
+	o.BasePort, _ = strconv.Atoi(os.Getenv("FERRYNEST_BASE_PORT"))
 	// Keep the address the other computers already use (the server may
-	// have been started with another port than 8080).
+	// have been started with another port than its default).
 	if u, err := url.Parse(a.cfg.HubURL); err == nil && o.HTTPAddr == "" && u.Port() != "" && isLocalHost(u.Hostname()) {
 		o.HTTPAddr = ":" + u.Port()
 	}

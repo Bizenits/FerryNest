@@ -6,7 +6,7 @@ Hub 是一个约 8MB 的单二进制程序，负责：账号与设备管理、�
 
 资源需求：最低 1 核 / 256MB 内存。中继流量只在两台设备都无法直连时产生。
 
-> ⚠️ 当前仓库为**私有**仓库：一键脚本与 Docker 镜像都需要先登录 GitHub 才能下载。仓库公开前，请使用“方式四”手动上传二进制文件，并把客户端安装包放入 `data/downloads/`。
+> **要从外网访问？** 放行 TCP 22080–22082 和 UDP 22083–22084，步骤见 [端口与外网映射指引](13-PORTS.md)。
 
 ## 方式一：一键脚本（推荐，Linux + systemd）
 
@@ -35,7 +35,7 @@ docker run -d --name ferrynest-hub --restart unless-stopped \
 cd deploy && docker compose up -d
 ```
 
-> 推荐 `--network host`：中继和 STUN 需要看到客户端的真实公网地址，打洞效果最好。若必须使用端口映射，请映射 `8080/tcp 8443/tcp 22067/tcp 3478/udp 3479/udp`，并设置 `FERRYNEST_PUBLIC_IP=<服务器公网IP>`。
+> 推荐 `--network host`：中继和 STUN 需要看到客户端的真实公网地址，打洞效果最好。若必须使用端口映射，见 [端口与外网映射指引](13-PORTS.md) 第 7 节。
 
 ## 方式三：飞牛 NAS（fnOS）
 
@@ -43,12 +43,12 @@ cd deploy && docker compose up -d
 
 | 安装包 | 作用 |
 |---|---|
-| `FerryNest-Hub-<版本>-fnos-amd64.fpk` | **服务器**：账号、电脑和空间的管理，设备发现、中继和打洞；网页端口 8080 |
+| `FerryNest-Hub-<版本>-fnos-amd64.fpk` | **服务器**：账号、电脑和空间的管理，设备发现、中继和打洞；网页端口 22080 |
 | `FerryNest-<版本>-fnos-amd64.fpk` | **客户端**：让这台 NAS 作为一台电脑加入同步，文件存在 NAS 上；管理网页端口 8385 |
 
 两个可以只装一个，也可以都装在同一台飞牛上。
 
-**服务器**：安装后在应用中心点「打开」，第一次打开时创建管理员账号，初始化码在应用共享文件夹 `ferrynest-hub/data` 的 `setup-code` 文件里；客户端输入 `飞牛IP:8080` 连接。数据在飞牛「文件管理」里的应用共享文件夹 `ferrynest-hub/data`，可以直接备份。从其它电脑搬过来：先在应用中心停止 FerryNest 服务器、并停掉原来的服务器，把原来 `data` 文件夹里的全部文件复制进去，再启动。账号、空间和已连接的电脑都会保留，客户端会在局域网里按服务器标识自动找到新地址。
+**服务器**：安装后在应用中心点「打开」，第一次打开时创建管理员账号，初始化码在应用共享文件夹 `ferrynest-hub/data` 的 `setup-code` 文件里；客户端输入 `飞牛IP:22080` 连接。数据在飞牛「文件管理」里的应用共享文件夹 `ferrynest-hub/data`，可以直接备份。从其它电脑搬过来：先在应用中心停止 FerryNest 服务器、并停掉原来的服务器，把原来 `data` 文件夹里的全部文件复制进去，再启动。账号、空间和已连接的电脑都会保留，客户端会在局域网里按服务器标识自动找到新地址。
 
 **客户端**：安装时设置管理密码（至少 8 位），之后点「打开」用这个密码登录，输入服务器地址或粘贴连接链接加入。同步的文件默认放在应用共享文件夹 `ferrynest/sync`；要同步 NAS 上已有的文件夹，先在应用「设置」里给它授权，再在 FerryNest 里选择。修改管理密码：应用中心 → FerryNest 客户端 → 设置。客户端以 root 运行，这样能读写你授权的任何文件夹，也能接管下面的 Syncthing。
 
@@ -68,7 +68,7 @@ cd deploy && docker compose up -d
 
 ## 首次初始化
 
-浏览器打开 `http://<服务器IP>:8080`（或 `https://<域名>`），创建管理员账号即可。
+浏览器打开 `http://<服务器IP>:22080`（或 `https://<域名>`），创建管理员账号即可。
 
 页面会要求填写**初始化码**，这样别人先发现你的新服务器也没法抢先成为管理员。初始化码只能用一次，可以在这些地方看到：
 
@@ -86,12 +86,14 @@ cd deploy && docker compose up -d
 
 | 端口 | 协议 | 用途 | 必须 |
 |---|---|---|---|
-| 8080 | TCP | 网页与 API（使用域名时改为 80/443） | ✅ |
-| 8443 | TCP | 设备发现 | ✅ |
-| 22067 | TCP | 中继（打洞失败时兜底） | 强烈建议 |
-| 3478、3479 | UDP | STUN 打洞 | 建议 |
+| 22080 | TCP | 网页与 API（使用域名时改为 80/443） | ✅ |
+| 22081 | TCP | 设备发现 | ✅ |
+| 22082 | TCP | 中继（打洞失败时兜底） | ✅ |
+| 22083、22084 | UDP | STUN 打洞 | 建议 |
 
-**云服务器请在安全组中放行以上端口。**
+云服务器在安全组放行，家里或公司在路由器做映射，**内外端口号必须相同**。具体步骤、检查方法和更换端口见 [端口与外网映射指引](13-PORTS.md)。
+
+从 1.4.0 或更早版本升级的服务器保持原来的端口（TCP 8080、8443、22067，UDP 3478、3479），不需要改任何设置。
 
 ## 配置项
 
@@ -101,10 +103,11 @@ cd deploy && docker compose up -d
 |---|---|---|---|
 | `FERRYNEST_DATA` | `--data` | `./data` | 数据目录 |
 | `FERRYNEST_DOMAIN` | `--domain` | 无 | 自动申请 Let's Encrypt 证书的域名 |
-| `FERRYNEST_HTTP` | `--http` | `:8080` | 网页/API 监听地址（无域名时） |
-| `FERRYNEST_DISCO` | `--disco` | `:8443` | 发现服务 |
-| `FERRYNEST_RELAY` | `--relay` | `:22067` | 中继服务 |
-| `FERRYNEST_STUN` | `--stun` | `:3478` | STUN（同时使用 +1 端口） |
+| `FERRYNEST_BASE_PORT` | `--base-port` | `22080` | 整段更换端口：从这个数字起连续 5 个 |
+| `FERRYNEST_HTTP` | `--http` | `:22080` | 网页/API 监听地址（无域名时） |
+| `FERRYNEST_DISCO` | `--disco` | `:22081` | 发现服务 |
+| `FERRYNEST_RELAY` | `--relay` | `:22082` | 中继服务 |
+| `FERRYNEST_STUN` | `--stun` | `:22083` | STUN（同时使用 +1 端口） |
 | `FERRYNEST_PUBLIC_HOST` | `--public-host` | 自动 | 客户端连接 Hub 用的域名/IP，默认取客户端访问时的地址 |
 | `FERRYNEST_PUBLIC_URL` | `--public-url` | 自动 | 生成连接链接用的网址（反向代理时设置） |
 | `FERRYNEST_PUBLIC_IP` | — | 自动 | 公网 IP（端口映射/NAT 后的服务器设置） |
@@ -120,13 +123,13 @@ cd deploy && docker compose up -d
 
 ## 放在反向代理后面（Nginx / Caddy）
 
-只需代理网页/API（8080）；8443、22067、3478/udp 需直接暴露（它们使用证书钉扎，不需要也不能被代理终止 TLS）。
+只需代理网页/API（22080）；22081、22082 和 UDP 22083、22084 需直接暴露（它们使用证书钉扎，不需要也不能被代理终止 TLS）。
 
 ```nginx
 server {
   server_name sync.example.com;
   location / {
-    proxy_pass http://127.0.0.1:8080;
+    proxy_pass http://127.0.0.1:22080;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # 登录限速按来源地址计算

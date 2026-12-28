@@ -286,7 +286,7 @@ type Link struct {
 //	https://hub.example.com/j/ABCD2345   device join link
 //	https://hub.example.com/i/ABCD2345   account invite link
 //	ferrynest://join?link=<one of the above>
-//	hub.example.com:8080                 plain server address
+//	hub.example.com:22080                plain server address
 func ParseLink(s string) (*Link, error) {
 	s = strings.TrimSpace(s)
 	if IsAppLink(s) {

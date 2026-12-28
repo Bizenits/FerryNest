@@ -39,7 +39,7 @@ curl -fsSL https://github.com/Bizenits/FerryNest/releases/latest/download/instal
 docker run -d --name ferrynest-hub --network host -v ferrynest:/data ghcr.io/bizenits/ferrynest-hub
 ```
 
-然后在浏览器打开 `http://<服务器IP>:8080`，用安装时显示的初始化码创建管理员账号。详见 [部署手册](docs/04-DEPLOY.md)。
+然后在浏览器打开 `http://<服务器IP>:22080`，用安装时显示的初始化码创建管理员账号。要从外网访问，按 [端口与外网映射](docs/13-PORTS.md) 放行 5 个端口。详见 [部署手册](docs/04-DEPLOY.md)。
 
 ### 2. 连接电脑
 
@@ -64,6 +64,7 @@ docker run -d --name ferrynest-hub --network host -v ferrynest:/data ghcr.io/biz
 | [docs/09-MCP.md](docs/09-MCP.md) | MCP 接入：让 AI 智能体使用 FerryNest（本机与 Hub 远程） |
 | [docs/10-TROUBLESHOOTING.md](docs/10-TROUBLESHOOTING.md) | 故障排查 |
 | [docs/11-MINDPOOL.md](docs/11-MINDPOOL.md) | 与 Mindpool / Octop 本地 AI 工作台配合 |
+| [docs/13-PORTS.md](docs/13-PORTS.md) | 端口与外网映射：要放行哪些端口、路由器怎么设、怎么检查 |
 | [docs/12-AGENT-DEVICES.md](docs/12-AGENT-DEVICES.md) | 智能体设备：云端沙箱、CI、服务器无人值守同步 |
 | [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) | 安全说明 · 更新日志 |
 

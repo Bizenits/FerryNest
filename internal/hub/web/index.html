@@ -75,7 +75,8 @@ const L = {
   '可加入的设备数':'How many devices may join','在智能体所在的机器上运行下面的命令。加入的设备只同步这些空间：{spaces}':'Run this command on the agent\'s machine. The device syncs only these spaces: {spaces}',
   '备注（可选）':'Note (optional)','已解除':'Lease broken','智能体设备':'Agent device','智能体设备链接':'Agent device link','生成链接':'Create link',
   '给沙箱、容器、CI 使用：加入的设备只同步选中的空间，到期自动移除。在那台机器上运行 ferrynest join「链接」。':'For sandboxes, containers and CI: a device that joins syncs only the chosen spaces and is removed when it expires. Run ferrynest join "link" on that machine.',
-  '解除':'Break','解除这个空间的写入租约？':'Break the write lease on this space?'
+  '解除':'Break','解除这个空间的写入租约？':'Break the write lease on this space?',
+  '外网访问要放行的端口':'Ports to open for internet access','云服务器在安全组放行；家里或公司的服务器在路由器上做端口映射，外部端口和内部端口必须是同一个数字。只在局域网使用时不用设置。':'On a cloud server, allow them in the security group. For a server at home or in an office, forward them on the router; the outside and inside port must be the same number. Not needed for use on the local network only.','网页和客户端连接':'Web page and client connections','必须':'required','设备发现':'Device discovery','中继，电脑之间连不通时转发':'Relay, used when computers cannot reach each other','打洞，让电脑之间直接传输':'NAT traversal, so computers transfer directly','建议':'recommended',
  },
  'zh-TW': {
   '源代码':'原始碼',
@@ -102,7 +103,8 @@ const L = {
   '可加入的设备数':'可加入的裝置數','在智能体所在的机器上运行下面的命令。加入的设备只同步这些空间：{spaces}':'在智慧代理所在的機器上執行下面的命令。加入的裝置只同步這些空間：{spaces}',
   '备注（可选）':'備註（選填）','已解除':'已解除','智能体设备':'智慧代理裝置','智能体设备链接':'智慧代理裝置連結','生成链接':'產生連結',
   '给沙箱、容器、CI 使用：加入的设备只同步选中的空间，到期自动移除。在那台机器上运行 ferrynest join「链接」。':'給沙箱、容器、CI 使用：加入的裝置只同步選中的空間，到期自動移除。在那台機器上執行 ferrynest join「連結」。',
-  '解除':'解除','解除这个空间的写入租约？':'解除這個空間的寫入租約？'
+  '解除':'解除','解除这个空间的写入租约？':'解除這個空間的寫入租約？',
+  '外网访问要放行的端口':'外網存取要放行的連接埠','云服务器在安全组放行；家里或公司的服务器在路由器上做端口映射，外部端口和内部端口必须是同一个数字。只在局域网使用时不用设置。':'雲端伺服器在安全群組放行；家裡或公司的伺服器在路由器上設定連接埠轉送，外部和內部連接埠必須是同一個數字。只在區域網路使用時不用設定。','网页和客户端连接':'網頁和用戶端連線','必须':'必須','设备发现':'裝置探索','中继，电脑之间连不通时转发':'中繼，電腦之間連不通時轉送','打洞，让电脑之间直接传输':'打洞，讓電腦之間直接傳輸','建议':'建議',
  }
 };
 function norm(tag){const x=(tag||'').toLowerCase();if(!x)return'';if(x.startsWith('zh'))return /hant|-tw|-hk|-mo/.test(x)?'zh-TW':'zh-CN';return'en'}
@@ -213,6 +215,7 @@ async function pageDash() {
       <div class="stat"><span class="muted small">${t('同步空间')}</span><b>${s.spaces}</b></div>
       <div class="stat"><span class="muted small">${t('中继：设备 · 会话 · 流量')}</span><b>${s.relayDevices} · ${s.relaySessions} · ${fmtBytes(s.relayBytes)}</b></div></div>
       <p class="small muted" style="margin-top:12px">${t('版本 {v} · 发现服务',{v:esc(s.version)})} <code>${esc(o.network.discovery[0])}</code> · STUN <code>${esc(o.network.stun[0])}</code></p></div>
+    ${portsCard(o.ports)}
     <div class="card"><h2>${t('邀请新用户')}</h2><div class="row"><input id="note" placeholder="${t('备注（可选），例如：爸爸')}" style="flex:1;min-width:200px"><button class="btn primary" onclick="newInvite()">${t('生成邀请链接')}</button></div>
       <div class="list" style="margin-top:10px">${(o.invites||[]).map(i=>`<div><div class="link" style="flex:1"><span>${esc(i.url)}</span><button class="btn sm primary" onclick="copy('${esc(i.url)}')">${t('复制')}</button></div><span class="small muted">${esc(i.note||'')}</span></div>`).join('')}</div></div>
     <div class="card"><h2>${t('用户')}</h2><div class="list">${o.users.map(u=>`<div><div><b>${esc(u.username)}</b> ${u.isAdmin?`<span class="small muted">${t('管理员')}</span>`:''}<div class="small muted">${t('{d} 台设备 · {s} 个空间',{d:u.devices,s:u.spaces})}</div></div>${u.id===me.user.id?'':`<button class="btn sm danger" onclick="delUser(${jsq(u.id)},${jsq(u.username)})">${t('删除')}</button>`}</div>`).join('')}</div></div>
@@ -224,6 +227,12 @@ async function pageDash() {
   }
   app.innerHTML = header() + `<div class="tabs">${tabs.map(x=>`<button class="btn ${tab===x[0]?'on':''}" onclick="tab='${x[0]}';pageDash()">${x[1]}</button>`).join('')}</div>` + body;
   if (tab === 'admin') { const o = await api('GET','/admin/overview'); $('#reg').value = o.settings.registration; $('#pub').checked = o.settings.allowPublic; }
+}
+function portsCard(p){
+  if(!p)return'';
+  const row=(n,proto,use,need)=>`<div><div><b>${n}</b> <span class="muted small">${proto}</span><div class="small muted">${use}</div></div><span class="small muted">${need}</span></div>`;
+  return `<div class="card"><h2>${t('外网访问要放行的端口')}</h2><p class="muted small">${t('云服务器在安全组放行；家里或公司的服务器在路由器上做端口映射，外部端口和内部端口必须是同一个数字。只在局域网使用时不用设置。')}</p><div class="list">
+  ${row(p.web===443?'80, 443':p.web,'TCP',t('网页和客户端连接'),t('必须'))}${row(p.disco,'TCP',t('设备发现'),t('必须'))}${row(p.relay,'TCP',t('中继，电脑之间连不通时转发'),t('必须'))}${row(p.stun+', '+(p.stun+1),'UDP',t('打洞，让电脑之间直接传输'),t('建议'))}</div></div>`;
 }
 function agentLinkCard(st){
   if(!st.spaces.length)return'';

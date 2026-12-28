@@ -9,7 +9,7 @@ PKGVAR="${TRIM_PKGVAR:-/var/apps/ferrynest-hub/var}"
 BIN="$APPDEST/bin/ferrynest-hub"
 LOG_FILE="$PKGVAR/hub.log"
 PID_FILE="$PKGVAR/hub.pid"
-PORT="${FERRYNEST_FNOS_PORT:-8080}"
+PORT="${FERRYNEST_FNOS_PORT:-22080}"
 if [ -n "${TRIM_DATA_SHARE_PATHS:-}" ]; then
     DATA_DIR="${TRIM_DATA_SHARE_PATHS%%:*}"
 else
@@ -44,7 +44,7 @@ start() {
     fi
     say "starting (data: $DATA_DIR)"
     FERRYNEST_DOWNLOAD_BASE="${FERRYNEST_DOWNLOAD_BASE:-https://github.com/Bizenits/FerryNest/releases/latest}" \
-        setsid "$BIN" --data "$DATA_DIR" --http ":$PORT" >> "$LOG_FILE" 2>&1 < /dev/null &
+        setsid "$BIN" --data "$DATA_DIR" --http ":$PORT" --legacy-web >> "$LOG_FILE" 2>&1 < /dev/null &
     echo $! > "$PID_FILE"
     for _ in $(seq 1 75); do
         port_open && { say "running on :$PORT"; return 0; }
