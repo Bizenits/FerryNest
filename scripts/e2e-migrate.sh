@@ -21,6 +21,9 @@ PA="$T/A-home/Pictures/photos"; PB="$T/B-home/Photos"
 mkdir -p "$PA" "$PB"
 echo "same picture" > "$PA/a.jpg"; cp "$PA/a.jpg" "$PB/a.jpg"
 echo "only on B" > "$PB/b.jpg"
+# dependencies and a repository two levels down (GitHub issue 2)
+for p in "$PA" "$PB"; do mkdir -p "$p/work/web/node_modules/x" "$p/work/web/.git" "$p/build"; echo "{}" > "$p/work/web/package.json"; done
+echo dep > "$PA/work/web/node_modules/x/a.js"; echo ref > "$PA/work/web/.git/HEAD"; echo mine > "$PA/build/own.txt"
 for c in A B; do
   "$ST" generate --home="$T/legacy-$c" >/dev/null 2>&1
   p=$PA; [ $c = B ] && p=$PB
@@ -67,6 +70,8 @@ r=$(api A GET /api/legacy); echo "   A 扫描：$r" | cut -c1-200
 echo "$r" | grep -q '"running":true' && echo "$r" | grep -q '"pending":1' || fail "A 应发现 1 个可迁移的文件夹"
 r=$(api A POST /api/legacy/migrate '{"ids":["photos-legacy"],"pauseOld":true}'); echo "$r" | grep -q '"action":"created"' || fail "A 迁移: $r"
 pass "A 一键迁移：原地成为同步空间"
+excluded() { grep -qxF "(?d)node_modules" "$PA/.stignore" && grep -qxF ".git" "$PA/.stignore"; }
+wait_for "迁移时自动排除依赖和 Git 仓库" 30 excluded
 LKEY=$(grep -o '<apikey>[^<]*' "$T/legacy-A/config.xml" | cut -d'>' -f2)
 curl -s -H "X-API-Key: $LKEY" http://127.0.0.1:28400/rest/config/folders/photos-legacy | grep -Eq '"paused": ?true' || fail "A 的旧 Syncthing 应已暂停该文件夹"
 pass "A 的旧 Syncthing（运行中）已通过接口暂停该文件夹"
@@ -84,4 +89,23 @@ pass "B 的旧 Syncthing（未运行）配置已改为暂停，并保留备份"
 wait_for "两边合并：B 独有的照片同步到 A" 90 grep -q "only on B" "$PA/b.jpg"
 [ "$(ls "$PA" | grep -c sync-conflict || true)" = 0 ] || fail "相同文件不应产生冲突"
 pass "相同的文件没有产生冲突"
+wait_for "普通文件夹 build 照常同步" 60 grep -q mine "$PB/build/own.txt"
+[ -e "$PB/work/web/node_modules/x/a.js" ] || [ -e "$PB/work/web/.git/HEAD" ] && fail "依赖和 Git 仓库不应同步到 B"
+pass "依赖和 Git 仓库没有同步到 B"
+
+# --- a space that syncs them already (migrated by an older version)
+SID=$(api A GET /api/state | python3 -c 'import json,sys; print(json.load(sys.stdin)["spaces"][0]["id"])')
+api A PATCH "/api/spaces/$SID" '{"ignore":{"templates":[],"custom":""}}' >/dev/null
+wait_for "旧规则下 .git 会被同步" 90 grep -q ref "$PB/work/web/.git/HEAD"
+suggested() { api A GET /api/state | python3 -c 'import json,sys; s=json.load(sys.stdin); sys.exit("git" not in s["spaces"][0].get("suggestIgnore",[]) or not any(h["id"].startswith("ignore-") for h in s["health"]))'; }
+wait_for "提示排除 Git 仓库" 90 suggested
+api A PATCH "/api/spaces/$SID" '{"ignore":{"templates":["node","git"],"custom":""}}' >/dev/null
+not_suggested() { ! suggested; }
+wait_for "排除后提示消失" 90 not_suggested
+rm "$PA/work/web/.git/HEAD"; echo after > "$PA/after.txt"
+wait_for "排除后其它文件照常同步" 60 grep -q after "$PB/after.txt"
+[ -e "$PB/work/web/.git/HEAD" ] && [ -e "$PB/work/web/node_modules/x/a.js" ] && [ -e "$PA/work/web/node_modules/x/a.js" ] || fail "排除后已有文件应保留"
+pass "排除后两台电脑上已有的文件都保留，互不影响"
+grep "apply engine config" "$T/A.log" "$T/B.log" && fail "引擎启动后不应出现配置失败"
+pass "引擎启动后配置一次成功"
 echo "🎉 迁移测试全部通过"

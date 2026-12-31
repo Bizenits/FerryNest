@@ -27,6 +27,7 @@ import (
 	"github.com/Bizenits/FerryNest/internal/netpath"
 	"github.com/Bizenits/FerryNest/internal/platform"
 	"github.com/Bizenits/FerryNest/internal/stclient"
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Shell abstracts the desktop integration (Wails window/tray) so the same
@@ -311,15 +312,26 @@ func (a *Agent) engineWatcher(ctx context.Context) {
 		case <-a.eng.Started:
 		}
 		st := a.eng.Client()
-		c, cancel := context.WithTimeout(ctx, 10*time.Second)
-		s, err := st.Status(c)
-		v, _ := st.Version(c)
-		_ = st.PatchGUI(c, stclient.Obj{"user": "ferrynest", "password": a.cfg.GUIPassword})
-		cancel()
-		if err != nil {
+		s, v, err := engineInfo(ctx, st)
+		for wait := time.Second; err != nil && ctx.Err() == nil && a.client() == st; wait = min(2*wait, 30*time.Second) {
+			// busy with a very large folder: nothing works without the
+			// device ID, so keep asking
 			log.Printf("engine status: %v", err)
-			continue
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(wait):
+			}
+			s, v, err = engineInfo(ctx, st)
 		}
+		if err != nil {
+			continue // stopped or restarted meanwhile
+		}
+		c, cancel := context.WithTimeout(ctx, 30*time.Second)
+		if err := setGUIPassword(c, st, a.cfg.GUIPassword); err != nil {
+			log.Printf("engine password: %v", err)
+		}
+		cancel()
 		a.mu.Lock()
 		a.myID = s.MyID
 		a.engineVersion = v
@@ -331,6 +343,48 @@ func (a *Agent) engineWatcher(ctx context.Context) {
 		a.Kick()
 		a.kickStatus()
 	}
+}
+
+func engineInfo(ctx context.Context, st *stclient.Client) (stclient.SystemStatus, string, error) {
+	c, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	s, err := st.Status(c)
+	if err != nil {
+		return s, "", err
+	}
+	v, _ := st.Version(c)
+	return s, v, nil
+}
+
+const guiUser = "ferrynest"
+
+// setGUIPassword protects the engine's own web page. The engine restarts its
+// API listener after every such change, even to the same password, and
+// refuses connections meanwhile: so write only when the password differs,
+// and then wait until the API answers again.
+func setGUIPassword(ctx context.Context, st *stclient.Client, password string) error {
+	if g, err := st.GUI(ctx); err == nil && g.User == guiUser &&
+		bcrypt.CompareHashAndPassword([]byte(g.Password), []byte(password)) == nil {
+		return nil
+	}
+	if err := st.PatchGUI(ctx, stclient.Obj{"user": guiUser, "password": password}); err != nil {
+		return err
+	}
+	// The old listener may answer a moment longer: ask for a few answers in
+	// a row before trusting it.
+	for good := 0; good < 5; {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+		if st.Health(ctx) == nil {
+			good++
+		} else {
+			good = 0
+		}
+	}
+	return nil
 }
 
 // waitMyID blocks until the engine reported its device id.
@@ -522,6 +576,7 @@ func (a *Agent) statusLoop(ctx context.Context) {
 	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
 	var last, lastCompletion time.Time
+	completionWait := completionEvery
 	for {
 		select {
 		case <-ctx.Done():
@@ -544,11 +599,12 @@ func (a *Agent) statusLoop(ctx context.Context) {
 			}
 		}
 		last = time.Now()
-		withCompletion := time.Since(lastCompletion) >= completionEvery
-		if withCompletion {
-			lastCompletion = last
-		}
+		withCompletion := time.Since(lastCompletion) >= completionWait
 		a.refreshStatus(ctx, withCompletion)
+		if withCompletion {
+			lastCompletion = time.Now()
+			completionWait = completionInterval(lastCompletion.Sub(last))
+		}
 	}
 }
 
@@ -557,6 +613,13 @@ const (
 	summaryFresh     = 30 * time.Second // FolderSummary events replace db/status this long
 	foldersCacheTime = 30 * time.Second
 )
+
+// completionInterval: the engine goes through its whole index to answer how
+// complete another computer is. In a very large space that takes long, so
+// ask less often then and keep the cost at about 5% of the time.
+func completionInterval(took time.Duration) time.Duration {
+	return min(max(completionEvery, 20*took), 2*time.Minute)
+}
 
 // engineFolders returns the engine's folder configuration, cached.
 func (a *Agent) engineFolders(ctx context.Context, st *stclient.Client) ([]stclient.Obj, error) {

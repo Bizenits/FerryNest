@@ -308,5 +308,7 @@
   "这台电脑已经登录了另一个账号。请把 FerryNest 更新到最新版本再试，或先在原来的账号里移除它": "This computer is signed in to another account. Update FerryNest to the latest version and try again, or remove the computer from the other account first",
   "这台电脑的信息刚刚有变化，请重新查看后再确认": "The details of this computer just changed. Please look again before you confirm it",
   "这台电脑还没有被确认": "This computer is not confirmed yet",
-  "连接链接不完整，请重新复制整个链接": "The connection link is not complete. Please copy the whole link again"
+  "连接链接不完整，请重新复制整个链接": "The connection link is not complete. Please copy the whole link again",
+  "「%s」正在同步 %d 个依赖或 Git 仓库文件": "“%s” syncs %d dependency or Git repository files",
+  "这些文件每台电脑会各自生成，同步它们会占用大量 CPU 和磁盘。打开空间可以一键排除": "Every computer makes these files itself; syncing them uses a lot of CPU and disk. Open the space to leave them out with one click"
 }

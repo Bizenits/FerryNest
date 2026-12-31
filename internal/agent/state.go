@@ -64,9 +64,13 @@ type SpaceView struct {
 	DiskFree       uint64                 `json:"diskFree"`
 	DiskTotal      uint64                 `json:"diskTotal"`
 	Conflicts      int                    `json:"conflicts"`
-	Moving         bool                   `json:"moving"`
-	MoveError      string                 `json:"moveError,omitempty"`
-	Guard          *GuardView             `json:"guard,omitempty"` // agent guard (guard.go)
+	// SuggestIgnore: templates that would leave out SuggestFiles files this
+	// space syncs now but should not (dependencies, .git).
+	SuggestIgnore []string   `json:"suggestIgnore,omitempty"`
+	SuggestFiles  int        `json:"suggestFiles,omitempty"`
+	Moving        bool       `json:"moving"`
+	MoveError     string     `json:"moveError,omitempty"`
+	Guard         *GuardView `json:"guard,omitempty"` // agent guard (guard.go)
 	// fleet.go: write lease, local hold and the resulting folder type
 	Fleet SpaceFleet `json:"fleet"`
 }
@@ -320,6 +324,7 @@ func (a *Agent) State() AppState {
 					v.DiskFree, v.DiskTotal = d[0], d[1]
 				}
 				v.Conflicts = a.conflicts[sp.FolderID]
+				v.SuggestIgnore, v.SuggestFiles = a.suggestIgnore(sp.FolderID)
 				v.Guard = a.guardViewLocked(sp.FolderID, ls)
 				if m, ok := a.moving[sp.FolderID]; ok {
 					if m == "moving" {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Bizenits/FerryNest/internal/hub"
+	"github.com/Bizenits/FerryNest/internal/ignore"
 	"github.com/Bizenits/FerryNest/internal/legacy"
 )
 
@@ -140,6 +141,8 @@ type MigrateResult struct {
 	OK     bool   `json:"ok"`
 	Action string `json:"action,omitempty"` // created | joined
 	Error  string `json:"error,omitempty"`
+	// Templates: what the new space leaves out (ignore template ids).
+	Templates []string `json:"templates,omitempty"`
 }
 
 // MigrateLegacy turns the selected Syncthing folders into FerryNest spaces
@@ -188,7 +191,7 @@ func (a *Agent) MigrateLegacy(ctx context.Context, ids []string, pauseOld bool) 
 			}
 			paused = true
 		}
-		err := a.migrateOne(ctx, f)
+		tpl, err := a.migrateOne(ctx, f)
 		if err != nil {
 			if paused {
 				_ = cfg.SetPaused(context.Background(), f.ID, false)
@@ -200,7 +203,7 @@ func (a *Agent) MigrateLegacy(ctx context.Context, ids []string, pauseOld bool) 
 				r.Error = err.Error()
 			}
 		} else {
-			r.OK, r.Action = true, "created"
+			r.OK, r.Action, r.Templates = true, "created", tpl
 			if f.SpaceID != "" {
 				r.Action = "joined"
 			}
@@ -212,14 +215,16 @@ func (a *Agent) MigrateLegacy(ctx context.Context, ids []string, pauseOld bool) 
 	return out, nil
 }
 
-func (a *Agent) migrateOne(ctx context.Context, f LegacyFolder) error {
+// migrateOne returns the ignore templates of the space it created.
+func (a *Agent) migrateOne(ctx context.Context, f LegacyFolder) ([]string, error) {
 	if f.SpaceID != "" {
-		return a.JoinSpace(ctx, f.SpaceID, f.Path)
+		return nil, a.JoinSpace(ctx, f.SpaceID, f.Path)
 	}
 	mode := f.Mode
 	if mode != hub.ModeSendOnly && mode != hub.ModeReceiveOnly {
 		mode = hub.ModeSendReceive
 	}
-	_, err := a.CreateSpace(ctx, CreateSpaceReq{Path: f.Path, Name: f.Label, Devices: []string{"*"}, Mode: mode, SourceID: f.ID})
-	return err
+	tpl := ignore.DetectUnambiguous(f.Path)
+	_, err := a.CreateSpace(ctx, CreateSpaceReq{Path: f.Path, Name: f.Label, Templates: tpl, Devices: []string{"*"}, Mode: mode, SourceID: f.ID})
+	return tpl, err
 }

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -156,6 +157,7 @@ func (e *Engine) Run(ctx context.Context) {
 		e.running = false
 		if err != nil && ctx.Err() == nil {
 			e.lastErr = err.Error()
+			log.Printf("engine stopped after %s: %v", time.Since(start).Round(time.Second), err)
 		}
 		e.mu.Unlock()
 		if ctx.Err() != nil {

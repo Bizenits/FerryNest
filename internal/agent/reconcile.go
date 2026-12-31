@@ -27,7 +27,25 @@ type folderSpec struct {
 	Guarded               bool // the agent guard drives scanning (guard.go)
 }
 
+// A failed reconcile is tried again after retryFirst, then less and less
+// often: an engine that is busy with a very large folder answers late, and
+// more requests only slow it down further.
+const (
+	retryFirst = 10 * time.Second
+	retryMax   = 5 * time.Minute
+)
+
+func nextRetry(last time.Duration) time.Duration {
+	if last <= 0 {
+		return retryFirst
+	}
+	return min(2*last, retryMax)
+}
+
 func (a *Agent) reconcileLoop(ctx context.Context) {
+	var retry time.Duration
+	var timer *time.Timer
+	gen := -1
 	for {
 		select {
 		case <-ctx.Done():
@@ -40,6 +58,14 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 			return
 		case <-time.After(250 * time.Millisecond):
 		}
+		if timer != nil { // at most one retry is waiting
+			timer.Stop()
+		}
+		a.mu.Lock()
+		if a.engineGen != gen { // a restarted engine starts afresh
+			gen, retry = a.engineGen, 0
+		}
+		a.mu.Unlock()
 		c, cancel := context.WithTimeout(ctx, 60*time.Second)
 		err := a.reconcile(c)
 		cancel()
@@ -52,11 +78,10 @@ func (a *Agent) reconcileLoop(ctx context.Context) {
 		}
 		a.mu.Unlock()
 		if err != nil {
-			// retry later
-			go func() {
-				time.Sleep(10 * time.Second)
-				a.Kick()
-			}()
+			retry = nextRetry(retry)
+			timer = time.AfterFunc(retry, a.Kick)
+		} else {
+			retry = 0
 		}
 		a.kickStatus()
 	}

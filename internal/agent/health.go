@@ -301,6 +301,9 @@ func (a *Agent) healthLocked(s *AppState, running bool, engErr string) []HealthI
 		if sp.Conflicts > 0 {
 			add("conflict-"+sp.ID, "warn", Tf("「%s」有 %d 个冲突文件", sp.Name, sp.Conflicts), T("同一个文件在两台电脑上同时被修改，两个版本都保留了，请选择要保留哪个"), route)
 		}
+		if len(sp.SuggestIgnore) > 0 {
+			add("ignore-"+sp.ID, "warn", Tf("「%s」正在同步 %d 个依赖或 Git 仓库文件", sp.Name, sp.SuggestFiles), T("这些文件每台电脑会各自生成，同步它们会占用大量 CPU 和磁盘。打开空间可以一键排除"), route)
+		}
 		if sp.DiskTotal > 0 && (sp.DiskFree < lowDiskBytes || (sp.DiskFree*100/sp.DiskTotal) < 3) {
 			lvl := "warn"
 			if sp.DiskFree < uint64(max(sp.NeedBytes, 0)) {

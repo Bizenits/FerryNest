@@ -27,10 +27,10 @@ var Base = []string{
 var Templates = []Template{
 	{ID: "node", Name: "前端 / Node.js", Description: "依赖与构建缓存（node_modules、.next 等）",
 		Patterns: []string{"(?d)node_modules", "(?d).next", "(?d).nuxt", "(?d).turbo", "(?d).parcel-cache", "(?d).svelte-kit", "(?d).vite", "(?d).cache", "(?d).pnpm-store", "(?d).yarn/cache"},
-		Markers:  []string{"package.json"}},
+		Markers:  []string{"package.json"}, DirMarkers: []string{"node_modules"}},
 	{ID: "python", Name: "Python", Description: "虚拟环境与缓存（.venv、__pycache__ 等）",
 		Patterns: []string{"(?d)__pycache__", "(?d)*.pyc", "(?d).venv", "(?d)venv", "(?d).mypy_cache", "(?d).pytest_cache", "(?d).ruff_cache", "(?d).tox", "(?d).ipynb_checkpoints"},
-		Markers:  []string{"pyproject.toml", "requirements.txt", "setup.py", "Pipfile", "environment.yml"}},
+		Markers:  []string{"pyproject.toml", "requirements.txt", "setup.py", "Pipfile", "environment.yml"}, DirMarkers: []string{".venv"}},
 	{ID: "rust", Name: "Rust", Description: "编译产物（target）",
 		Patterns: []string{"(?d)target"}, Markers: []string{"Cargo.toml"}},
 	{ID: "go", Name: "Go", Description: "本地工具缓存",
@@ -103,52 +103,65 @@ func Render(templates []string, custom string) []string {
 	return out
 }
 
-// Detect looks at the top two directory levels for project markers and
-// returns the suggested template ids.
+// detectDepth: how many folder levels Detect looks at. A folder that holds
+// many projects ("work/customer/project") has its markers at level 3 or 4.
+const detectDepth = 4
+
+// detectBudget limits how many directory entries Detect reads.
+const detectBudget = 20000
+
+// notProjects are folders whose content says nothing about the project.
+var notProjects = map[string]bool{"node_modules": true, "target": true, "vendor": true, "venv": true, "site-packages": true, "__pycache__": true}
+
+// Detect looks at the top directory levels for project markers and returns
+// the suggested template ids. It goes level by level, so that one large
+// subfolder cannot use up the budget before its siblings were seen.
 func Detect(root string) []string {
 	found := map[string]bool{}
-	var scan func(dir string, depth int)
 	visited := 0
-	scan = func(dir string, depth int) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return
-		}
-		for _, e := range entries {
-			visited++
-			if visited > 5000 {
-				return
-			}
-			name := e.Name()
-			if !e.IsDir() {
-				for _, t := range Templates {
-					for _, m := range t.Markers {
-						if ok, _ := filepath.Match(m, name); ok {
-							found[t.ID] = true
-						}
-					}
-				}
-				if strings.HasSuffix(name, ".xcodeproj") {
-					found["apple"] = true
-				}
+	level := []string{root}
+	for depth := 0; depth < detectDepth && len(level) > 0; depth++ {
+		var next []string
+		for _, dir := range level {
+			entries, err := os.ReadDir(dir)
+			if err != nil {
 				continue
 			}
-			if strings.HasSuffix(name, ".xcodeproj") || strings.HasSuffix(name, ".xcworkspace") {
-				found["apple"] = true
-			}
-			for _, t := range Templates {
-				for _, m := range t.DirMarkers {
-					if name == m {
-						found[t.ID] = true
-					}
+			for _, e := range entries {
+				if visited++; visited > detectBudget {
+					return inOrder(found)
+				}
+				name := e.Name()
+				mark(found, name, e.IsDir())
+				if e.IsDir() && !strings.HasPrefix(name, ".") && !notProjects[name] {
+					next = append(next, filepath.Join(dir, name))
 				}
 			}
-			if depth < 2 && !strings.HasPrefix(name, ".") && name != "node_modules" && name != "target" && name != "vendor" {
-				scan(filepath.Join(dir, name), depth+1)
+		}
+		level = next
+	}
+	return inOrder(found)
+}
+
+// mark notes the templates that a file or folder name suggests.
+func mark(found map[string]bool, name string, dir bool) {
+	if strings.HasSuffix(name, ".xcodeproj") || (dir && strings.HasSuffix(name, ".xcworkspace")) {
+		found["apple"] = true
+	}
+	for _, t := range Templates {
+		markers := t.Markers
+		if dir {
+			markers = t.DirMarkers
+		}
+		for _, m := range markers {
+			if ok, _ := filepath.Match(m, name); ok {
+				found[t.ID] = true
 			}
 		}
 	}
-	scan(root, 0)
+}
+
+func inOrder(found map[string]bool) []string {
 	var out []string
 	for _, t := range Templates {
 		if found[t.ID] {
@@ -156,4 +169,60 @@ func Detect(root string) []string {
 		}
 	}
 	return out
+}
+
+// unambiguous templates only match names that nobody uses for own work
+// (node_modules, .venv, .git …). The others also match ordinary names such
+// as "build", "bin", "packages" or "target", or leave out files on purpose
+// (.env), so the user has to see and choose them.
+var unambiguous = map[string]bool{"node": true, "python": true, "go": true, "git": true, "agent-local": true}
+
+// DetectUnambiguous is Detect for folders that are taken over without
+// showing the user a list to choose from.
+func DetectUnambiguous(root string) []string {
+	var out []string
+	for _, id := range Detect(root) {
+		if unambiguous[id] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// generated maps folders with content that every computer makes for itself
+// (or, for .git, must keep to itself) to the template that leaves them out.
+var generated = map[string]string{"node_modules": "node", ".venv": "python", "venv": "python", "__pycache__": "python", ".git": "git"}
+
+// SuggestMin: fewer generated files than this are not worth a hint. A .git
+// folder always is, because syncing it can damage the repository.
+const SuggestMin = 2000
+
+// Tally counts files that a template would leave out, to suggest templates
+// for a space that already syncs them.
+type Tally map[string]int
+
+// Add counts one synced file (relative, slash separated path).
+func (t Tally) Add(p string) {
+	for {
+		dir, rest, ok := strings.Cut(p, "/")
+		if !ok {
+			return
+		}
+		if id := generated[dir]; id != "" {
+			t[id]++
+			return
+		}
+		p = rest
+	}
+}
+
+// Suggest returns the templates worth adding and how many files they cover.
+func (t Tally) Suggest() (ids []string, files int) {
+	for _, tp := range Templates {
+		if n := t[tp.ID]; n >= SuggestMin || (n > 0 && tp.ID == "git") {
+			ids = append(ids, tp.ID)
+			files += n
+		}
+	}
+	return ids, files
 }

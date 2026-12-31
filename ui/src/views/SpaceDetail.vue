@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { api } from '../api'
-import { store, act, go } from '../store'
+import { store, act, go, tplNames } from '../store'
 import { bytes, num, stateLabel, modeLabel, modeDesc, time, ago, shortPath, connLabel, rate, duration } from '../util'
 import Icon from '../components/Icon.vue'
 import JoinDialog from '../components/JoinDialog.vue'
@@ -56,6 +56,11 @@ async function resolve(path: string, keep: string) {
 const patch = (body: any, msg?: string) => act(() => api('PATCH', `/spaces/${props.id}`, body), msg)
 function toggleTpl(id: string) { const i = tpl.value.indexOf(id); i >= 0 ? tpl.value.splice(i, 1) : tpl.value.push(id) }
 async function saveIgnore() { await patch({ ignore: { templates: tpl.value, custom: custom.value } }, t('忽略规则已更新，所有电脑同时生效')) }
+async function excludeSuggested() {
+  const ig = sp.value!.ignore
+  tpl.value = [...new Set([...(ig.templates || []), ...(sp.value!.suggestIgnore || [])])]
+  await patch({ ignore: { templates: tpl.value, custom: ig.custom || '' } }, t('忽略规则已更新，所有电脑同时生效'))
+}
 async function leave() {
   if (!confirm(t('在这台电脑上停止同步「{name}」？\n本地文件会保留，其它电脑不受影响。', { name: sp.value!.name }))) return
   await act(() => api('POST', `/spaces/${props.id}/leave`), t('已停止在本机同步'))
@@ -109,6 +114,11 @@ const devConn = (rowId: string) => s.value.devices.find(d => d.id === rowId)
     <div v-if="sp.localChanged > 0" class="msg warn between">
       <span>{{ t('本机有 {n} 处修改没有被同步出去（{mode}模式）。', { n: sp.localChanged, mode: modeLabel(sp.mode) }) }}</span>
       <button class="btn sm" @click="act(() => api('POST', `/spaces/${sp!.id}/fix-local`), t('已处理'))">{{ sp.mode === 'receiveonly' ? t('还原为其它电脑的版本') : t('以本机为准覆盖') }}</button>
+    </div>
+
+    <div v-if="here && sp.suggestIgnore?.length" class="msg warn between">
+      <span>{{ t('正在同步 {n} 个依赖或 Git 仓库文件，会占用大量 CPU 和磁盘。建议排除：{names}。每台电脑上已有的文件都会保留。', { n: num(sp.suggestFiles || 0), names: tplNames(sp.suggestIgnore) }) }}</span>
+      <button class="btn sm" @click="excludeSuggested">{{ t('一键排除') }}</button>
     </div>
 
     <div class="tabs">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api'
-import { act, refresh } from '../store'
+import { act, refresh, tplNames } from '../store'
 import { t } from '../i18n'
 import { modeLabel, shortPath } from '../util'
 import Modal from './Modal.vue'
@@ -12,7 +12,7 @@ interface LegacyFolder {
   sharedWith: string[]; spaceId?: string; spaceName?: string; migrated: boolean; problem?: string
 }
 interface Scan { found: boolean; configDir?: string; running: boolean; folders: LegacyFolder[]; pending: number }
-interface Result { id: string; label: string; ok: boolean; action?: string; error?: string }
+interface Result { id: string; label: string; ok: boolean; action?: string; error?: string; templates?: string[] }
 
 const props = defineProps<{ preselect?: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -35,6 +35,7 @@ const others = computed(() => {
 })
 function toggle(id: string) { const i = picked.value.indexOf(id); i >= 0 ? picked.value.splice(i, 1) : picked.value.push(id) }
 
+
 async function migrate() {
   busy.value = true
   const r = await act(() => api<Result[]>('POST', '/legacy/migrate', { ids: picked.value, pauseOld: pauseOld.value }))
@@ -53,6 +54,7 @@ async function migrate() {
           <Icon :name="r.ok ? 'check' : 'alert'" :class="r.ok ? 'ok' : 'bad'" />
           <div class="grow"><b>{{ r.label || r.id }}</b>
             <div class="small muted">{{ r.ok ? (r.action === 'joined' ? t('已接管账号中的已有空间') : t('已成为同步空间，其它电脑会自动同步')) : r.error }}</div>
+            <div v-if="r.templates?.length" class="small muted">{{ t('已自动排除：{names}。可在空间的「设置」中修改', { names: tplNames(r.templates) }) }}</div>
           </div>
         </div>
       </div>

@@ -63,6 +63,7 @@ type digestState struct {
 	cache    manifest.Manifest
 	// conflicts counts ".sync-conflict-" files in cache
 	conflicts int
+	generated ignore.Tally // files in cache that every computer makes for itself
 	digest    string
 	files     int64
 	at        time.Time // when the walk that produced digest started
@@ -685,8 +686,11 @@ func (a *Agent) computeDigest(j digestJob) {
 	if err != nil {
 		return
 	}
-	conflicts := 0
+	conflicts, generated := 0, ignore.Tally{}
 	for p, e := range m {
+		if !e.Dir {
+			generated.Add(p)
+		}
 		if !e.Dir && strings.Contains(p[strings.LastIndexByte(p, '/')+1:], ".sync-conflict-") {
 			conflicts++
 		}
@@ -694,7 +698,7 @@ func (a *Agent) computeDigest(j digestJob) {
 	gm.mu.Lock()
 	changed := d.digest != dg
 	d.cache, d.digest, d.files, d.at, d.seen, d.key = m, dg, int64(m.Files()), start, j.seen, key
-	d.conflicts = conflicts
+	d.conflicts, d.generated = conflicts, generated
 	if full {
 		d.lastFull = start
 	}
@@ -714,6 +718,18 @@ func (a *Agent) digestConflicts(folderID string) (n int, ok bool) {
 		return d.conflicts, true
 	}
 	return 0, false
+}
+
+// suggestIgnore returns ignore templates for files that a space syncs but
+// should not (dependencies, .git), from the same listing.
+func (a *Agent) suggestIgnore(folderID string) (ids []string, files int) {
+	gm := a.guards
+	gm.mu.Lock()
+	defer gm.mu.Unlock()
+	if d := gm.digests[folderID]; d != nil {
+		return d.generated.Suggest()
+	}
+	return nil, 0
 }
 
 // stopDigestWatches stops watching folders that are no longer spaces here

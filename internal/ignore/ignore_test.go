@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -122,5 +123,64 @@ func TestNegationsComeFirst(t *testing.T) {
 	}
 	if ByID("ml-weights") == nil || len(ByID("ml-weights").Markers) != 0 {
 		t.Fatal("ml-weights must exist and have no markers")
+	}
+}
+
+// A folder that holds many projects has its markers further down, and one
+// large subfolder must not hide the others.
+func TestDetectManyProjects(t *testing.T) {
+	dir := t.TempDir()
+	mk := func(p string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(dir, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 6000; i++ {
+		mk(filepath.Join("aaa", "big", strconv.Itoa(i)))
+	}
+	mk("work/customer/project/.git")
+	mk("work/tool/node_modules/x")
+	mk("work/py/.venv/lib")
+	if got := Detect(dir); !reflect.DeepEqual(got, []string{"node", "python", "git"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestDetectUnambiguous(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"package.json", "Cargo.toml", "pom.xml", "app.csproj", ".env"} {
+		if err := os.WriteFile(filepath.Join(dir, f), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// "target", "build", "bin" and .env may be the user's own files
+	if got := DetectUnambiguous(dir); !reflect.DeepEqual(got, []string{"node"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestTally(t *testing.T) {
+	ta := Tally{}
+	for i := 0; i < SuggestMin; i++ {
+		ta.Add("a/node_modules/x/" + strconv.Itoa(i))
+	}
+	ta.Add("b/.venv/lib/x.py")
+	ta.Add("docs/node_modules") // a file, not a folder
+	if ids, n := ta.Suggest(); !reflect.DeepEqual(ids, []string{"node"}) || n != SuggestMin {
+		t.Fatalf("got %v %d", ids, n)
+	}
+	ta.Add("b/.git/HEAD")
+	if ids, n := ta.Suggest(); !reflect.DeepEqual(ids, []string{"node", "git"}) || n != SuggestMin+1 {
+		t.Fatalf("got %v %d", ids, n)
+	}
+	for dir, id := range generated { // the suggestion must really cover them
+		ok := false
+		for _, p := range ByID(id).Patterns {
+			ok = ok || strings.TrimPrefix(p, "(?d)") == dir
+		}
+		if !ok {
+			t.Errorf("template %s does not leave out %s", id, dir)
+		}
 	}
 }

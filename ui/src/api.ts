@@ -26,6 +26,7 @@ export interface Space {
   engineError?: string; ignore: { templates: string[]; custom: string }; versioningDays: number
   members: Member[]; createdAt: string; joining: boolean; legacyPath?: string
   rate: number; eta: number; diskFree: number; diskTotal: number; conflicts: number; moving: boolean; moveError?: string
+  suggestIgnore?: string[]; suggestFiles?: number
   guard?: GuardView
   fleet?: SpaceFleet
 }

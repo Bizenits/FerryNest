@@ -131,6 +131,17 @@ func (c *Client) PatchGUI(ctx context.Context, o Obj) error {
 	return c.Do(ctx, "PATCH", "/rest/config/gui", o, nil)
 }
 
+// GUI is the login of the engine's own web page; Password is a bcrypt hash.
+type GUI struct {
+	User     string `json:"user"`
+	Password string `json:"password"`
+}
+
+func (c *Client) GUI(ctx context.Context) (GUI, error) {
+	var g GUI
+	return g, c.Do(ctx, "GET", "/rest/config/gui", nil, &g)
+}
+
 func (c *Client) Devices(ctx context.Context) ([]Obj, error) {
 	var o []Obj
 	return o, c.Do(ctx, "GET", "/rest/config/devices", nil, &o)

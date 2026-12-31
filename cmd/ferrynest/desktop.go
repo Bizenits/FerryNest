@@ -324,6 +324,7 @@ func runDesktop(dir, link string, hidden bool) {
 		ag.WaitEngineStopped()
 	})
 
+	log.Printf("FerryNest %s started", version)
 	if err := ag.Start(ctx); err != nil {
 		app.Dialog.Error().SetTitle(i18n.T(i18n.App(), "FerryNest 无法启动")).SetMessage(err.Error()).Show()
 	}

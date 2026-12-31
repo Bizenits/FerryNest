@@ -642,5 +642,10 @@
   "这台智能体设备是你添加的吗？": "Did you add this agent device?",
   "这台电脑还信任了你不认识的电脑。除非你确定知道原因，否则请不要继续。\n仍然允许吗？": "This computer also trusts computers you do not know. Do not go on unless you are sure why.\nAllow it anyway?",
   "这是你的电脑吗？": "Is this your computer?",
-  "那台电脑的 FerryNest 版本较旧，不会显示识别码，建议更新。": "That computer runs an older FerryNest that does not show the code. Please update it."
+  "那台电脑的 FerryNest 版本较旧，不会显示识别码，建议更新。": "That computer runs an older FerryNest that does not show the code. Please update it.",
+  "、": ", ",
+  "正在同步 {n} 个依赖或 Git 仓库文件，会占用大量 CPU 和磁盘。建议排除：{names}。每台电脑上已有的文件都会保留。": "Syncing {n} dependency or Git repository files, which uses a lot of CPU and disk. Suggested to leave out: {names}. Files already on each computer are kept.",
+  "一键排除": "Leave them out",
+  "已自动排除：{names}。可在空间的「设置」中修改": "Left out automatically: {names}. Change it in the space's Settings",
+  "Git 仓库": "Git repositories"
 }

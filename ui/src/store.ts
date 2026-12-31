@@ -87,3 +87,6 @@ export async function copyText(text: string) {
 export function loadTemplates() {
   api<Template[]>('GET', '/templates').then(x => (store.templates = x)).catch(() => {})
 }
+
+/** names of ignore templates, for "left out: …" */
+export const tplNames = (ids: string[]) => ids.map(id => (id === 'git' ? t('Git 仓库') : store.templates.find(x => x.id === id)?.name || id)).join(t('、'))
